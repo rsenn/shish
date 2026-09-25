@@ -1,0 +1,47 @@
+# ===========================================================================
+#
+# Makefile for lib/hashmap subdirectory
+#
+# relative directories
+# ---------------------------------------------------------------------------
+srcdir       = @srcdir@
+top_srcdir   = @top_srcdir@
+top_builddir = @top_builddir@
+thisdir      = lib/hashmap/
+
+VPATH        = $(srcdir)
+
+# include global make configuration
+# ---------------------------------------------------------------------------
+include $(top_builddir)/config.mk
+
+# configuration for this directory
+# ---------------------------------------------------------------------------
+LIB = ../libowfat.a
+ARCHIVE = hashmap.a
+
+MODULES = \
+hashmap_init hashmap_get hashmap_get2 hashmap_get_entry hashmap_match hashmap_put hashmap_put2 \
+hashmap_delete hashmap_delete2 hashmap_rehash hashmap_next hashmap_clear
+
+SOURCES = $(MODULES:%=%.c)
+OBJECTS = $(MODULES:%=%.o)
+DEPS    = $(MODULES:%=%.d)
+
+# targets for this directory
+# ---------------------------------------------------------------------------
+all: Makefile .libdep $(ARCHIVE)
+install:
+
+# dependencies
+# ---------------------------------------------------------------------------
+-include $(DEPS)
+
+# local build configuration
+# ---------------------------------------------------------------------------
+INCLUDES += -I$(top_srcdir)/lib -I$(top_builddir)
+#INCLUDES += -I$(top_builddir)/lib
+
+# include build.mk (makefile helper)
+# ---------------------------------------------------------------------------
+include $(top_builddir)/build.mk

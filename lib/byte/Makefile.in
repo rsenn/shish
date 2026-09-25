@@ -21,7 +21,7 @@ LIB = ../libowfat.a
 ARCHIVE = byte.a
 
 MODULES = \
-byte_ccopy byte_chr byte_copy byte_copyr byte_count byte_diff byte_equal byte_fill byte_replace byte_trimr byte_zero
+byte_ccopy byte_chr byte_copy byte_copyr byte_count byte_diff byte_equal byte_fill byte_lower byte_replace byte_trimr byte_upper byte_zero
 
 SOURCES = $(MODULES:%=%.c)
 OBJECTS = $(MODULES:%=%.o)
