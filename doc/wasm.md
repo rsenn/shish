@@ -144,6 +144,51 @@ the file utilities that are compiled in as builtins.
   where the host provides a cwd. `ulimit` reports "not supported".
 - Files are visible only through the host's preopened directories.
 
+## WASIX (wasmer)
+
+[WASIX](https://wasix.org) is WASI plus the POSIX parts WASI lacks: `fork`, `exec`, pipes, signals,
+threads and a terminal. `shish` built for it forks for real, so pipelines of external commands, `&` and
+`wait` work, and there are no `src/wasi/` stubs for those. It needs `wasixcc` and a `wasmer` to run it.
+
+```sh
+~/.cargo/bin/wasixccenv install-executables ~/.local/bin    # once: wasixcc, wasix++, wasixar, ... on PATH
+export WASIXCC_WASM_EXCEPTIONS=no                           # fork() exists only in this sysroot; also for --build
+. ./cfg-cmake.sh
+cfg-wasix                                                   # build/wasix/, all builtins
+cmake --build build/wasix -j
+wasmer run build/wasix/shish -- -c 'echo hi | cat; (echo sub) & wait'
+```
+
+- `WASIXCC_WASM_EXCEPTIONS=no` makes `wasixcc` run `wasm-opt --asyncify`, which implements `fork` and
+  `setjmp`, and drops the `exnref` requirement. It has to be set for `cmake --build` too, not only for configure.
+- `cmake/toolchain-wasix.cmake` sets `WASIX` (the system name stays `Linux`). `WASIX` makes the bundled zlib
+  build static-only, gives libarchive its own configure branch (`-sRUN_WASM_OPT=no`, because the link-only
+  probes declare a made-up prototype and `wasm-opt --asyncify` rejects that module) and force-includes
+  `src/wasix/wasix_compat.h` (`setpriority`, `fchdir`, `mknod`; `utmp.h` for `uptime`) that wasix-libc lacks.
+- `compress`, `uncompress` and `digest` stay `AUTO` (off) under `-DENABLE_ALL_BUILTINS=ON`; `cfg-wasix`
+  turns them on with `-DBUILTIN_COMPRESS=ON -DBUILTIN_UNCOMPRESS=ON -DBUILTIN_DIGEST=ON` (`gzip`, `xz`,
+  `md5sum`, ... are their command names).
+- Run through `wasmer` 7.5.0: pipelines, subshells, `&`/`wait` (child pid 2), `sha256sum`, `xz` and `gzip`
+  round trips work. The `build/wasi` binary does not run there (see BUGS). The interactive prompt is untried.
+
+### The Wasmer package
+
+```sh
+scripts/wasmer-package.sh [-p] [-v VERSION] NAMESPACE      # stages build/wasix/wasmer-pkg/, builds shish.webc
+wasmer login                                               # once; -p runs `wasmer publish`
+wasmer run NAMESPACE/shish -- -c 'echo hi'
+```
+
+- The version is `PACKAGE_VERSION` plus `.0`, or `-v`. A published version cannot be changed: a fix to the
+  package text is a new version (0.10.0 to 0.10.2 so far).
+- The registry resolves the README's relative links against its own site, where they are dead, so the script
+  rewrites `doc/NAME.md` to the landing page's `docs/NAME.html` and any other relative link to the file on
+  GitHub. The manifest's `homepage` is the landing page.
+- The package page's "Executables" tab lists native executables Wasmer compiled from the module; the `.wasm`
+  is in the package: `wasmer package download NAMESPACE/shish -o shish.webc`, then `wasmer package unpack
+  shish.webc --out-dir out`.
+- webassembly.sh cannot run it: that page pulls from wapm.io and runs plain WASI with an old Wasmer-JS.
+
 ## Why put a shell in WebAssembly
 
 - **Documentation and tutorials that actually run.** A shell prompt on a

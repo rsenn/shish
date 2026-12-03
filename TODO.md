@@ -1445,11 +1445,25 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
     the build uses `WASIXCC_WASM_EXCEPTIONS=no` (wasm-opt asyncify does fork and `setjmp`), which also
     drops the `exnref` browser requirement; (b) `check_function_exists` probes die in the asyncify step
     (wrong-signature stub), so `cfg-wasix` pre-seeds `HAVE_MMAP_FUNC`/`HAVE_MUNMAP`; (c) CMake system name is
-    `Linux`, so the `src/wasi/` stubs are not used. **Blocked:** running it needs a `wasmer` runtime
-    (v7.5.0 `wasmer-linux-amd64.tar.gz`); the download was refused by auto mode, waiting for the user.
-    Next: run `-c`, fork/pipe/external command, then interactive on a pty (`tcgetattr`, line editor).
-    Fallback if it fails: own page (xterm.js + Worker + custom tty import), plan below. Publishing to the
-    Wasmer registry (`wasmer.toml`, `wasmer publish`) is postponed until the user confirms.
+    `Linux`, so the `src/wasi/` stubs are not used. **Result (2026-12-03, branch `wasm-package`, `doc/wasm.md` "WASIX"):** both `build/wasi` and `build/wasix`
+    compile with all builtins (`wasi` needed stubs for `chown`, `lchown`, `setpriority`, `mknod`, `system` and a `utmp.h`;
+    `wasix` got `src/wasix/` with `setpriority`, `fchdir`, `mknod`, `utmp.h`, a `WASIX` flag in the toolchain file, a
+    static-only zlib, a libarchive branch and a `buffer_putnspace.c` include fix). The WASIX `shish` runs under `wasmer`
+    7.5.0 with real `fork()` (asyncify): pipelines, subshells, `&`/`wait`, `sha256sum`, `xz`/`gzip` round trips.
+    The `wasi` binary does not: `wasmer` rejects its legacy `try` instructions (BUGS).
+    **Published:** `scripts/wasmer-package.sh` builds the `.webc`; `rsenn/shish` 0.10.0, 0.10.1 and 0.10.2 are on
+    wasmer.io (0.10.2 has working README links and the homepage). Run it: `wasmer run rsenn/shish`.
+    **Open:**
+    - the interactive prompt under `wasmer` (real tty via `tty_get`/`tty_set`, line editor) is untried;
+    - `tests/*.sh` have not been run through `wasmer` on the wasix build (`ctest` in `build/wasix` runs the wasm
+      binaries natively and fails): needs a `wasmer run` wrapper in the test registration, plus a skip list;
+    - the fixes of `wasm-package` have no `fixes/NN-*.patch` and no `tests/fixed.sh` case yet (a build-only fix has
+      nothing to assert at run time; say so in `tests/fixed.sh`);
+    - `wasi` under `wasmer`: find the flag or rebuild with `exnref` (see the BUGS entry);
+    - webassembly.sh cannot run the package: it pulls from wapm.io and runs plain WASI with Wasmer-JS 0.x, no
+      `fork`; a newer in-browser runtime (wasmer.sh, Wasmer SDK) is untried;
+    - the branch `wasm-package` is pushed (`origin/wasm-package`), not merged into `main`.
+    Fallback for an interactive browser shell stays the own page (xterm.js + Worker + custom tty import), plan below.
   - External commands cannot run; a wasm-hosted "run this program" hook
     (webassembly.sh runs other `.wasm` commands by name) would need a
     host import, not an `execve`.

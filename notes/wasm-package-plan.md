@@ -27,3 +27,4 @@ Stubs for libc calls the targets lack (`src/wasi/`, `src/wasix/`), WASIX toolcha
 - [x] Publish to the Wasmer registry as rsenn/shish@0.10.0 `{#publish}`
 - [x] Add the landing page (https://rsenn.github.io/shish/) as homepage in the package manifest `{#homepage}`
 - [x] Publish 0.10.2 with the homepage and working README links (0.10.1 had dead doc links) `{#republish}`
+- [x] Record the result, the open items and the wasi/wasmer defect in TODO.md, BUGS and doc/wasm.md `{#document}`
