@@ -766,6 +766,12 @@ macro(check_emscripten)
     set(EMSCRIPTEN_EXE_SUFFIX "html")
   endif()
 
+  if(WASIX)
+    # wasix-libc has fork/termios/pwd; src/wasix/ adds the few calls it lacks
+    include_directories(BEFORE ${CMAKE_CURRENT_SOURCE_DIR}/src/wasix)
+    add_compile_options(-include ${CMAKE_CURRENT_SOURCE_DIR}/src/wasix/wasix_compat.h)
+  endif()
+
   if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     # wasi-libc lacks fork/wait/termios/pwd/sigaction; src/wasi/ stubs them
     include_directories(BEFORE ${CMAKE_CURRENT_SOURCE_DIR}/src/wasi)
