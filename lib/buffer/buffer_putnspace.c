@@ -4,9 +4,11 @@
 
 #ifdef HAVE_ALLOCA_H
 #include <alloca.h>
-#else
-#include "../alloc.h"
 #endif /* HAVE_ALLOCA_H */
+
+#ifndef HAVE_ALLOCA
+#include "../alloc.h"
+#endif /* HAVE_ALLOCA */
 
 #include <stdlib.h>
 
