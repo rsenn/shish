@@ -346,3 +346,12 @@
   ```sh
   cmake --build build/x86_64-w64-mingw32     # date_test.c:26: undefined reference to `setenv'
   ```
+
+- wasi-shish-rejected-by-wasmer: `build/wasi/shish` uses the legacy wasm exception opcodes (`-mexception-handling`
+  with `-mllvm -wasm-enable-sjlj`, `cmake/Checks.cmake`), which `wasmer` 7.5.0 refuses to compile, so only the WASIX
+  build runs there (`doc/wasm.md`).
+
+  **Repro:**
+  ```sh
+  wasmer run build/wasi/shish -- -c 'echo hi'   # Validate("legacy_exceptions feature required for try instruction ...")
+  ```
