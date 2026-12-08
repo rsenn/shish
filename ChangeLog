@@ -1,5 +1,11 @@
  2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
 
+   * doc/proposal-no-setjmp.md: design study for evaluating without
+     setjmp/longjmp (pending-jump state returned up the stack), with call-site
+     counts, edge cases and an estimate; nothing implemented
+
+ 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
+
    * WASI and WASIX builds are named shish.wasm (SUFFIX in CMakeLists.txt);
      cfg-wasi and cfg-wasix pass -DBUILD_AST_HARNESS=ON, scripts/wasmer-package.sh
      reads build/<dir>/shish.wasm; doc/wasm.md updated

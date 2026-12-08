@@ -2188,3 +2188,11 @@ in this section.
 - The transform edits the tree, not the text; `sh_splice()` is exposed but unused by the mode (a command node has
   no byte range of its own).
 - No autotools wiring (`configure.ac`, `src/Makefile.in`).
+
+## Evaluate without setjmp/longjmp (study only)
+
+`doc/proposal-no-setjmp.md`: a pending-jump state replaces the 7 `setjmp` sites and the 5 producers
+(`break`, `continue`, `return`, `exit`/`sh_exit`, parse errors). Decision so far: keep setjmp. Open
+question that decides whether it is worth doing: do wasm3/WAMR in-process runs matter, or is the
+native subprocess (and Bun/Node for the wasm) enough? A final-EH (exnref) build is the cheap
+alternative to try first.
