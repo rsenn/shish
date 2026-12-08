@@ -17,6 +17,8 @@
 #include "../../../lib/byte.h"
 #include "../../../lib/alloc.h"
 #include "../../../lib/stralloc.h"
+#include <dirent.h>
+#include <sys/stat.h>
 
 const char help_grep[] = "    Search files for patterns.\n"
                          "\n"
@@ -37,6 +39,8 @@ const char help_grep[] = "    Search files for patterns.\n"
                          "    -s              no messages about files that cannot be opened\n"
                          "    -q              quiet (exit 0 on match, no output)\n"
                          "    -c              print a count of matching lines instead of the lines\n"
+                         "    -r              search directories recursively (symlinks only on the command line)\n"
+                         "    -R              like -r, but follow every symlink\n"
                          "    pattern         regular expression pattern\n"
                          "    file            file to search; '-' or omitted means stdin\n"
                          "\n"
@@ -46,7 +50,8 @@ const char help_grep[] = "    Search files for patterns.\n"
                          "                  --extended-regexp -E, --fixed-strings -F,\n"
                          "                  --regexp=ARG -e, --file=ARG -f, --word-regexp -w,\n"
                          "                  --line-regexp -x, --no-filename -h, --only-matching -o,\n"
-                         "                  --no-messages -s, --max-count=ARG -m\n";
+                         "                  --no-messages -s, --max-count=ARG -m,\n"
+                         "                  --recursive -r, --dereference-recursive -R\n";
 
 /* one backend behind three names: compile, test one line, free */
 #if USE_SYSTEM_REGEX
@@ -61,7 +66,7 @@ struct grep {
   struct filter_in in;
   grep_re re;
   unsigned invert : 1, show_lineno : 1, extended : 1, fixed : 1, quiet : 1, count : 1, multiple : 1, compiled : 1,
-      had_match : 1, done : 1, pending : 1, whole : 1, icase : 1, list : 1, nolist : 1, only : 1, word : 1, nomsg : 1, haspat : 1, nofile : 1, hasmax : 1, closing : 1;
+      had_match : 1, done : 1, pending : 1, whole : 1, icase : 1, list : 1, nolist : 1, only : 1, word : 1, nomsg : 1, haspat : 1, nofile : 1, hasmax : 1, closing : 1, recurse : 1, deref : 1;
   unsigned long lineno, matches, maxsel, nsel; /* -m: limit, selected so far in this file */
   const char* fixed_pat; /* -F: the pattern operand, '\n'-separated strings */
   char* joined_pat;      /* several -e patterns as one regular expression */
@@ -69,6 +74,9 @@ struct grep {
   const char* name;      /* -c, -L: the operand the count in progress belongs to */
   stralloc epat;         /* -e: the patterns, '\n'-separated */
   stralloc out;          /* prefixes + line, when a line cannot go out as it lies */
+  stralloc names;        /* -r: the expanded file names, NUL-separated */
+  char** paths;          /* -r: pointers into names, NULL-terminated */
+  unsigned dirs : 1, dflt : 1; /* -r: an operand was a directory; no operand, "." implied */
 };
 
 /* -i: byte_equal() ignoring ASCII case */
@@ -439,6 +447,101 @@ grep_step(void* arg, const char** sp, size_t* np) {
   return 0;
 }
 
+/* -r: append path, or every regular file below it, to g->names. top: a command-line
+ * operand, whose symlink is followed even by -r */
+static void
+grep_walk(struct grep* g, const char* path, int top) {
+  struct stat st;
+
+  if((top || g->deref ? stat(path, &st) : lstat(path, &st)) == -1) {
+    if(top)
+      goto add; /* the open reports it */
+
+    return;
+  }
+
+  if(S_ISDIR(st.st_mode)) {
+    struct dirent* e;
+    DIR* d = opendir(path);
+    stralloc sub;
+    size_t n = str_len(path);
+
+    if(!d) {
+      if(!g->in.silent)
+        builtin_error(g->in.errargv, (char*)path);
+
+      g->in.had_error = 1;
+      return;
+    }
+
+    g->dirs = 1;
+    stralloc_init(&sub);
+
+    while((e = readdir(d))) {
+      if(e->d_name[0] == '.' && (!e->d_name[1] || (e->d_name[1] == '.' && !e->d_name[2])))
+        continue;
+
+      sub.len = 0;
+
+      if(!(top && g->dflt)) { /* the default "." is not shown */
+        stralloc_catb(&sub, path, n);
+
+        if(n && path[n - 1] != '/')
+          stralloc_catc(&sub, '/');
+      }
+
+      stralloc_cats(&sub, e->d_name);
+      stralloc_nul(&sub);
+      grep_walk(g, sub.s, 0);
+    }
+
+    stralloc_free(&sub);
+    closedir(d);
+    return;
+  }
+
+  if(!top && !S_ISREG(st.st_mode))
+    return;
+
+add:
+  stralloc_cats(&g->names, path);
+  stralloc_catc(&g->names, '\0');
+}
+
+/* -r: replace the operand list with the expanded one; no operand means "." */
+static int
+grep_expand(struct grep* g) {
+  static char* dot[] = {".", NULL};
+  char** f = g->in.files ? g->in.files : dot;
+
+  g->dflt = !g->in.files;
+  size_t i, n = 0;
+  const char* p;
+
+  for(; *f; f++)
+    if(**f == '-' && !(*f)[1]) {
+      stralloc_cats(&g->names, "-");
+      stralloc_catc(&g->names, '\0');
+    } else
+      grep_walk(g, *f, 1);
+
+  for(i = 0; i < g->names.len; i++)
+    if(!g->names.s[i])
+      n++;
+
+  if(!(g->paths = alloc((n + 1) * sizeof(char*))))
+    return -1;
+
+  for(i = n = 0, p = g->names.s; i < g->names.len; p = g->names.s + ++i) {
+    g->paths[n++] = (char*)p;
+    i += str_len(p);
+  }
+
+  g->paths[n] = NULL;
+  g->in.files = g->paths;
+  return 0;
+}
+
 static int
 grep_option(void* ctx, int c) {
   struct grep* g = ctx;
@@ -478,6 +581,8 @@ grep_option(void* ctx, int c) {
     }
 
     case 'h': g->nofile = 1; return 0;
+    case 'r': g->recurse = 1; return 0;
+    case 'R': g->recurse = g->deref = 1; return 0;
 
     case 'm':
       g->hasmax = 1;
@@ -505,6 +610,15 @@ grep_option(void* ctx, int c) {
   }
 }
 
+/* expands -r operands, then: do file names go in front of the lines? */
+static int
+grep_multiple(struct grep* g) {
+  if(g->recurse && grep_expand(g) < 0)
+    return 0;
+
+  return !g->nofile && (g->dirs || (g->in.files && g->in.files[0] && g->in.files[1]));
+}
+
 /* takes the pattern off the operands and compiles it */
 static int
 grep_setup(void* ctx) {
@@ -515,7 +629,7 @@ grep_setup(void* ctx) {
   g->done = g->hasmax && !g->maxsel; /* -m 0 selects nothing */
 
   if(g->haspat && !g->epat.len) {
-    g->multiple = g->in.files && g->in.files[0] && g->in.files[1] && !g->nofile;
+    g->multiple = grep_multiple(g);
     g->lineno = 1;
     return 0;
   }
@@ -536,7 +650,7 @@ grep_setup(void* ctx) {
       g->in.files = NULL;
   }
 
-  g->multiple = g->in.files && g->in.files[0] && g->in.files[1] && !g->nofile;
+  g->multiple = grep_multiple(g);
   g->lineno = 1;
 
   if(g->fixed) {
@@ -612,13 +726,15 @@ grep_finish(void* ctx) {
   alloc_free(g->whole_pat);
   alloc_free(g->joined_pat);
   stralloc_free(&g->epat);
+  stralloc_free(&g->names);
+  alloc_free(g->paths);
 
   stralloc_free(&g->out);
 }
 
 const struct filter_ops grep_ops = {
-    .opts = "EFe:f:hilLm:osvwxnqc",
-    .longopts = "ignore-case=i invert-match=v count=c line-number=n files-with-matches=l files-without-match=L quiet=q silent=q extended-regexp=E fixed-strings=F regexp:=e file:=f word-regexp=w line-regexp=x no-filename=h only-matching=o no-messages=s max-count:=m",
+    .opts = "EFe:f:hilLm:osvwxnqcrR",
+    .longopts = "ignore-case=i invert-match=v count=c line-number=n files-with-matches=l files-without-match=L quiet=q silent=q extended-regexp=E fixed-strings=F regexp:=e file:=f word-regexp=w line-regexp=x no-filename=h only-matching=o no-messages=s max-count:=m recursive=r dereference-recursive=R",
     .size = sizeof(struct grep),
     .option = grep_option,
     .setup = grep_setup,

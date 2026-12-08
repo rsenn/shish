@@ -165,7 +165,7 @@ the named files, update the table above, remove the closed `BUGS` entry, add `fi
   comparing against GNU: `-s`, `-z`, `--posix`, `-u`, `R`, `F`, `e`.
 
 - **Filter builtins against GNU** (differential run, 2026-10): still different are `cat -n` (spaces; GNU uses a
-  tab; `tests/builtin-cat.sh` pins the spaces), `cut --complement`, `grep -r` and `-b`, `sed -s`, and `grep -w`
+  tab; `tests/builtin-cat.sh` pins the spaces), `cut --complement`, `grep -b`, `sed -s`, and `grep -w`
   does not retry a shorter match at the same start as GNU does. `sort` orders by bytes (C locale), GNU by the
   locale's collation. Long options exist (`shell_getopt_long`, `doc/getopt-long.md`); `cut` has no `--complement`
   entry in its table yet.

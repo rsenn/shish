@@ -130,4 +130,44 @@ X=$(printf 'cat\nbat\nrat\nhat\n' | grep '[cb]at')
 assert_equal "cat
 bat" "$X" "a bracket expression matches any of its members"
 
+## ---------------------------------------------------------------------
+## -r / -R: recursion
+## ---------------------------------------------------------------------
+
+mkdir -p rt/sub/deep rt/empty
+echo hit > rt/a; echo hit > rt/sub/b; echo miss > rt/sub/c; echo hit > rt/sub/deep/d
+ln -s sub rt/link
+
+X=$(cd rt && grep -r hit | sort)
+assert_equal "a:hit
+sub/b:hit
+sub/deep/d:hit" "$X" "-r with no operand searches '.' and shows names without a './' prefix"
+
+X=$(grep -r hit rt | sort)
+assert_equal "rt/a:hit
+rt/sub/b:hit
+rt/sub/deep/d:hit" "$X" "-r does not follow a symlink found below the operand"
+
+X=$(grep -R hit rt/link | sort)
+assert_equal "rt/link/b:hit
+rt/link/deep/d:hit" "$X" "-R follows symlinks"
+
+X=$(grep -r hit rt/link | sort)
+assert_equal "rt/link/b:hit
+rt/link/deep/d:hit" "$X" "-r follows a symlink given as an operand"
+
+X=$(grep -r hit rt/a)
+assert_equal "hit" "$X" "-r on a single regular file prints no file name"
+
+X=$(grep -rh hit rt/sub | sort)
+assert_equal "hit
+hit" "$X" "-rh suppresses the file names"
+
+X=$(grep -rl hit rt/sub | sort)
+assert_equal "rt/sub/b
+rt/sub/deep/d" "$X" "-rl lists the files below a directory"
+
+X=$(grep -r hit rt/empty; echo "status=$?")
+assert_equal "status=1" "$X" "-r on an empty directory finds nothing"
+
 summary

@@ -1,5 +1,12 @@
  2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
 
+   * grep builtin: -r/--recursive and -R/--dereference-recursive search the
+     files below directory operands ("." when there is none; -r follows a
+     symlink only on the command line); names are shown for a directory
+     operand; tests in tests/builtin-grep.sh
+
+ 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
+
    * shparse-tree.js, shutil-tree.js, shutil-repl.js (bun): tree view of a script
      through shparse2ast, and a tree view and a REPL on top of shutil.wasm
      (the Emscripten BUILD_SHUTIL_WASM module, path from $SHUTIL_WASM)
