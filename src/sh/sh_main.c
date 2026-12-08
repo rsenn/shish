@@ -22,6 +22,11 @@
 #include "../job.h"
 #include "../../lib/wait.h"
 #include "../../lib/windoze.h"
+#ifdef AST_HARNESS
+#include "../harness.h"
+
+extern int ast_json_mode;
+#endif
 
 #include <errno.h>
 #include <stdlib.h>
@@ -154,6 +159,9 @@ main(int argc, char** argv) {
   struct var* envvars;
   int no_interactive = 0;
   int force_interactive = 0;
+#ifdef AST_HARNESS
+  int ast_harness = 0;
+#endif
   int monitor_off = 0; /* "+m" given: interactive must not turn it on */
   int read_stdin = 0;
   const char *input_kind = "stdin", *script = NULL;
@@ -241,6 +249,19 @@ main(int argc, char** argv) {
   {
     struct optstate opt = {"+-", 0, 0, 0, 0, 0};
     int c_flag = 0;
+
+#ifdef AST_HARNESS
+    /* a long option: taken off argv before getopt sees "-a -s -t ..." */
+    while(argc > 1 && (str_equal(argv[1], "--ast-harness") || str_equal(argv[1], "--json-mode"))) {
+      if(argv[1][2] == 'a')
+        ast_harness = 1;
+      else
+        ast_json_mode = 1;
+      argv[1] = argv[0];
+      argv++;
+      argc--;
+    }
+#endif
 
     while((c = shell_getopt_r(&opt, argc, argv, "+cisloabefhmnpuvxBCH")) > 0) {
       int on = opt.prefix == '-';
@@ -497,7 +518,17 @@ main(int argc, char** argv) {
       fdtable_track(e, FDTABLE_LAZY);
     }*/
 
-  sh_loop();
+#ifdef AST_HARNESS
+  if(ast_harness) {
+    if(!cmds) {
+      sh_usage();
+      sh_exit(2);
+    }
+
+    sh_harness_run();
+  } else
+#endif
+    sh_loop();
 
   if(source->mode & SOURCE_IACTIVE) {
     term_restore(source->b->fd, &term_tcattr);

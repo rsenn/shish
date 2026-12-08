@@ -28,7 +28,7 @@ build=${2:-build/wasix}
 top=$(cd "$(dirname "$0")/.." && pwd)
 out=$build/wasmer-pkg
 
-[ -f "$build/shish" ] || { echo "no $build/shish: run cfg-wasix and build it first" >&2; exit 1; }
+[ -f "$build/shish.wasm" ] || { echo "no $build/shish.wasm: run cfg-wasix and build it first" >&2; exit 1; }
 
 home=https://rsenn.github.io/shish/
 
@@ -39,7 +39,7 @@ fi
 
 rm -rf "$out"
 mkdir -p "$out"
-cp "$build/shish" "$out/shish.wasm"
+cp "$build/shish.wasm" "$out/shish.wasm"
 cp "$top/COPYING" "$out/"
 # the registry resolves relative links against its own site, where they are dead:
 #   doc/NAME.md -> the site's docs/NAME.html, any other relative link -> the file on GitHub

@@ -155,6 +155,12 @@ list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "src/debug[\._]")
 list(REMOVE_ITEM LIBSHELL_SOURCES ${BUILTIN_MANAGED})
 list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(sh_fmt\\.c|sh_parse2ast\\.c|sh_init\\.c|sh_main\\.c|sh_util_wasm\\.c)")
 
+option(BUILD_AST_HARNESS "Build the shish --ast-harness mode (parse, block, confirm on stdin, run; see doc/ast-harness.md)" OFF)
+
+if(NOT BUILD_AST_HARNESS)
+  list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(sh_harness[a-z_]*|sh_splice|sh_format|sh_parse)\\.c")
+endif()
+
 if(DEBUG_OUTPUT)
   file(GLOB DEBUG_SOURCES src/debug.h src/debug/*.c)
   set_add(LIBSHELL_SOURCES  ${DEBUG_SOURCES})
@@ -175,11 +181,21 @@ set_add(LIBSHELL_SOURCES
 add_library(libshell STATIC ${LIBSHELL_SOURCES})
 set_target_properties(libshell PROPERTIES OUTPUT_NAME shell)
 
+if(BUILD_AST_HARNESS)
+  # PUBLIC: sh_main.c and sh_usage.c are compiled into shish, the rest into libshell
+  target_compile_definitions(libshell PUBLIC AST_HARNESS=1)
+endif()
+
 set_add(SHISH_SOURCES src/sh/sh_init.c src/sh/sh_main.c)
  
 set_init(ALL_SOURCES ${SHISH_SOURCES} ${LIBSHELL_SOURCES})
 
 add_executable(shish ${SHISH_SOURCES})
+
+# a WASI or WASIX module is shish.wasm
+if(CMAKE_SYSTEM_NAME STREQUAL "WASI" OR WASIX)
+  set_target_properties(shish PROPERTIES SUFFIX ".wasm")
+endif()
 target_link_libraries(shish PRIVATE libshell ${LIBOWFAT_LIBRARY} ${MATH_LIBRARY} ${ELECTRICFENCE_LIBRARY})
 
 if(BUILTIN_COMPRESS OR BUILTIN_UNCOMPRESS)
@@ -312,6 +328,10 @@ if(DO_TESTS)
   endforeach()
 
   file(GLOB LIB_TESTS tests/lib/*.c)
+
+  if(NOT BUILD_AST_HARNESS)
+    list(FILTER LIB_TESTS EXCLUDE REGEX "splice_test\\.c")
+  endif()
 
   foreach(SRC ${LIB_TESTS})
     basename(NAME "${SRC}" .c)

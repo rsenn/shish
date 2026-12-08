@@ -34,6 +34,12 @@ sh_usage(void) {
               "    -o name / +o name   same as the matching letter option above, by name\n"
               "    +option             turn a letter option off instead of on\n"
               "    -                   end options (also turns -x off)\n"
-              "    --                  end options\n");
+              "    --                  end options\n"
+#ifdef AST_HARNESS
+              "    --ast-harness       (first option, needs -c) parse the command string, block\n"
+              "                        dangerous commands, ask y/n on stdin, then run it\n"
+              "    --json-mode         (with --ast-harness) no harness notes on stderr\n"
+#endif
+  );
   buffer_flush(fd_err->w);
 }

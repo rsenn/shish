@@ -1,3 +1,35 @@
+ 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
+
+   * WASI and WASIX builds are named shish.wasm (SUFFIX in CMakeLists.txt);
+     cfg-wasi and cfg-wasix pass -DBUILD_AST_HARNESS=ON, scripts/wasmer-package.sh
+     reads build/<dir>/shish.wasm; doc/wasm.md updated
+     - the WASI module imports only wasi_snapshot_preview1 (28 functions) and
+       uses legacy exception handling, so no engine without it can run it
+     - shutil.wasm is the Emscripten target BUILD_SHUTIL_WASM (cfg-emscripten)
+
+ 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
+
+   * --ast-harness confirm line, shaped for a web frontend:
+     - "blocked" is now a list of {"command":"rm -rf /","reason":"recursive flag on root"}
+     - new --json-mode (with --ast-harness): no harness notes on stderr
+     - tests/lib/splice_test.c: unit test of sh_splice (replace one node, insert,
+       delete, rejected edits); only built with BUILD_AST_HARNESS
+     - tests/ast-harness-contract.js: mock frontend (node), runs under bwrap
+
+ 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
+
+   * new option BUILD_AST_HARNESS (default OFF): "shish --ast-harness -c SCRIPT".
+     With it OFF none of it is compiled and --help does not list the flag.
+     - src/sh/sh_harness.c: parse the script, run the default visitor, and when
+       it blocked something print one line "\x1e{"harness":"confirm","ast":[..],
+       "blocked":[..],"script":".."}", read y/n from stdin (EOF is n); y runs
+       the transformed script, n exits 1; nothing blocked: just run
+     - src/sh/sh_harness_scan.c: visitor, blocks "rm" with a recursive flag on
+       "/" or "/*" (the command becomes ":")
+     - C API in src/harness.h: sh_parse(), sh_splice() (sorted byte-range
+       edits), sh_format(), sh_harness_scan()
+     - tests/ast_harness.sh; usage line in sh_usage.c
+
  2026-11-26  Roman Senn  <roman.l.senn@gmail.com>
 
    * src/filter/filter_open_file.c (filter_open_file): a file that maps with size 0 is

@@ -2179,3 +2179,12 @@ in this section.
   an `hashmap_entry` embedded in the caller's struct (intrusive, no `void*` value). The first three also help `awk`.
   Open questions: does the shell link `awk` often enough to count the size as free; is a 32-slot chain really worse
   than open addressing at under 30 entries (probably not).
+
+## AST harness follow-ups (`BUILD_AST_HARNESS`, see `doc/ast-harness.md`)
+
+- Run the definition-of-done form by hand (`printf 'n\n' | shish --ast-harness -c 'echo hello; rm -rf /'`); only the
+  uncalled-function variant is in `tests/ast_harness.sh`.
+- More visitors (`$(...)` bodies, `eval`, `dd of=/dev/...`, `mkfs`); a way to load them.
+- The transform edits the tree, not the text; `sh_splice()` is exposed but unused by the mode (a command node has
+  no byte range of its own).
+- No autotools wiring (`configure.ac`, `src/Makefile.in`).

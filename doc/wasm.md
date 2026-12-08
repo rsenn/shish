@@ -79,7 +79,7 @@ cfg-wasi                       # writes build/wasi/, MinSizeRel, all builtins
 cmake --build build/wasi -j
 ```
 
-This produces `build/wasi/shish`, a `wasm32-wasip1` module: 1.1 MB with every
+This produces `build/wasi/shish.wasm`, a `wasm32-wasip1` module: 1.2 MB with every
 builtin, including `gzip`, `xz`, `zstd` and the other compressors. Each
 compression codec has its own switch (`-DLIBARCHIVE_GZIP`, `_BZIP2`, `_LZ4`,
 `_LZMA`, `_ZSTD`, `_LZO`, all `ON`); a codec that is off is not built and its
@@ -99,15 +99,21 @@ has no `fork`, `exec`, `wait`, `termios`, `pwd` or `sigaction`, so
 stubs that fail the way a system without the feature does. The build also
 links wasi-libc's `-lwasi-emulated-{signal,getpid,process-clocks,mman}`.
 
+The module imports only `wasi_snapshot_preview1` (28 functions) and exports `_start`
+and `memory`. `cfg-wasi` and `cfg-wasix` build with `BUILD_AST_HARNESS=ON`, so
+`--ast-harness` works in the module (see [ast-harness.md](ast-harness.md)). A configure in an
+old `build/wasi` that was made with another toolchain keeps its system name and
+its bundled-library sub-builds: remove everything but `downloads-static` first.
+
 ### Runtime requirement: WebAssembly exceptions
 
 `setjmp`/`longjmp` carry subshells, pipelines, functions, `break` and
 `return`, and wasi-sdk implements them with WebAssembly exception handling
-(the `exnref` form; the older opcodes are no longer emitted). The engine
+(the legacy `try`/`delegate`/`throw` opcodes in the current wasi-sdk build; checked with wasm-objdump). The engine
 must support it:
 
 ```sh
-node --experimental-wasm-exnref run.mjs build/wasi/shish -c 'echo hello'   # Node 23
+node --experimental-wasm-exnref run.mjs build/wasi/shish.wasm -c 'echo hello'   # Node 23
 ```
 
 Node 24+, recent wasmtime and browsers that ship `exnref` need no flag.
@@ -117,7 +123,7 @@ not, instantiation fails before any shell code runs.
 ### webassembly.sh
 
 Tested with Chrome 152: run `wapm upload` in the terminal, choose
-`shish.wasm` (rename `build/wasi/shish` to that), then `shish -c 'echo hi'`.
+`shish.wasm` (`build/wasi/shish.wasm`), then `shish -c 'echo hi'`.
 Functions, subshells, `break` and pipelines between builtins work there.
 
 Plain `shish` starts, but is not a usable interactive shell: webassembly.sh
@@ -156,7 +162,7 @@ export WASIXCC_WASM_EXCEPTIONS=no                           # fork() exists only
 . ./cfg-cmake.sh
 cfg-wasix                                                   # build/wasix/, all builtins
 cmake --build build/wasix -j
-wasmer run build/wasix/shish -- -c 'echo hi | cat; (echo sub) & wait'
+wasmer run build/wasix/shish.wasm -- -c 'echo hi | cat; (echo sub) & wait'
 ```
 
 - `WASIXCC_WASM_EXCEPTIONS=no` makes `wasixcc` run `wasm-opt --asyncify`, which implements `fork` and
