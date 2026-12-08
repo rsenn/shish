@@ -170,4 +170,76 @@ rt/sub/deep/d" "$X" "-rl lists the files below a directory"
 X=$(grep -r hit rt/empty; echo "status=$?")
 assert_equal "status=1" "$X" "-r on an empty directory finds nothing"
 
+## ---------------------------------------------------------------------
+## -A / -B / -C: context
+## ---------------------------------------------------------------------
+
+seq 1 20 | sed 's/^/a/' > nums
+
+X=$(grep -A1 -e a3 nums)
+assert_equal "a3
+a4" "$X" "-A1 prints one trailing context line"
+
+X=$(grep -B2 -n a5 nums)
+assert_equal "3-a3
+4-a4
+5:a5" "$X" "-B2 -n prints two leading context lines with a '-' separator"
+
+X=$(grep -n -C1 -e a5 -e a7 -e a15 nums)
+assert_equal "4-a4
+5:a5
+6-a6
+7:a7
+8-a8
+--
+14-a14
+15:a15
+16-a16" "$X" "-C1 merges adjacent groups and separates distant ones with --"
+
+X=$(grep -A1 -e a5 -e a6 nums)
+assert_equal "a5
+a6
+a7" "$X" "overlapping trailing context is printed once"
+
+X=$(grep -A3 a5 nums | wc -l)
+assert_equal "4" "$X" "-A3 (attached argument) prints the match and three lines"
+
+X=$(grep --after-context=1 --before-context=1 -e a9 nums)
+assert_equal "a8
+a9
+a10" "$X" "--after-context and --before-context"
+
+X=$(grep --context=1 -e a9 nums)
+assert_equal "a8
+a9
+a10" "$X" "--context=1 is -C1"
+
+X=$(grep -C1 -A0 -e a9 nums)
+assert_equal "a8
+a9" "$X" "an explicit -A0 wins over -C1 for the trailing side"
+
+X=$(grep -C1 -e a20 nums nums)
+assert_equal "nums-a19
+nums:a20
+--
+nums-a19
+nums:a20" "$X" "files start a new group: -- between them, no context carried over"
+
+X=$(grep -c -A2 -e a5 nums)
+assert_equal "1" "$X" "-c ignores context"
+
+X=$(echo a | grep -A1 a)
+assert_equal "a" "$X" "context at the end of input stops quietly"
+
+X=$(grep -A x a nums 2>&1; echo "status=$?")
+assert_match "$X" '*invalid context length*status=2' "-A with a non-number is rejected with status 2"
+
+## ---------------------------------------------------------------------
+## --version
+## ---------------------------------------------------------------------
+
+X=$(grep --version; echo "status=$?")
+assert_match "$X" 'grep (shish) *
+status=0' "grep --version prints one line and exits 0"
+
 summary

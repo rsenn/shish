@@ -1,5 +1,14 @@
  2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
 
+   * grep builtin: -A/-B/-C (--after-context, --before-context, --context)
+     print context lines ("-" after the file name and line number) with "--"
+     between groups; --version on every builtin that goes through
+     shell_getopt_long() prints "NAME (shish) VERSION" and exits 0
+   * sed builtin: -i[SUFFIX] / --in-place[=SUFFIX] edits files in place
+     (temp file + rename, mode kept, optional backup file+SUFFIX)
+
+ 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
+
    * grep builtin: -r/--recursive and -R/--dereference-recursive search the
      files below directory operands ("." when there is none; -r follows a
      symlink only on the command line); names are shown for a directory

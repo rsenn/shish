@@ -10,7 +10,11 @@
 #include "../../../lib/shell.h"
 #include "../../builtin.h"
 #include "../../fdtable.h"
+#include "../../../lib/fmt.h"
 #include "../../../text/sed.h"
+#include <stdio.h> /* rename() only */
+#include <sys/stat.h>
+#include <unistd.h>
 
 const char help_sed[] = "    Stream editor: apply a script of editing commands to each line of\n"
                         "    input, writing the result to standard output.\n"
@@ -18,11 +22,13 @@ const char help_sed[] = "    Stream editor: apply a script of editing commands t
                         "    -n              suppress the default output (only 'p' prints)\n"
                         "    -e script       add script (may be given more than once)\n"
                         "    -f file         add the script read from file\n"
+                        "    -i[suffix]      edit the files in place; with a suffix keep the original as file+suffix\n"
                         "    -E, -r          use Extended Regular Expressions (ERE)\n"
                         "    file            file(s) to edit; '-' or omitted means stdin\n"
                         "\n"
                         "    long options: --quiet -n, --silent -n, --expression=ARG -e,\n"
-                        "                  --file=ARG -f, --regexp-extended -E, --regexp-extended -r\n";
+                        "                  --file=ARG -f, --regexp-extended -E, --regexp-extended -r,\n"
+                        "                  --in-place[=suffix] -i\n";
 
 /* w/s///w files: opened/truncated once up front, closed once at the
  * end (POSIX: "each wfile shall be created before processing
@@ -42,7 +48,8 @@ struct sed_ctx {
   struct filter_in in;
   stralloc script, out; /* out: the result, when there is no sink (a chain) */
   unsigned flags;
-  unsigned have_script : 1, autoprint_off : 1, ran : 1, sent : 1;
+  unsigned have_script : 1, autoprint_off : 1, ran : 1, sent : 1, inplace : 1;
+  const char* suffix; /* -i: backup suffix, NULL: no backup */
   int exit_status, ret;
   struct sed* prog;
   struct sed_state* st;
@@ -107,6 +114,7 @@ sed_option(void* ctx, int ch) {
 
   switch(ch) {
     case 'n': c->autoprint_off = 1; return 0;
+    case 'i': c->inplace = 1; c->suffix = shell_optarg; return 0;
     case 'E':
     case 'r': c->flags |= SED_ERE; return 0;
 
@@ -132,6 +140,11 @@ sed_option(void* ctx, int ch) {
   }
 
   return -1;
+}
+
+static struct sed_state*
+sed_state_make(struct sed_ctx* c) {
+  return sed_state_new(c->prog, sed_read_line, sed_out, c->nwfiles ? sed_wfile_out : NULL, sed_rfile, c);
 }
 
 /* compiles the script; file operands and w/s///w targets (real fds) are valid
@@ -166,13 +179,16 @@ sed_setup(void* ctx) {
 
   c->nwfiles = sed_wfile_count(c->prog);
 
-  if(!(c->st = sed_state_new(c->prog, sed_read_line, sed_out, c->nwfiles ? sed_wfile_out : NULL, sed_rfile, c))) {
+  if(!(c->st = sed_state_make(c))) {
     c->in.err_arg = "";
     c->in.err_msg = "out of memory";
     return -1;
   }
 
-  return c->in.files || c->nwfiles ? 1 : 0;
+  if(c->inplace)
+    c->in.each = 1;
+
+  return c->in.files || c->nwfiles || c->inplace ? 1 : 0;
 }
 
 /* w/s///w files are created before any input is processed */
@@ -226,6 +242,103 @@ sed_step(void* arg, const char** unit, size_t* len) {
   return 1;
 }
 
+/* -i: one operand through a fresh sed state (line numbers and "$" are per file) into
+ * file + ".sedtmp<pid>", which then replaces it. The original keeps its mode. */
+static int
+sed_each(void* ctx, const char* src) {
+  struct sed_ctx* c = ctx;
+  char* one[2];
+  char obuf[4096], pid[FMT_ULONG];
+  stralloc tmp, bak;
+  struct stat st;
+  buffer ob;
+  int fd, bad = 1;
+
+  if(!src) {
+    builtin_errmsg(c->in.errargv, "no input files", NULL);
+    return 1;
+  }
+
+  if(stat(src, &st) == -1) {
+    builtin_error(c->in.errargv, (char*)src);
+    return 1;
+  }
+
+  if(!S_ISREG(st.st_mode)) {
+    builtin_errmsg(c->in.errargv, (char*)src, "not a regular file");
+    return 1;
+  }
+
+  stralloc_init(&tmp);
+  stralloc_init(&bak);
+  stralloc_cats(&tmp, src);
+  stralloc_cats(&tmp, ".sedtmp");
+  stralloc_catb(&tmp, pid, fmt_ulong(pid, (unsigned long)getpid()));
+  stralloc_nul(&tmp);
+
+  if((fd = open_excl(tmp.s)) == -1) {
+    builtin_error(c->in.errargv, tmp.s);
+    goto out;
+  }
+
+  buffer_init(&ob, &buffer_op_write, fd, obuf, sizeof(obuf));
+
+  if(c->ran) {
+    sed_state_free(c->st);
+
+    if(!(c->st = sed_state_make(c)))
+      goto fail;
+  } else {
+    c->ran = 1;
+    sed_open_wfiles(c);
+  }
+
+  one[0] = (char*)src;
+  one[1] = NULL;
+  c->in.files = one;
+  c->in.i = c->in.done_any = 0;
+  c->in.sink = &ob;
+  sed_run(c->st, &c->exit_status);
+  filter_in_close(&c->in);
+
+  if(buffer_flush(&ob) == -1 || c->in.had_error) {
+    if(!c->in.had_error)
+      builtin_error(c->in.errargv, tmp.s);
+
+    goto fail;
+  }
+
+  fchmod(fd, st.st_mode & 07777);
+
+  if(c->suffix && *c->suffix) {
+    stralloc_cats(&bak, src);
+    stralloc_cats(&bak, c->suffix);
+    stralloc_nul(&bak);
+
+    if(rename(src, bak.s) == -1) {
+      builtin_error(c->in.errargv, bak.s);
+      goto fail;
+    }
+  }
+
+  if(rename(tmp.s, src) == -1) {
+    builtin_error(c->in.errargv, (char*)src);
+    goto fail;
+  }
+
+  bad = 0;
+  close(fd);
+  goto out;
+
+fail:
+  close(fd);
+  unlink(tmp.s);
+out:
+  stralloc_free(&tmp);
+  stralloc_free(&bak);
+  return bad;
+}
+
 static int
 sed_status(void* arg) {
   struct sed_ctx* c = arg;
@@ -260,12 +373,13 @@ sed_finish(void* arg) {
 }
 
 const struct filter_ops sed_ops = {
-    .opts = "nEre:f:",
-    .longopts = "quiet=n silent=n expression:=e file:=f regexp-extended=E regexp-extended=r",
+    .opts = "nEre:f:i::",
+    .longopts = "quiet=n silent=n expression:=e file:=f regexp-extended=E regexp-extended=r in-place?=i",
     .size = sizeof(struct sed_ctx),
     .option = sed_option,
     .setup = sed_setup,
     .step = sed_step,
+    .each = sed_each,
     .status = sed_status,
     .finish = sed_finish,
     .err_status = 2,
