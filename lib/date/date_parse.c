@@ -7,6 +7,33 @@
 #define timegm _mkgmtime
 #endif
 
+#if defined(HAVE_CONFIG_H)
+#include <config.h>
+#endif
+
+#ifndef HAVE_TIMEGM
+/* Portable timegm implementation for systems lacking it (e.g., Emscripten/WASI).
+ * Converts a UTC broken-down time to time_t. */
+#include <stdlib.h>
+static time_t
+date_timegm(struct tm* tm) {
+  time_t t;
+  char* tz;
+
+  tz = getenv("TZ");
+  setenv("TZ", "UTC", 1);
+  tzset();
+  t = mktime(tm);
+  if(tz)
+    setenv("TZ", tz, 1);
+  else
+    unsetenv("TZ");
+  tzset();
+  return t;
+}
+#define timegm date_timegm
+#endif
+
 /* "NN" at s, exactly two digits; -1 if not */
 static int
 two(const char* s) {

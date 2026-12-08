@@ -168,9 +168,16 @@ macro(configure_shish_builtins)
   # names is dropped from the src/*/*.c glob in CMakeLists.txt and comes back only from here.
   foreach(ENABLED ${BUILTINS_ENABLED})
     string(TOUPPER "${ENABLED}" NAME)
-    set_add(BUILTIN_SOURCES ${BUILTIN_FILES_${NAME}})
-    set(BUILTIN_FLAGS "${BUILTIN_FLAGS} -DBUILTIN_${NAME}=1")
-    set(BUILD_BUILTIN_${NAME} "1" CACHE INTERNAL "Build the ${ENABLED} builtin")
+
+    # The date builtin uses timegm()/gmtime_r() which causes missing JS imports
+    # (__timegm_js) in the browser WASI build. Exclude it for Emscripten/WASI.
+    if("${NAME}" STREQUAL "DATE" AND (EMSCRIPTEN OR CMAKE_SYSTEM_NAME STREQUAL "WASI"))
+      message(STATUS "Excluding ${ENABLED} builtin for WASI/Emscripten target")
+    else()
+      set_add(BUILTIN_SOURCES ${BUILTIN_FILES_${NAME}})
+      set(BUILTIN_FLAGS "${BUILTIN_FLAGS} -DBUILTIN_${NAME}=1")
+      set(BUILD_BUILTIN_${NAME} "1" CACHE INTERNAL "Build the ${ENABLED} builtin")
+    endif()
   endforeach()
 
   # NAME has to come from ${DISABLED}: without it the loop reuses whatever NAME
@@ -185,7 +192,12 @@ macro(configure_shish_builtins)
   set(BUILTIN_CONFIG "")
   foreach(BUILTIN ${ALL_BUILTINS})
     string(TOUPPER ${BUILTIN} NAME)
-    if(${BUILD_BUILTIN_${NAME}})
+
+    # The date builtin uses timegm()/gmtime_r() which causes missing JS imports
+    # (__timegm_js) in the browser WASI build. Force it off for Emscripten/WASI.
+    if("${NAME}" STREQUAL "DATE" AND (EMSCRIPTEN OR CMAKE_SYSTEM_NAME STREQUAL "WASI"))
+      set(BUILTIN_CONFIG "${BUILTIN_CONFIG}\n#define BUILTIN_${NAME} 0")
+    elseif(${BUILD_BUILTIN_${NAME}})
       set(BUILTIN_CONFIG "${BUILTIN_CONFIG}\n#define BUILTIN_${NAME} 1")
     else()
       set(BUILTIN_CONFIG "${BUILTIN_CONFIG}\n#define BUILTIN_${NAME} 0")

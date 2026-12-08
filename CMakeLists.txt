@@ -54,7 +54,7 @@ check_memory_mapping()
 check_emscripten()
 check_termios_winsize()
 
-check_functions(memrchr memmem memccpy)
+check_functions(memrchr memmem memccpy timegm)
 
 check_sys_siglist_declaration(HAVE_SYS_SIGLIST HAVE_SYS_SIGLIST_DECLARATION)
 check_socket_library(SOCKET_LIBRARY)

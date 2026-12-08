@@ -1,5 +1,12 @@
  2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
 
+   * date builtin on WASI/Emscripten: cmake/Builtins.cmake leaves it out there
+     (timegm() pulls in the missing JS import __timegm_js); lib/date/date_parse.c
+     gets a portable date_timegm() (mktime under TZ=UTC) when HAVE_TIMEGM is not
+     set, which CMakeLists.txt now checks for
+
+ 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
+
    * doc/proposal-no-setjmp.md: design study for evaluating without
      setjmp/longjmp (pending-jump state returned up the stack), with call-site
      counts, edge cases and an estimate; nothing implemented
