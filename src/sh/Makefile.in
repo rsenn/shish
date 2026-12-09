@@ -19,10 +19,8 @@ include $(top_builddir)/config.mk
 # ---------------------------------------------------------------------------
 TL_ARCHIVE = src/libshell.a
 ARCHIVE = sh.a
-MODULES = sh_error sh_error_errno sh_errorn sh_errorn_errno sh_exit sh_fmtflags \
-  sh_forked sh_getcwd sh_gethome sh_init sh_loop sh_msg sh_popargs \
-  sh_pop sh_pushargs sh_push sh_root sh_setargs sh_sigignore sh_source \
-  sh_unescape sh_usage sh_utf8
+MODULES = $(filter-out sh_fmt sh_parse2ast sh_main sh_util_wasm sh_harness sh_harness_scan sh_splice sh_format sh_parse,\
+  $(patsubst $(srcdir)/%.c,%,$(wildcard $(srcdir)/sh_*.c)))
 
 
 SOURCES = $(MODULES:%=%.c)

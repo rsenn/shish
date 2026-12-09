@@ -349,3 +349,18 @@
 - sed-i-suffix-star-and-s: `sed -i` appends the suffix only; GNU's `*` in the suffix (`-i'bak/*'`),
   `-s`/`--separate` and `--follow-symlinks` are not implemented
   sed -i'bak_*' s/a/b/ f   # creates "fbak_*", GNU creates "bak_f"
+
+- no-alloca-build-segfaults-on-redirected-subshell: a build without HAVE_ALLOCA (the heap path of
+  `fd_alloc`/`fd_push_alloc` in `src/fd.h`) crashes in `fd_needbuf()` on a redirected subshell. It was
+  the state of the autotools build while `configure` failed to detect alloca; the CMake build always has it.
+
+  **Repro:**
+  ```sh
+  # build with config.h's "#define HAVE_ALLOCA 1" turned into "/* #undef HAVE_ALLOCA */", then
+  shish -c '( echo hi ) 2>/tmp/x'     # Segmentation fault in fd_needbuf
+  ```
+
+- stale-fdstack-filter-in-ready: `src/fdstack/filter_in_ready.c` is an old copy of `src/filter/filter_in_ready.c`
+  (without `keepempty`); the CMake glob compiles both, the autotools build only the right one.
+  Delete the stale file.
+

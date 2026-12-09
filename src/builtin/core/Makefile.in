@@ -22,7 +22,7 @@ ARCHIVE = builtin_core.a
 # only the builtins picked with --enable-builtins are compiled (builtins.map)
 BUILTIN_OFF = @BUILTIN_OFF@
 OFF_HERE    = $(foreach f,$(patsubst $(thisdir)%.c,%,$(filter $(thisdir)%,$(BUILTIN_OFF))),$(if $(findstring /,$f),,$f))
-MODULES     = $(filter-out $(OFF_HERE),$(patsubst $(srcdir)/%.c,%,$(wildcard $(srcdir)/builtin_*.c)))
+MODULES     = $(filter-out $(OFF_HERE),$(patsubst $(srcdir)/%.c,%,$(wildcard $(srcdir)/*.c)))
 
 SOURCES = $(MODULES:%=%.c)
 OBJECTS = $(MODULES:%=%.o)

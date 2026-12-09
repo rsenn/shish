@@ -1,5 +1,19 @@
  2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+   * autotools build brought back in step with CMake: lib/date is built
+     (new lib/date/Makefile.in); src/sh builds every sh_*.c except the
+     CLI mains and the AST-harness files; src/expr is a subdir; core
+     helpers (id_name.c) are compiled; shformat gets -DSHFORMAT=1;
+     shparse2ast (stale object list dropped, -DSHPARSE2AST=1) is built
+     only with --enable-shparse2ast, like BUILD_SHPARSE2AST; shish is no
+     longer linked with --whole-archive, so a default build without the
+     dump builtin links; configure checks alloca (the m4 test used
+     implicit int and always failed, leaving HAVE_ALLOCA unset), pid_t,
+     timegm, alloca.h and --disable-mmap (USE_MMAP); lib/Makefile.in
+     HEADERS lists every lib/*.h
+
+ 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
    * grep builtin: -c/-L report an empty file or empty stdin (count 0 / name);
      -NUM is -C NUM; -m N keeps its trailing context (-A/-C), which ends at
      the next selected line; tests in tests/fixed.sh

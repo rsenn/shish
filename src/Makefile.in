@@ -26,10 +26,10 @@ dep:              makefiles dep-recursive
 # local directory configuration
 # ---------------------------------------------------------------------------
 RECURSIVE = 1
-SUBDIRS   = builtin eval exec expand fd fdstack fdtable filter history \
+SUBDIRS   = builtin eval exec expand expr fd fdstack fdtable filter history \
   job parse prompt redir sh source term trace tree var vartab wordlist
 
-PROGRAMS = shish$(EXEEXT) shparse2ast$(EXEEXT) shformat$(EXEEXT)
+PROGRAMS = shish$(EXEEXT) shformat$(EXEEXT) @SHPARSE2AST_PROGRAM@
 LIB     = $(top_builddir)/lib/libowfat.a
 LDADD   = $(top_builddir)/src/libshell.a \
           $(top_builddir)/text/libtext.a
@@ -53,7 +53,7 @@ sh_main.o: $(srcdir)/sh/sh_main.c
 
 sh_parse2ast.o: $(srcdir)/sh/sh_parse2ast.c
 	@$(ECHO_CC)
-	@$(COMPILE) -MMD -c -o $@ $<
+	@$(COMPILE) -DSHPARSE2AST=1 -MMD -c -o $@ $<
 
 sh_parse2ast_ast_init.o sh_parse2ast_ast_pos.o sh_parse2ast_ast_node.o sh_parse2ast_ast_list.o sh_parse2ast_ast_tree.o sh_parse2ast_ast_ndjson.o sh_parse2ast_ast_names.o: sh_parse2ast_%.o: $(srcdir)/ast/%.c
 	@$(ECHO_CC)
@@ -61,14 +61,14 @@ sh_parse2ast_ast_init.o sh_parse2ast_ast_pos.o sh_parse2ast_ast_node.o sh_parse2
 
 sh_fmt.o: $(srcdir)/sh/sh_fmt.c
 	@$(ECHO_CC)
-	@$(COMPILE) -MMD -c -o $@ $<
+	@$(COMPILE) -DSHFORMAT=1 -MMD -c -o $@ $<
 
 shish$(EXEEXT):
 shish$(EXEEXT): sh_main.o
-	$(LINK) -o $@ $< $(PREADD) $(LDADD) $(LIB) $(POSTADD) $(LIBS)
+	$(LINK) -o $@ $< $(LDADD) $(LIB) $(LIBS)
 
 shparse2ast$(EXEEXT):
-shparse2ast$(EXEEXT): sh_parse2ast.o sh_parse2ast_ast_init.o sh_parse2ast_ast_pos.o sh_parse2ast_ast_node.o sh_parse2ast_ast_list.o sh_parse2ast_ast_tree.o sh_parse2ast_ast_ndjson.o sh_parse2ast_ast_names.o sh_parse2ast_debug_begin.o sh_parse2ast_debug_char.o sh_parse2ast_debug_end.o sh_parse2ast_debug_list.o sh_parse2ast_debug_node.o sh_parse2ast_debug_position.o sh_parse2ast_debug_ptr.o sh_parse2ast_debug_redir.o sh_parse2ast_debug_space.o sh_parse2ast_debug_stralloc.o sh_parse2ast_debug_str.o sh_parse2ast_debug_sublist.o sh_parse2ast_debug_subnode.o sh_parse2ast_debug_subst.o sh_parse2ast_debug_ulong.o sh_parse2ast_debug_unquoted.o sh_parse2ast_debug_xlong.o
+shparse2ast$(EXEEXT): sh_parse2ast.o sh_parse2ast_ast_init.o sh_parse2ast_ast_pos.o sh_parse2ast_ast_node.o sh_parse2ast_ast_list.o sh_parse2ast_ast_tree.o sh_parse2ast_ast_ndjson.o sh_parse2ast_ast_names.o
 	$(LINK) -o $@ $^ $(LDADD) $(LIB) $(LIBS)
 
 shformat$(EXEEXT):
@@ -88,8 +88,6 @@ FILES += $(HEADERS)
 
 # local build configuration
 # ---------------------------------------------------------------------------
-PREADD  = -Wl,--whole-archive
-POSTADD = -Wl,--no-whole-archive
 INCLUDES += -I$(top_srcdir)/lib -I$(top_builddir)
 INCLUDES += -I$(top_builddir) -I$(builddir)
 
