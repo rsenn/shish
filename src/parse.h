@@ -284,6 +284,14 @@ extern void (*parse_prompt_hook)(void);
  * subshell/source frames); shformat/shparse2ast leave it unset so they link no eval/exec code. */
 extern void (*parse_exit_hook)(int);
 
+/* what the last parse_error() that gave up saw, set just before parse_exit_hook runs
+ *   parse_errtok   the unexpected token (enum tok_flag bits)
+ *   parse_errexp   the token(s) expected instead, 0 for none
+ *   parse_errline  source->position at that point, 1-based
+ *   parse_errcol
+ * lets a library caller (shutil) report the error without parsing stderr */
+extern unsigned parse_errtok, parse_errexp, parse_errline, parse_errcol;
+
 static inline char*
 alias_code(struct alias* a, size_t* len) {
   if(len)

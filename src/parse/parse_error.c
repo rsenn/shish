@@ -28,8 +28,13 @@ parse_error(struct parser* p, enum tok_flag toks) {
      *   parse_exit_hook     unwinds subshell/source frames; unset in
      *                       shformat/shparse2ast, which just exit(1) */
     if(!sh_interactive) {
-      if(parse_exit_hook)
+      if(parse_exit_hook) {
+        parse_errtok = p->tok;
+        parse_errexp = toks;
+        parse_errline = source->position.line;
+        parse_errcol = source->position.column;
         parse_exit_hook(1);
+      }
 
       exit(1);
     }

@@ -157,6 +157,49 @@ the file utilities that are compiled in as builtins.
   where the host provides a cwd. `ulimit` reports "not supported".
 - Files are visible only through the host's preopened directories.
 
+## shutil: parse, format and check from JS (Emscripten)
+
+`-DBUILD_SHUTIL_WASM=ON -DBUILD_AST_HARNESS=ON` with the Emscripten toolchain builds `shutil.js` + `shutil.wasm`,
+a library module (no `main`, no shell state). Exports (`cwrap`; `HEAPU8`, `UTF8ToString` are exported runtime methods):
+
+| Export | Returns | Failure |
+|---|---|---|
+| `shutil_format(src)` / `shutil_format_n(src, len)` | reformatted script | 0 |
+| `shutil_parse_ast(src, loc_mode)` / `_n(src, len, loc_mode)` | AST JSON; `loc_mode` 0 loc, 1 range, 2 both | 0 |
+| `shutil_check(src, policy)` / `_n(src, len, policy, policy_len)` | gate verdict JSON, see `doc/ast-harness.md` | 0 |
+| `shutil_error()` | `{"message","line","column"}` of the last failure, 0 after a success; static, never freed | |
+| `shutil_free(p)` | frees any pointer returned above (not `shutil_error`'s) | |
+
+The `_n` forms take a byte length and keep embedded NULs; the others stop at the first NUL. A syntax error
+returns 0 and leaves the details in `shutil_error()` (valid until the next `shutil_*` call). Nothing touches the
+file system. Test: `node tests/shutil.js` (also runs under Bun).
+
+## phalanx reactor (WASI, one instance, many scripts)
+
+`-DBUILD_PHALANX_REACTOR=ON -DBUILD_AST_HARNESS=ON` with `cfg-wasi`'s settings builds `shish-reactor.wasm`: `-mexec-model=reactor`,
+export `_initialize`, no `_start`. Same legacy-EH engine requirement as `shish.wasm`. Variables, functions and the cwd
+persist between calls. Exports: `phalanx_run`, `phalanx_getenv`, `phalanx_cwd`, `shutil_error`, `shutil_free`, the
+`shutil_*_n` calls above, `malloc`, `free`.
+
+```c
+int   phalanx_run(const char* script, size_t script_len, const char* policy, size_t policy_len);
+char* phalanx_getenv(const char* name, size_t len);   /* shell variable, malloc'd, 0 if unset */
+char* phalanx_cwd(void);                              /* malloc'd; free both with shutil_free */
+```
+
+`phalanx_run` checks the script, replaces every blocked command by `:`, runs the result; output goes to fd 1/2.
+`exit N` and a syntax error inside `eval` end only the call. Result: the exit status (0..255), or
+
+| Code | Meaning |
+|---|---|
+| 256 | syntax error, nothing ran; `shutil_error()` has message, line, column |
+| 257 | `mode reject` and the gate blocked something, nothing ran |
+| 258 | policy this build cannot enforce, nothing ran |
+
+`policy` may hold `mode neutralise` (default) or `mode reject` lines and `#` comments; any other line yields 258.
+Known gap: an `EXIT` trap does not run at the end of a call (see `BUGS`). Test: `node tests/phalanx-reactor.js`
+(also Bun); the host must preopen `/tmp` for `cd /tmp`.
+
 ## WASIX (wasmer)
 
 [WASIX](https://wasix.org) is WASI plus the POSIX parts WASI lacks: `fork`, `exec`, pipes, signals,

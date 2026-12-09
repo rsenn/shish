@@ -1,5 +1,33 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+   * phalanx reactor (BUILD_PHALANX_REACTOR, WASI): phalanx_run(), phalanx_getenv(),
+     phalanx_cwd(); shell state persists between calls, `exit` and a syntax error end
+     only the call, "mode reject" policy runs nothing when the gate blocks (tests/phalanx-reactor.js)
+
+2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+   * shutil_format_n, shutil_parse_ast_n, shutil_check_n: length-based variants that keep
+     embedded NULs; the NUL-scanned exports are wrappers over them; sh_util_wasm.c split
+     into one file per export (src/sh/shutil_*.c)
+
+2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+   * shutil_check(src, policy): the gate as a pure call, same JSON as the --ast-harness
+     confirm line, or {"harness":"ok","ast":[..]}; sh_harness_json() is shared with
+     sh_harness_run(); a non-empty policy fails closed until allowlist mode exists
+
+2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+   * shutil_parse_ast writes the AST into a stralloc, no /tmp/.shutil-ast.json (reentrant;
+     it also failed outright where /tmp is not writable)
+
+2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+   * shutil_error(): the last syntax error as {"message","line","column"}, from the
+     parse_err* globals parse_error() now records (tests/shutil.js)
+
+2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
    * unset NAME reports a name that is neither a variable nor a function
 
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>

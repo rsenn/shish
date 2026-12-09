@@ -153,7 +153,7 @@ list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "src/debug[\._]")
 
 # sources named in src/builtin/builtins.map are compiled only while their builtin is on
 list(REMOVE_ITEM LIBSHELL_SOURCES ${BUILTIN_MANAGED})
-list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(sh_fmt\\.c|sh_parse2ast\\.c|sh_init\\.c|sh_main\\.c|sh_util_wasm\\.c)")
+list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(sh_fmt\\.c|sh_parse2ast\\.c|sh_init\\.c|sh_main\\.c|sh_util_wasm\\.c|shutil_[a-z_]*\\.c|phalanx_[a-z_]*\\.c)")
 
 option(BUILD_AST_HARNESS "Build the shish --ast-harness mode (parse, block, confirm on stdin, run; see doc/ast-harness.md)" OFF)
 
@@ -270,7 +270,11 @@ if(BUILD_SHUTIL_WASM)
     message(FATAL_ERROR "BUILD_SHUTIL_WASM requires an Emscripten toolchain")
   endif()
 
-  file(GLOB SHUTIL_SOURCES src/*.h src/debug/*.c src/ast/*.c src/sh/sh_util_wasm.c)
+  if(NOT BUILD_AST_HARNESS)
+    message(FATAL_ERROR "BUILD_SHUTIL_WASM requires -DBUILD_AST_HARNESS=ON (shutil_check uses the harness scan)")
+  endif()
+
+  file(GLOB SHUTIL_SOURCES src/*.h src/debug/*.c src/ast/*.c src/sh/sh_util_wasm.c src/sh/shutil_*.c)
   list(FILTER SHUTIL_SOURCES EXCLUDE REGEX "dump")
   set_add(ALL_SOURCES ${SHUTIL_SOURCES})
 
@@ -287,11 +291,57 @@ if(BUILD_SHUTIL_WASM)
     PRIVATE
     "-sMODULARIZE=1"
     "-sEXPORT_NAME=createShutil"
-    "-sEXPORTED_FUNCTIONS=['_shutil_format','_shutil_parse_ast','_shutil_free','_malloc','_free']"
-    "-sEXPORTED_RUNTIME_METHODS=['cwrap','UTF8ToString','stringToUTF8','lengthBytesUTF8']"
+    "-sEXPORTED_FUNCTIONS=['_shutil_format','_shutil_format_n','_shutil_parse_ast','_shutil_parse_ast_n','_shutil_check','_shutil_check_n','_shutil_error','_shutil_free','_malloc','_free']"
+    "-sEXPORTED_RUNTIME_METHODS=['cwrap','UTF8ToString','stringToUTF8','lengthBytesUTF8','HEAPU8']"
     "-sINVOKE_RUN=0")
 
   strip_minsize(shutil)
+endif()
+
+option(BUILD_PHALANX_REACTOR "Build shish-reactor, a WASI preview1 reactor (no main): phalanx_run() keeps the shell state between calls" OFF)
+
+if(BUILD_PHALANX_REACTOR)
+  if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
+    message(FATAL_ERROR "BUILD_PHALANX_REACTOR requires the WASI toolchain (cfg-wasi)")
+  endif()
+
+  if(NOT BUILD_AST_HARNESS)
+    message(FATAL_ERROR "BUILD_PHALANX_REACTOR requires -DBUILD_AST_HARNESS=ON (phalanx_run uses the harness scan)")
+  endif()
+
+  file(GLOB REACTOR_SOURCES src/*.h src/debug/*.c src/ast/*.c src/sh/sh_util_wasm.c src/sh/shutil_*.c src/sh/phalanx_*.c src/sh/sh_init.c)
+  list(FILTER REACTOR_SOURCES EXCLUDE REGEX "dump")
+  set_add(ALL_SOURCES ${REACTOR_SOURCES})
+
+  add_executable(shish-reactor ${REACTOR_SOURCES})
+  target_link_libraries(shish-reactor PRIVATE libshell ${LIBOWFAT_LIBRARY} ${MATH_LIBRARY})
+  target_compile_definitions(shish-reactor PUBLIC PHALANX_REACTOR=1 SHFORMAT=1 SHPARSE2AST=1)
+  set_target_properties(shish-reactor PROPERTIES SUFFIX ".wasm")
+
+  # same libarchive wiring as the shish target above
+  if(BUILTIN_COMPRESS OR BUILTIN_UNCOMPRESS)
+    target_link_libraries(shish-reactor PRIVATE ${LIBARCHIVE_LIBRARIES})
+    target_compile_definitions(shish-reactor PRIVATE HAVE_LIBARCHIVE=1)
+    target_sources(shish-reactor PRIVATE src/wasi/archive_fork.c)
+  endif()
+
+  # reactor: _initialize instead of _start, no main; exports by name
+  target_link_options(
+    shish-reactor
+    PRIVATE
+    -mexec-model=reactor
+    -Wl,--export=phalanx_run
+    -Wl,--export=phalanx_getenv
+    -Wl,--export=phalanx_cwd
+    -Wl,--export=shutil_error
+    -Wl,--export=shutil_free
+    -Wl,--export=shutil_format_n
+    -Wl,--export=shutil_parse_ast_n
+    -Wl,--export=shutil_check_n
+    -Wl,--export=malloc
+    -Wl,--export=free)
+
+  strip_minsize(shish-reactor)
 endif()
 
 set_source_files_properties(src/builtin/builtin_table.c PROPERTIES COMPILE_FLAGS "${BUILTIN_FLAGS}")

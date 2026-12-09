@@ -1,7 +1,6 @@
 #include "../harness.h"
 
 #ifdef AST_HARNESS
-#include "../ast.h"
 #include "../eval.h"
 #include "../fd.h"
 #include "../fdtable.h"
@@ -48,40 +47,10 @@ sh_harness_run(void) {
   blocked = sh_harness_scan(list, &reasons);
 
   if(blocked) {
-    struct ast a;
-    size_t i;
-
     sh_format(list, &text);
 
-    ast_init(&a, fd_out->w, 0);
-    a.loc = 0;
-    a.range = 1;
-    a.j.minify = 1;
-
     buffer_putc(fd_out->w, 0x1e);
-    json_open(&a.j, '{');
-    json_kstr(&a.j, "harness", "confirm");
-    json_key(&a.j, "ast");
-    ast_list(&a, list);
-    json_key(&a.j, "blocked");
-    json_open(&a.j, '[');
-
-    for(i = 0; i < reasons.len;) {
-      size_t c = str_len(reasons.s + i), r = str_len(reasons.s + i + c + 1);
-
-      json_open(&a.j, '{');
-      json_key(&a.j, "command");
-      json_str(&a.j, reasons.s + i, c);
-      json_key(&a.j, "reason");
-      json_str(&a.j, reasons.s + i + c + 1, r);
-      json_close(&a.j, '}');
-      i += c + r + 2;
-    }
-
-    json_close(&a.j, ']');
-    json_key(&a.j, "script");
-    json_str(&a.j, text.s, text.len);
-    json_close(&a.j, '}');
+    sh_harness_json(fd_out->w, list, &reasons, &text);
     buffer_putc(fd_out->w, '\n');
     buffer_flush(fd_out->w);
 

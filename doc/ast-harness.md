@@ -14,3 +14,11 @@ Not covered: commands inside `$(...)`, `eval`, or built by expansion.
 `--json-mode` (before `-c`, with `--ast-harness`): no notes of the harness on stderr.
 Key order of the line is fixed: `harness, ast, blocked, script`.
 Contract test: `SHISH=build/harness-on/shish node tests/ast-harness-contract.js` (needs bwrap).
+
+## Library calls (no process, no stdin)
+
+`shutil_check(src, policy)` (`BUILD_SHUTIL_WASM`) returns the same object without the `\x1e` and newline,
+as one string: `{"harness":"confirm",...}` when something was blocked, `{"harness":"ok","ast":[...]}` when not,
+0 on a syntax error. `policy` 0 or empty is the built-in rule; any other text is refused (0, "policy not
+supported") until allowlist mode exists. `phalanx_run` (the WASI reactor, see `doc/wasm.md`) applies the same
+scan and runs the neutralised script. Both share `sh_harness_json()`. Tests: `tests/shutil.js`.

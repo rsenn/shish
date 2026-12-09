@@ -1,3 +1,22 @@
+- unterminated-quote-is-not-a-syntax-error: a script that ends inside a quote or a `$(`
+  parses without error, so `shutil_format`/`shutil_parse_ast`/`shutil_check` and `phalanx_run`
+  accept it and `shutil_error()` stays 0. POSIX: end of input inside a quoted string or a
+  command substitution is a syntax error (bash: "unexpected EOF while looking for matching").
+  `shutil_format` even closes the quote in its output (`echo "x` becomes `echo "x"`).
+
+  **Repro:**
+  ```sh
+  ./shish -n -c 'echo "x'; echo $?      # 0, no diagnostic
+  ./shish -n -c 'echo $('; echo $?      # 0, no diagnostic
+  ```
+
+- phalanx-run-exit-trap-per-call: `phalanx_run` (the WASI reactor) ends each call through
+  `eval_exit`'s root frame, so an `EXIT` trap set by a script is not run at the end of the
+  call and stays set for the instance's life. The default policy denies `trap`, so it only
+  shows once allowlist mode lets it through.
+
+  **Repro:** `phalanx_run("trap 'echo bye' EXIT; echo hi")` prints `hi` only, no `bye`.
+
 - yash-suite-other-hangs: of the 119 `tests/yash/*.tst` files, only
   `while-y.tst` still hangs (killed by the per-file timeout, 20s here); the rest
   finish, several slowly: `typeset-y` ~19s, `redir-y` ~8s, `cmdprint-y` ~5s,

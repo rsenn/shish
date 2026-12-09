@@ -2,6 +2,7 @@
 #define HARNESS_H
 
 #include "tree.h"
+#include "../lib/buffer.h"
 #include "../lib/stralloc.h"
 
 /* AST meta-harness (BUILD_AST_HARNESS): parse, byte-range splice, format
@@ -39,6 +40,10 @@ void sh_format(union node* list, stralloc* out);
  * (the command becomes ":"), append "command\0reason\0" per command to reasons.
  * returns the number of commands blocked. */
 int sh_harness_scan(union node* list, stralloc* reasons);
+
+/* the verdict as one minified JSON object written to b: {"harness":"confirm",...} when reasons
+ * is not empty, {"harness":"ok","ast":[..]} when it is. text is sh_format() of list. */
+void sh_harness_json(buffer* b, union node* list, const stralloc* reasons, const stralloc* text);
 
 /* the whole mode: parse, scan, print the confirm line, wait for y/n, run.
  * sets sh->exitcode; the caller exits with it. */
