@@ -25,10 +25,14 @@ int  sh_interrupt_take(void);                /* returns and clears the flag */
 1. `sh_sigignore()` (interactive shell only) installs `sh_interrupt_catch` for `SIGINT`; `QUIT` and `TERM`
    stay ignored. A signal ignored on entry, or a `trap` on INT, is left alone. Forked children get the
    default back (`sh_sigrestore()`).
-2. `exec_command.c` clears the flag before a builtin runs and consumes it afterwards: a `SIGINT` during
-   the builtin makes its status 130.
+2. `exec_command.c` gives a builtin that was running when the flag got set the status 130; the flag stays set.
 3. The builtin returns early when its poll says stop. Poll points: `filter_drain()` and `fd_filter_op()`
    (every filter and chain), `wc`, `vmstat`. `sleep` returns 130 when `sleep()` ends early.
+4. `eval_interrupt_poll()` runs before every command of a list and every iteration of `for`, `while` and
+   `until`. It takes the flag and unwinds to the prompt (`sh_loop()`'s frame), status 130, through functions
+   and subshells. `sh_loop()` also clears a flag left over from the prompt before each list.
+5. A foreground external child killed by `SIGINT` (`job_signal()`) raises the flag too, so the list ends
+   as it does after a builtin. Not inside a subshell or `$( )`.
 
 A new loop polls like this:
 
@@ -36,8 +40,9 @@ A new loop polls like this:
 while(!sh_interrupt_poll() && step(ctx, &unit, &len)) { ... }
 ```
 
-Not yet covered: the evaluator does not unwind a command list on a native Ctrl-C, so
-`while :; do :; done` still needs `kill`. See `TODO.md`, "Interrupt handler for builtins".
+`( )` does not fork, so `sh_siginterrupt()` re-arms INT there: a terminal Ctrl-C (`si_code == SI_KERNEL`)
+interrupts, a `kill -INT` from a process still kills the shell. Not yet done for `$( )`: a Ctrl-C inside
+one kills an interactive shell. See `TODO.md`, "Interrupt handler for builtins".
 
 ## WASI flavour
 

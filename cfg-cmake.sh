@@ -1,3 +1,17 @@
+# cfg-lock DIR: wait for the configure lock of build dir DIR (a "DIR.lock" file) and
+# hold it until the calling subshell exits; call only from inside ( ).
+# Two configures of one dir at once leave a cache without the toolchain file
+# (a Linux build that fails on missing sys/wait.h, termios.h, sigaction).
+# Does nothing without flock(1), and when this subshell already holds the lock.
+cfg-lock() {
+  [ "$CFG_LOCKED" = "$1" ] && return 0
+  command -v flock >/dev/null 2>&1 || return 0
+  mkdir -p "$(dirname "$1")"
+  exec 9>"$1.lock" || return 1
+  flock -n 9 || { echo "cfg: waiting for $1.lock (another configure is running)" 1>&2; flock 9; }
+  CFG_LOCKED=$1
+}
+
 cfg() {
  (# a toolchain file names its own compiler: only a CC from the caller may override it
   [ -e "$TOOLCHAIN" ] && [ -z "$CC" ] && toolchain_cc=
@@ -53,6 +67,7 @@ cfg() {
   esac
   : ${generator:="CodeLite - Unix Makefiles"}
 
+  [ -n "$builddir" ] && { cfg-lock "$builddir" || exit 1; }
   mkdir -p $builddir
   : ${relsrcdir=`realpath --relative-to "$builddir" .`}
   : set -x
@@ -409,6 +424,13 @@ cfg-wasi() {
   : ${builddir=build/wasi}
   TYPE=${TYPE:-MinSizeRel}
   export CC="${WASI_SDK_PREFIX}/bin/clang" CXX="${WASI_SDK_PREFIX}/bin/clang++"
+  cfg-lock "$builddir" || exit 1
+  # a toolchain file only takes effect in a fresh build dir: one configured as
+  # Linux (no -DCMAKE_TOOLCHAIN_FILE) would build with glibc headers missing
+  if [ -e "$builddir/CMakeCache.txt" ] && ! grep -q '^CMAKE_TOOLCHAIN_FILE' "$builddir/CMakeCache.txt" ||
+     ! grep -qs 'CMAKE_SYSTEM_NAME "WASI"' "$builddir"/CMakeFiles/*/CMakeSystem.cmake; then
+    rm -rf "$builddir/CMakeCache.txt" "$builddir/CMakeFiles"
+  fi
   CFLAGS="${CFLAGS:+$CFLAGS }-D_WASI_EMULATED_SIGNAL" \
   cfg \
     -DCMAKE_TOOLCHAIN_FILE="${WASI_SDK_PREFIX}/share/cmake/wasi-sdk-p1.cmake" \

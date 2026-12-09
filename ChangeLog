@@ -1,5 +1,16 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+   * cfg-cmake.sh: cfg-lock takes a flock on BUILDDIR.lock for the whole configure (cfg, cfg-wasi), so two sessions
+     cannot configure one build dir at once
+   * cfg-cmake.sh: cfg-wasi drops the cache of a build dir that was not configured with the wasi toolchain file
+     (it would be a Linux build and fail on missing sys/wait.h, termios.h, sigaction)
+   * src/eval.h, src/eval/eval_interrupt.c, src/sh/sh_loop.c: the interrupt unwinding is no longer WASI-only: a
+     native Ctrl-C ends a for/while/until loop or a command list at the next boundary, status 130;
+     eval_interrupt_poll() polls sh_interrupt_poll() (the host flag stays uncounted under WASI_TTY)
+   * src/exec/exec_command.c: the flag is left for the evaluator; src/job/job_signal.c: a foreground child killed
+     by SIGINT raises it; src/sh/sh_sigignore.c, src/eval/eval_subshell.c: sh_siginterrupt() keeps INT caught in "( )"
+   * tests/term-interrupt.sh: pty test (cat, pipeline, while, until, for, function, subshell, external sleep);
+     doc/interrupt.md, TODO.md updated
    * src/wasi/wasi_compat.h: siginfo_t has si_code and SI_KERNEL; the SA_SIGINFO trampoline passes a siginfo (no NULL),
      so sh_sigignore.c builds for WASI
    * builtin_table.c: xargs synopsis shortened to 60 columns; builtin_error.c: builtin_usage() wraps a synopsis longer than

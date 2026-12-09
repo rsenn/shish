@@ -2226,14 +2226,14 @@ alternative to try first.
 
 ## Interrupt handler for builtins (Ctrl-C, SIGINT emulation)
 
-Model: QuickJS `JS_SetInterruptHandler`. Done: `src/interrupt.h`, `src/sh/sh_interrupt_*.c` (counter, handler,
-flag), an interactive shell catches `SIGINT` (`sh_sigignore()`), `exec_command.c` turns it into status 130 for
-a builtin, polls in `filter_drain`, `fd_filter_op`, `wc`, `vmstat`. Open, in this order:
+Model: QuickJS `JS_SetInterruptHandler`; see `doc/interrupt.md`. Done: the handler API, an interactive shell
+catches `SIGINT`, builtins and filter chains poll, the evaluator polls before every command and loop
+iteration and unwinds to the prompt (native and WASI), a foreground child killed by INT ends the list,
+`AbortSignal` in `web/wasi-host.js`, `tests/term-interrupt.sh`. Open:
 
-1. Fold the WASI path into it: `eval_interrupt_poll()` (`src/eval/eval_interrupt.c`, `src/eval.h`,
-   `src/sh/sh_loop.c`, written by another session) should poll `sh_interrupt_poll()` and take
-   `sh_interrupt_take()`; the default handler asks `wasi_tty_interrupted()`. Then Ctrl-C also ends
-   `while :; do :; done` and unwinds a command list to the prompt, not just the one builtin.
+1. Ctrl-C inside `$( )` kills an interactive shell (`expand_command()` calls `sh_sigrestore()` and the
+   in-process substitution keeps the default INT). `sh_siginterrupt()` there fails `posix/sigint5-p.tst` and
+   `sigint6-p.tst` ("SIGINT kills child process (cmdsub, ...)"): find out why before enabling it.
 2. Poll in the other long loops: `cp`/`mv` copy, `sort`, `xargs`, `find`/`walk`, `read`, `wait`.
-3. A pipeline whose last stage is external leaves the flag set until the next builtin clears it.
-4. Test: needs a pty (`tests/term-eof.sh` style); send `\x03` to `cat`, `sleep 5`, `cat /dev/zero | cat >/dev/null`.
+3. A child killed by INT inside a subshell or `$( )` does not end the outer list (`sigint5-p.tst` expects the
+   shell to go on).
