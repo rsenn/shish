@@ -4,6 +4,7 @@
 
 #include "../../builtin.h"
 #include "../../fdtable.h"
+#include "../../interrupt.h"
 #include "../../../lib/byte.h"
 #include "../../../lib/fmt.h"
 #include "../../../lib/open.h"
@@ -314,7 +315,11 @@ builtin_vmstat(int argc, char* argv[]) {
     if(count && !--count)
       break;
 
+    /* sleep() ends early on SIGINT */
     sleep((unsigned)delay);
+
+    if(sh_interrupt_poll())
+      break;
   }
 
   stralloc_free(&sa);

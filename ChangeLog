@@ -1,5 +1,9 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+   * src/interrupt.h, src/sh/sh_interrupt_*.c: interrupt handler for builtins (QuickJS-style counter + handler,
+     sh_interrupt_set); an interactive shell catches SIGINT (sh_sigignore) and a running builtin returns 130
+   * src/filter/filter_drain.c, src/fd/fd_filter.c, builtin_wc.c, builtin_vmstat.c: poll points; exec_command.c:
+     SIGINT during a builtin gives status 130; TODO.md: open interrupt work
    * web/wasi-host.js, tests/wasi-host.test.js: browser WASI host (VFS, wasi_tty, line discipline, SAB rings)
      and 18 headless Bun tests; doc/wasi-host.md, TODO.md: decisions recorded
    * web/wasi-host.js: createVfs() creates /tmp and a discarding /dev/null; rename(a, a) is a no-op

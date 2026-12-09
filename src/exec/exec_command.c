@@ -3,6 +3,7 @@
 #include "../eval.h"
 #include "../exec.h"
 #include "../fd.h"
+#include "../interrupt.h"
 #include "../fdtable.h"
 #include "../job.h"
 #include "../sh.h"
@@ -198,7 +199,13 @@ exec_command(struct command* cmd, int argc, char** argv, enum execflag flag) {
             trace_int("redir_failed", redir_failed));
 
       fd_write_errno = 0;
+      /* a SIGINT that arrived before the builtin started is not its */
+      sh_interrupt_take();
       ret = redir_failed ? 1 : cmd->builtin->fn(argc, argv);
+
+      /* SIGINT during the builtin: the status of a child it would have killed */
+      if(sh_interrupt_take())
+        ret = 130;
 
       /* output the builtin wrote went nowhere ("echo >&-", /dev/full) */
       if(ret == 0 && fd_write_errno) {

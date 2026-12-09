@@ -1,4 +1,5 @@
 #include "../sh.h"
+#include "../interrupt.h"
 #include "../../lib/sig.h"
 #include "../../lib/windoze.h"
 #include "builtin_config.h"
@@ -23,8 +24,9 @@ sh_sigset(int sig, void (*handler)(int)) {
 }
 #endif
 
-/* an interactive shell ignores INT, QUIT and TERM for itself, unless
- * they were already ignored on entry (then they stay ignored)
+/* an interactive shell ignores QUIT and TERM for itself and catches INT
+ * (sh_interrupt_catch(), stops a running builtin), unless they were already
+ * ignored on entry (then they stay ignored)
  * ----------------------------------------------------------------------- */
 void
 sh_sigignore(void) {
@@ -42,7 +44,7 @@ sh_sigignore(void) {
        (sigaction(sh_sigignore_list[i], NULL, &cur) == 0 && cur.sa_handler != SIG_DFL))
       continue;
 
-    sh_sigset(sh_sigignore_list[i], SIG_IGN);
+    sh_sigset(sh_sigignore_list[i], sh_sigignore_list[i] == SIGINT ? sh_interrupt_catch : SIG_IGN);
   }
 #endif
 }

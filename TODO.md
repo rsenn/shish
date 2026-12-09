@@ -2221,3 +2221,17 @@ in this section.
 question that decides whether it is worth doing: do wasm3/WAMR in-process runs matter, or is the
 native subprocess (and Bun/Node for the wasm) enough? A final-EH (exnref) build is the cheap
 alternative to try first.
+
+## Interrupt handler for builtins (Ctrl-C, SIGINT emulation)
+
+Model: QuickJS `JS_SetInterruptHandler`. Done: `src/interrupt.h`, `src/sh/sh_interrupt_*.c` (counter, handler,
+flag), an interactive shell catches `SIGINT` (`sh_sigignore()`), `exec_command.c` turns it into status 130 for
+a builtin, polls in `filter_drain`, `fd_filter_op`, `wc`, `vmstat`. Open, in this order:
+
+1. Fold the WASI path into it: `eval_interrupt_poll()` (`src/eval/eval_interrupt.c`, `src/eval.h`,
+   `src/sh/sh_loop.c`, written by another session) should poll `sh_interrupt_poll()` and take
+   `sh_interrupt_take()`; the default handler asks `wasi_tty_interrupted()`. Then Ctrl-C also ends
+   `while :; do :; done` and unwinds a command list to the prompt, not just the one builtin.
+2. Poll in the other long loops: `cp`/`mv` copy, `sort`, `xargs`, `find`/`walk`, `read`, `wait`.
+3. A pipeline whose last stage is external leaves the flag set until the next builtin clears it.
+4. Test: needs a pty (`tests/term-eof.sh` style); send `\x03` to `cat`, `sleep 5`, `cat /dev/zero | cat >/dev/null`.

@@ -5,6 +5,7 @@
 #include "../../builtin.h"
 #include "../../fdtable.h"
 #include "../../sh.h"
+#include "../../interrupt.h"
 #include "../../../lib/shell.h"
 #include "../../../lib/str.h"
 #include "../../../lib/fmt.h"
@@ -66,6 +67,9 @@ wc_count(const char* path, int utf8, struct wc_counts* out) {
   /* one byte at a time: each byte is counted, then the character(s) it
      completes are decided (the whole of pend at eof) */
   for(;;) {
+    if(sh_interrupt_poll())
+      break;
+
     if(!eof) {
       if((r = buffer_getc(in, &c)) <= 0)
         eof = 1;

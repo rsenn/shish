@@ -1,4 +1,5 @@
 #include "../fd.h"
+#include "../interrupt.h"
 #include "../../lib/alloc.h"
 
 struct fd_filter_state {
@@ -23,6 +24,9 @@ fd_filter_op(int fd, void* buf, size_t len, void* arg) {
   (void)buf;
   (void)len;
   b->x = st->own;
+
+  if(sh_interrupt_poll())
+    return 0;
 
   /* adopt the unit as the buffer window: consumers copy out of it once */
   do

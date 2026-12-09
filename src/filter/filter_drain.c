@@ -1,4 +1,5 @@
 #include "../filter.h"
+#include "../interrupt.h"
 #include "../../lib/buffer.h"
 
 /* run a step function to completion, writing every unit to out. ctx starts
@@ -12,7 +13,7 @@ filter_drain(filter_step_fn* step, void* ctx, buffer* out) {
   const char* unit;
   size_t len;
 
-  while(step(ctx, &unit, &len)) {
+  while(!sh_interrupt_poll() && step(ctx, &unit, &len)) {
     if(len) /* a zero-length unit needs no write; some fds' buffers have no backing array yet */
       buffer_put(out, unit, len);
 
