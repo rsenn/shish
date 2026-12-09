@@ -379,12 +379,13 @@ cfg-emscripten() {
   
   CC="emcc" CXX="em++" \
   LDFLAGS="-sWASM=1 -sLLD_REPORT_UNDEFINED" \
-  CFLAGS="-DEMSCRIPTEN=1" \
-  CXXFLAGS="-DEMSCRIPTEN=1" \
+  CFLAGS="-sUSE_PTHREADS=0 -DEMSCRIPTEN=1" \
+  CXXFLAGS="-sUSE_PTHREADS=0 -DEMSCRIPTEN=1" \
   cfg \
     -DCMAKE_EXE_LINKER_FLAGS="-s WASM=1 -sEXPORTED_RUNTIME_METHODS=['callMain'] -sINVOKE_RUN=0" \
     -DCMAKE_EXECUTABLE_SUFFIX=".html" \
     -DENABLE_SHARED=OFF \
+    -DBUILD_SHARED_LIBS=OFF \
     -DENABLE_PIC=FALSE \
     "$@")
 }
@@ -433,4 +434,43 @@ cfg-wasix() {
     -DBUILD_SHFORMAT=OFF \
     -DDO_CONFORMANCE_TESTS=OFF \
     "$@")
+}
+
+cfg-wasienv() {
+ (builddir=build/wasm32-unknown-wasienv
+  prefix=/opt/wasienv
+  libdir=$prefix/lib
+  bindir=$prefix/bin
+  export TOOLCHAIN=${TOOLCHAIN:-/opt/cmake-toolchains/wasienv.cmake}
+  CFLAGS="-w -D_WASI_EMULATED_SIGNAL" \
+  cfg \
+    -DCMAKE_INSTALL_PREFIX="$prefix" \
+    -DENABLE_SHARED=OFF \
+    "$@")
+}
+
+cfg-cosmo() {
+ (: ${cosmo:=/opt/cosmopolitan/cosmocc}
+  PATH=$cosmo/bin:$PATH
+  : ${build:=$(gcc -dumpmachine | sed 's|-pc-|-|g')}
+  : ${host:=x86_64-unknown-cosmo}
+  : ${builddir:=build/cosmopolitan}
+  : ${prefix:=/opt/cosmopolitan/cosmos}
+  : ${CC:=x86_64-unknown-cosmo-cc}
+  : ${CXX:=x86_64-unknown-cosmo-c++}
+  : ${AR:=x86_64-unknown-cosmo-ar}
+  export PATH CC CXX AR build host builddir prefix
+  CFLAGS="${CFLAGS:+$CFLAGS }-mcosmo" CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }-mcosmo" \
+  STATIC=yes cfg \
+    -DCMAKE_SYSTEM_NAME=Linux \
+    -DLINK_STATIC=ON \
+    -DBUILD_SHARED_LIBS=OFF \
+    "$@")
+}
+
+cfg-rpi4() {
+ (TOOLCHAIN=/opt/cmake-toolchains/rpi4.toolchain.cmake
+  : ${builddir=build/rpi4}
+  : ${prefix=/usr/local}
+  cfg "$@")
 }

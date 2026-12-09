@@ -1,5 +1,13 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+   * cfg-cmake.sh: merged from quickjs/cfg.sh: cfg-emscripten (-sUSE_PTHREADS=0,
+     BUILD_SHARED_LIBS=OFF), new cfg-wasienv, cfg-cosmo, cfg-rpi4
+
+2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+   * doc/wasm.md, TODO.md: plan for an interactive web demo (xterm.js, WASI module in a Worker,
+     host-side line discipline and VFS, -DWASI_TTY flavour); tasks 1-9 in section 22
+
    * phalanx reactor (BUILD_PHALANX_REACTOR, WASI): phalanx_run(), phalanx_getenv(),
      phalanx_cwd(); shell state persists between calls, `exit` and a syntax error end
      only the call, "mode reject" policy runs nothing when the gate blocks (tests/phalanx-reactor.js)
