@@ -7029,4 +7029,16 @@ assert_equal "1" "$(type fc 2>/dev/null | grep -c builtin)" "fc is a shell built
 ## no assertion can fail on Linux. Verified by building with cfg-mingw64; wine 9.0 stubs
 ## CreateSymbolicLinkW, so a run needs a real Windows box.
 
+## builtins stop at the first failed write (find/ls/grep/cat walk loops)
+PD=$(mktemp -d)
+: >"$PD/a"; : >"$PD/b"; : >"$PD/c"
+out=$( (trap '' PIPE; find "$PD" -type f | head -n 1) 2>&1 )
+assert_less "$(printf '%s\n' "$out" | grep -c 'write error')" 2 "find | head prints at most one write error under ignored SIGPIPE"
+assert_equal "1" "$(printf '%s\n' "$out" | grep -c "^$PD/")" "find | head still prints the first path"
+out=$(find "$PD" -type f 2>&1 >/dev/full)
+assert_equal "1" "$(printf '%s\n' "$out" | grep -c 'write error')" "find > /dev/full prints one write error line"
+find "$PD" -type f >/dev/full 2>/dev/null
+assert_equal "1" "$?" "find > /dev/full returns 1"
+rm -rf "$PD"
+
 summary

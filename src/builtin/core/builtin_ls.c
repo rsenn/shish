@@ -661,7 +661,7 @@ ls_dir(char* argv[], const char* path, int header, int sep, const struct ls_anc*
 
   if(ls_o.recurse)
     for(i = 0; i < n; i++)
-      if(v[i].dir && str_diff(v[i].name, ".") && str_diff(v[i].name, ".."))
+      if(v[i].dir && str_diff(v[i].name, ".") && str_diff(v[i].name, "..") && !fd_write_failed())
         if(ls_dir(argv, v[i].path, 1, 1, up))
           ret = 1;
 
@@ -796,7 +796,7 @@ builtin_ls(int argc, char* argv[]) {
   if(!ls_o.unsorted)
     qsort(dirs, ndirs, sizeof(*dirs), ls_cmp);
 
-  for(j = 0; j < ndirs; j++) {
+  for(j = 0; j < ndirs && !fd_write_failed(); j++) {
     if(ls_dir(argv, dirs[j].path, nargs > 1 || ls_o.recurse, nfiles || j, NULL))
       ret = 1;
   }

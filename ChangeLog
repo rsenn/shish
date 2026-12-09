@@ -1,5 +1,11 @@
  2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+   * builtins stop at the first failed write: fd_write_failed() ends the
+     find walk, the ls -R recursion and the filter file loop (cat, grep ...)
+     at once; find | head under an ignored SIGPIPE takes 0.02 s, not 10 s
+
+ 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
    * windows: symlink(), readlink(), link() rewritten on the wide Win32 API
      (CreateSymbolicLinkW, UTF-8 paths, errno on failure); link() is a hard
      link, not a junction; lstat() describes a dangling link; builds with

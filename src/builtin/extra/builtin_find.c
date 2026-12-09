@@ -849,7 +849,7 @@ find_tree(char* argv[], int expr_start, int expr_end, const char* root, unsigned
     find_prune = 0;
     find_visit(argv, expr_start, expr_end, &w);
 
-    if(find_bad || find_quit)
+    if(find_bad || find_quit || fd_write_failed())
       break;
 
     /* -prune does nothing under -depth: the directory is done by then */
@@ -943,7 +943,7 @@ builtin_find(int argc, char* argv[]) {
     if(find_tree(argv, first, argc, ".", follow))
       failed = 1;
   } else
-    for(int i = first; i < expr_start && !find_quit; i++)
+    for(int i = first; i < expr_start && !find_quit && !fd_write_failed(); i++)
       if(find_tree(argv, expr_start, argc, argv[i], follow))
         failed = 1;
 

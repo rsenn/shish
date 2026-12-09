@@ -1,4 +1,5 @@
 #include "../builtin.h"
+#include "../fd.h"
 #include "../../lib/buffer.h"
 #include "../../lib/str.h"
 
@@ -11,6 +12,9 @@ filter_in_next(struct filter_in* in) {
     const char* name = "-";
 
     filter_in_close(in);
+
+    if(fd_write_failed())
+      return 0; /* the reader is gone: open nothing more */
 
     if(in->files) {
       if(!(name = in->files[in->i]))
