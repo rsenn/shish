@@ -890,6 +890,8 @@ macro(check_pw_functions)
   check_function_exists(getpwuid HAVE_GETPWUID)
   check_function_exists(getgrgid_r HAVE_GETGRGID_R)
   check_function_exists(getgrgid HAVE_GETGRGID)
+  check_function_exists(getpwnam HAVE_GETPWNAM)
+  check_function_exists(getgrnam HAVE_GETGRNAM)
 endmacro()
 
 #

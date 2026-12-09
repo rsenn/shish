@@ -106,11 +106,17 @@
 /* Define this if you have the getpwuid() function */
 #cmakedefine HAVE_GETPWUID 1
 
+/* Define this if you have the getpwnam() function */
+#cmakedefine HAVE_GETPWNAM 1
+
 /* Define this if you have the reentrant getgrgid_r() function */
 #cmakedefine HAVE_GETGRGID_R 1
 
 /* Define this if you have the getgrgid() function */
 #cmakedefine HAVE_GETGRGID 1
+
+/* Define this if you have the getgrnam() function */
+#cmakedefine HAVE_GETGRNAM 1
 
 /* Define this if you have the munmap() function */
 #cmakedefine HAVE_MUNMAP 1

@@ -134,7 +134,7 @@ AC_CHECK_FUNC([gethostname],[],[dnl
 		])
 		
 ])
-AC_CHECK_FUNCS([sethostname sys_siglist lstat readlink getpwuid_r getpwuid getgrgid_r getgrgid getppid timegm])
+AC_CHECK_FUNCS([sethostname sys_siglist lstat readlink getpwuid_r getpwuid getgrgid_r getgrgid getpwnam getgrnam getppid timegm])
 
 dnl fork() needs a hardcoded result on two platform families, the same
 dnl as the CMake build (see cmake/Checks.cmake for the full

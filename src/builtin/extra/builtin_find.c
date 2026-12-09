@@ -21,6 +21,13 @@
 #include <sys/types.h>
 #include <time.h>
 
+#if defined(HAVE_GETPWNAM) || defined(HAVE_GETPWUID)
+#include <pwd.h>
+#endif
+#if defined(HAVE_GETGRNAM) || defined(HAVE_GETGRGID)
+#include <grp.h>
+#endif
+
 /* >0 while the right side of a && or || that is not needed is parsed: no actions run */
 static int find_dry, find_bad;
 static int find_failed;               /* an -exec, -delete or traversal error: exit status 1 */
@@ -133,6 +140,54 @@ find_run(char* argv[], int first, int last, const char* const* paths, size_t npa
   alloc_free(subs);
   alloc_free(v);
   return ret;
+}
+
+/* -ok: "< command ... path > ? " on stderr; true if the reply line starts with y or Y */
+static int
+find_ask(char* argv[], int first, const char* path) {
+  char c, ans = 0;
+  int n = 0;
+
+  buffer_puts(fd_err->w, "< ");
+  buffer_puts(fd_err->w, argv[first]);
+  buffer_puts(fd_err->w, " ... ");
+  buffer_puts(fd_err->w, path);
+  buffer_puts(fd_err->w, " > ? ");
+  buffer_flush(fd_err->w);
+
+  while(read(fd_in->e, &c, 1) == 1 && c != '\n')
+    if(!n++)
+      ans = c;
+
+  return ans == 'y' || ans == 'Y';
+}
+
+/* -user/-group operand: a name, or a decimal id; -1 (and an error message) if neither */
+static long
+find_id(char* argv[], const char* s, int group) {
+  unsigned long n;
+
+  if(*s && scan_ulong(s, &n) == str_len(s))
+    return (long)n;
+
+#if defined(HAVE_GETPWNAM)
+  if(!group) {
+    struct passwd* pw = getpwnam(s);
+
+    if(pw)
+      return (long)pw->pw_uid;
+  }
+#endif
+#if defined(HAVE_GETGRNAM)
+  if(group) {
+    struct group* gr = getgrnam(s);
+
+    if(gr)
+      return (long)gr->gr_gid;
+  }
+#endif
+  builtin_errmsg(argv, group ? "unknown group" : "unknown user", (char*)s);
+  return -1;
 }
 
 static void
@@ -408,22 +463,56 @@ eval_primary(char* argv[], int* i, int end, const char* path, struct walk* w, in
     return !eval_primary(argv, i, end, path, w, has_action);
   }
 
-  /* -exec cmd {} ;   -exec cmd {} +   ('{}' anywhere in a word with ';', last word with '+') */
-  if(str_equal(arg, "-exec")) {
-    int first = *i + 1, j, plus = 0;
+  /* -user/-group NAME|ID: owner; -nouser/-nogroup: owner id has no passwd/group entry */
+  if(str_equal(arg, "-user") || str_equal(arg, "-group")) {
+    int group = arg[1] == 'g';
+    long id;
+
+    (*i)++;
+    if(*i >= end)
+      return 0;
+
+    if((id = find_id(argv, argv[(*i)++], group)) < 0) {
+      find_bad = 1;
+      *i = end;
+      return 0;
+    }
+
+    return (unsigned long)id == (group ? (unsigned long)find_st(w)->st_gid : (unsigned long)find_st(w)->st_uid);
+  }
+
+  if(str_equal(arg, "-nouser") || str_equal(arg, "-nogroup")) {
+    int group = arg[3] == 'g';
+
+    (*i)++;
+#if defined(HAVE_GETPWUID)
+    if(!group)
+      return getpwuid(find_st(w)->st_uid) == NULL;
+#endif
+#if defined(HAVE_GETGRGID)
+    if(group)
+      return getgrgid(find_st(w)->st_gid) == NULL;
+#endif
+    return 0;
+  }
+
+  /* -exec cmd {} ;   -exec cmd {} +   ('{}' anywhere in a word with ';', last word with '+')
+   * -ok cmd {} ;     like -exec ... ; but asks first */
+  if(str_equal(arg, "-exec") || str_equal(arg, "-ok")) {
+    int ok = arg[1] == 'o', first = *i + 1, j, plus = 0;
 
     for(j = first; j < end; j++) {
       if(str_equal(argv[j], ";"))
         break;
 
-      if(str_equal(argv[j], "+") && j > first && str_equal(argv[j - 1], "{}")) {
+      if(!ok && str_equal(argv[j], "+") && j > first && str_equal(argv[j - 1], "{}")) {
         plus = 1;
         break;
       }
     }
 
     if(j >= end || j == first + plus) {
-      builtin_errmsg(argv, "missing argument to", "-exec");
+      builtin_errmsg(argv, "missing argument to", arg);
       find_bad = 1;
       *i = end;
       return 0;
@@ -465,6 +554,9 @@ eval_primary(char* argv[], int* i, int end, const char* path, struct walk* w, in
 
       return 1;
     }
+
+    if(ok && !find_ask(argv, first, path))
+      return 0;
 
     return find_run(argv, first, j, &path, 1, 1) == 0;
   }
@@ -779,12 +871,14 @@ const char help_find[] =
     "\n"
     "    Tests:   -name -iname -path -regex -iregex PATTERN, -type [fdlbcps], -newer FILE, -links N,\n"
     "             -size [+-]N[bcwkMG], -mtime -atime -ctime N, -mmin -amin -cmin N,\n"
-    "             -perm [-/]MODE, -empty, -readable, -writable, -executable\n"
+    "             -perm [-/]MODE, -empty, -readable, -writable, -executable,\n"
+    "             -user NAME|ID, -group NAME|ID, -nouser, -nogroup\n"
     "    Options: -maxdepth N, -mindepth N, -depth, -xdev (-mount),\n"
     "             -regextype posix-basic|posix-extended (default posix-basic)\n"
     "    Actions: -print, -print0, -delete, -prune, -quit,\n"
     "             -exec COMMAND ... ;   run COMMAND for each file, '{}' is the path\n"
     "             -exec COMMAND ... {} +   run COMMAND once with many paths\n"
+    "             -ok COMMAND ... ;   like -exec ... ; but asks on stderr first\n"
     "    Operators: ( ) ! -not -a -and -o -or\n"
     "\n"
     "    COMMAND is run by the shell itself, so builtins and functions work,\n"
