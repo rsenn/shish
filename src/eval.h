@@ -64,18 +64,12 @@ extern int errexit_suppress;
 int eval_command(struct eval* e, union node* node, int tempflags);
 void eval_jump(int levels, int cont);
 
-/* the WASI_TTY flavour polls the host's Ctrl-C flag, see eval_interrupt.c */
-#ifdef WASI_TTY
+/* Ctrl-C at a command or loop boundary unwinds to the prompt, see eval_interrupt.c */
 extern jmp_buf eval_interrupt_jmp; /* sh_loop() sets it, eval_interrupt_poll() jumps to it */
 extern struct eval* eval_interrupt_frame;
 extern int eval_interrupting; /* 1 while a Ctrl-C unwinds through subshells to the prompt */
 void eval_interrupt_poll(void);
 void eval_interrupt_land(void);
-#else
-#define eval_interrupt_poll() ((void)0)
-#define eval_interrupting 0
-#define eval_interrupt_land() ((void)0)
-#endif
 void eval_return(int);
 void eval_exit(int);
 int eval_node(struct eval* e, union node* node);

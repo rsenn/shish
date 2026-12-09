@@ -54,6 +54,7 @@ static linking, and picking which builtins get compiled in.
 | [WebAssembly](doc/wasm.md) | emscripten and WASI builds |
 | [Conformance](doc/conformance.md) | test suites and current scores |
 | [Debug output](doc/debug-output.md) | `TRACE()` and `SHISH_TRACE`: following the evaluator |
+| [Interrupts](doc/interrupt.md) | Ctrl-C and `AbortSignal`: stopping a running builtin, `sh_interrupt_poll()` |
 
 ## Name
 

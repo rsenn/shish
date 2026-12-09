@@ -55,6 +55,7 @@ eval_subshell(struct eval* e, struct ngrp* ngrp) {
   eval_push(&en, E_ROOT);
   TRACE(TRACE_EVAL, "subshell.enter");
   sh_sigrestore();
+  sh_sigignore(); /* "( )" does not fork: Ctrl-C still reaches sh_interrupt_catch() */
   sh_subshell++;
 
   /* set up a long jump so we can exit the subshell and end up just

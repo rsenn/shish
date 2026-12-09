@@ -620,9 +620,14 @@ export function ringOutput(sab) {
   };
 }
 
-/** main-thread side: push keys, resize, interrupt, close */
-export function ringPusher(sab) {
+/** main-thread side: push keys, resize, interrupt, close; an abort of signal is interrupt() */
+export function ringPusher(sab, signal) {
   const { h, d } = ringViews(sab);
+  const interrupt = () => {
+    Atomics.store(h, INTR, 1);
+    Atomics.notify(h, HEAD);
+  };
+  if(signal) signal.aborted ? interrupt() : signal.addEventListener("abort", interrupt, { once: true });
   function push(bytes) {
     let b = typeof bytes === "string" ? enc.encode(bytes) : bytes;
     /* the guest is busy: Ctrl-C is a signal, not a byte (cooked ISIG, like a tty driver) */
@@ -649,10 +654,7 @@ export function ringPusher(sab) {
       push(report(rows, cols));
     },
 
-    interrupt() {
-      Atomics.store(h, INTR, 1);
-      Atomics.notify(h, HEAD);
-    },
+    interrupt,
 
     close() {
       Atomics.store(h, CLOSED, 1);
@@ -1597,10 +1599,16 @@ export function createHost(opts = {}) {
         };
 
     const inst = { instance: null, exports: null, memory: null, wasi, tty: ttyApi, start, initialize };
+    /* o.signal: an abort is a Ctrl-C (the interrupt flag), for as long as start() runs */
+    const onAbort = () => tty.flag.raise();
     function start() {
       const ex = inst.exports;
       /* headless and reactor modules have no _start: exit code 0 */
       if(!ex || typeof ex._start !== "function") return 0;
+      if(o.signal) {
+        if(o.signal.aborted) onAbort();
+        else o.signal.addEventListener("abort", onAbort);
+      }
       try {
         ex._start();
         return 0;
@@ -1608,6 +1616,7 @@ export function createHost(opts = {}) {
         if(e instanceof ExitSignal) return e.code;
         throw e;
       } finally {
+        if(o.signal) o.signal.removeEventListener("abort", onAbort);
         persist();
       }
     }

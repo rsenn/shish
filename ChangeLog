@@ -1,5 +1,11 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+   * cmake/Checks.cmake: the wasm probes drop -fno-plt/-fno-ident/-Wl,-z,* (only warned about); -mllvm -wasm-enable-sjlj
+     is compile-only, not a link option
+   * doc/interrupt.md: the interrupt handler API, the native and WASI flows; README.md: link; doc/wasi-host.md: pointer
+   * web/wasi-host.js: spawn({signal}) and ringPusher(sab, signal): an AbortSignal abort is a Ctrl-C (interrupt flag);
+     sh_interrupt_slow.c: the default handler also asks wasi_tty_interrupted(); eval_interrupt.c goes through it;
+     tests/wasi-host-tty.test.js, doc/wasi-host.md
    * src/interrupt.h, src/sh/sh_interrupt_*.c: interrupt handler for builtins (QuickJS-style counter + handler,
      sh_interrupt_set); an interactive shell catches SIGINT (sh_sigignore) and a running builtin returns 130
    * src/filter/filter_drain.c, src/fd/fd_filter.c, builtin_wc.c, builtin_vmstat.c: poll points; exec_command.c:

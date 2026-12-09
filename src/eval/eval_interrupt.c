@@ -2,13 +2,12 @@
 #include "../trace.h"
 #include "../sh.h"
 #include "../eval.h"
+#include "../interrupt.h"
 #include "../expand.h"
 #include "../fdstack.h"
 #include "../source.h"
 #include "../trap.h"
 #include "../vartab.h"
-
-#ifdef WASI_TTY
 
 #include <setjmp.h>
 
@@ -16,7 +15,7 @@ jmp_buf eval_interrupt_jmp;
 struct eval* eval_interrupt_frame;
 int eval_interrupting;
 
-/* poll the host's Ctrl-C at a command or loop boundary
+/* poll Ctrl-C (SIGINT, or the web host's flag) at a command or loop boundary
  *
  *   trap '...' INT   the trap runs at the next trap_run_pending()
  *   trap '' INT      the interrupt is dropped
@@ -29,8 +28,16 @@ int eval_interrupting;
  * ----------------------------------------------------------------------- */
 void
 eval_interrupt_poll(void) {
-  if(!wasi_tty_interrupted())
+#ifdef WASI_TTY
+  /* every boundary asks the host: no counter, a Ctrl-C raises no signal here */
+  if(!sh_interrupt_slow())
     return;
+#else
+  if(!sh_interrupt_poll())
+    return;
+#endif
+
+  sh_interrupt_take();
 
   TRACE(TRACE_EVAL, "interrupt");
 
@@ -79,4 +86,3 @@ eval_interrupt_land(void) {
   longjmp(eval_interrupt_jmp, 1);
 }
 
-#endif

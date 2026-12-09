@@ -50,6 +50,7 @@ expand_command(struct nargcmd* cmd, wordlist* wl, int flags) {
   fdstack_push(&fdst);
   TRACE(TRACE_EVAL, "subst.enter");
   sh_sigrestore();
+  sh_sigignore(); /* "$( )" does not fork: Ctrl-C still reaches sh_interrupt_catch() */
   sh_subshell++;
   expand_cmdsub_depth++;
   /* the real-kernel-fd bookkeeping (fd_expected, fd_list[], ...) is

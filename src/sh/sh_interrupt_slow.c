@@ -1,4 +1,5 @@
 #include "../interrupt.h"
+#include "../sh.h"
 
 volatile int sh_interrupt_counter = SH_INTERRUPT_COUNTER_INIT;
 volatile int sh_interrupt_flag;
@@ -8,6 +9,11 @@ void* sh_interrupt_opaque;
 static int
 sh_interrupt_default(void* opaque) {
   (void)opaque;
+#ifdef WASI_TTY
+  /* the host's Ctrl-C (or an AbortSignal, web/wasi-host.js) */
+  if(wasi_tty_interrupted())
+    sh_interrupt_flag = 1;
+#endif
   return sh_interrupt_flag;
 }
 

@@ -435,6 +435,15 @@ endmacro()
 macro(check_fno_optim_flags FLAG_VAR)
   set(FLAGS "-fno-asynchronous-unwind-tables" "-fno-unwind-tables" "-fno-stack-protector" "-fno-jump-tables" "-fno-plt" "-fno-ident" "-fmerge-all-constants" "-ffunction-sections" "-fdata-sections")
 
+  set(LDFLAGS "-Wl,--gc-sections" "-Wl,--as-needed" "-Wl,--build-id=none" "-Wl,-z,norelro" "-Wl,-z,noseparate-code" "-Wl,--hash-style=gnu")
+
+  # wasm has no PLT, no .comment ident and no ELF segments: clang/wasm-ld only
+  # warn about these (unused argument, unknown -z value), so the probes cannot reject them
+  if(CMAKE_SYSTEM_NAME STREQUAL "WASI" OR EMSCRIPTEN OR CMAKE_C_COMPILER_TARGET MATCHES "wasm" OR CMAKE_C_FLAGS MATCHES "wasm32")
+    list(REMOVE_ITEM FLAGS "-fno-plt" "-fno-ident")
+    list(REMOVE_ITEM LDFLAGS "-Wl,-z,norelro" "-Wl,-z,noseparate-code")
+  endif()
+
   foreach(FLAG ${FLAGS})
     string(MAKE_C_IDENTIFIER "F${FLAG}" FLAG_ID)
     check_c_compiler_flag("${FLAG}" ${FLAG_ID})
@@ -443,7 +452,7 @@ macro(check_fno_optim_flags FLAG_VAR)
     endif()
   endforeach()
 
-  foreach(FLAG "-Wl,--gc-sections" "-Wl,--as-needed" "-Wl,--build-id=none" "-Wl,-z,norelro" "-Wl,-z,noseparate-code" "-Wl,--hash-style=gnu")
+  foreach(FLAG ${LDFLAGS})
     string(MAKE_C_IDENTIFIER "LD${FLAG}" FLAG_ID)
     check_ldflag("${FLAG}" ${FLAG_ID})
   endforeach()
@@ -761,7 +770,10 @@ endmacro()
 # check_emscripten
 #
 macro(check_emscripten)
-  if(COMPILER_NAME MATCHES "em.*")
+  # COMPILER_NAME is not set yet when this runs (CMakeLists.txt calls it before
+  # deriving it), so also trust the EMSCRIPTEN variable of the toolchain file;
+  # without a suffix the glue is written as "shish." instead of shish.js
+  if(EMSCRIPTEN OR COMPILER_NAME MATCHES "em.*")
     set(EMSCRIPTEN TRUE)
     set(EMSCRIPTEN_EXE_SUFFIX "html")
   endif()
@@ -779,7 +791,8 @@ macro(check_emscripten)
 
     # setjmp/longjmp (subshells, pipelines, break/return) need wasm exceptions
     add_compile_options(-mllvm -wasm-enable-sjlj -mexception-handling)
-    add_link_options(-mllvm -wasm-enable-sjlj -lsetjmp)
+    # the lowering happens at compile time; at link time clang calls -mllvm unused
+    add_link_options(-lsetjmp)
     add_compile_definitions(_WASI_EMULATED_SIGNAL _WASI_EMULATED_GETPID _WASI_EMULATED_PROCESS_CLOCKS _WASI_EMULATED_MMAN)
 
     # terminal imports for the browser host (web/wasi-host.js): shish-web.wasm

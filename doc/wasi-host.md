@@ -260,14 +260,15 @@ createHost({vfs, input, onStdout, onStderr, size})  -> Host        size = {rows,
 scriptedInput(items)                   -> Input      test helper, see 7.7
 ringInput(sab)                         -> Input      Worker side: reads the input ring
 ringOutput(sab)                        -> (bytes: Uint8Array) => void    Worker side: blocking write to the output ring
-ringPusher(sab)                        -> {push(bytes), resize(rows, cols), interrupt(), close()}   main-thread side
+ringPusher(sab, signal?)               -> {push(bytes), resize(rows, cols), interrupt(), close()}   main-thread side; an abort of signal is interrupt()
 ringDrain(sab, cb)                     -> {stop()}   main-thread side: calls cb(Uint8Array) for new output bytes
 ```
 
 `Host`: `host.spawn(bytes, opts) -> Promise<Instance>`, `host.tty = {resize(rows, cols), interrupt()}` (same-thread
 use and tests; on the page the main thread uses `ringPusher`).
 
-`opts`: `{args: string[], env: object, tty: boolean, extraImports: {module: {name: fn}}}`; `bytes` is a
+`opts`: `{args: string[], env: object, tty: boolean, signal: AbortSignal, extraImports: {module: {name: fn}}}`;
+`signal` aborting is a Ctrl-C while `start()` runs (`doc/interrupt.md`) (shish stops the builtin or command list, status 130); `bytes` is a
 `BufferSource`, a `WebAssembly.Module`, or `null` (headless, 7.3).
 
 `Instance`: `{instance, exports, memory, wasi, tty, start(), initialize()}`.

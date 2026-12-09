@@ -111,3 +111,21 @@ test.skipIf(!have)("terminal size: the start-up report, then a resize", async ()
   expect(r.text).toContain("24 80\r\n");
   expect(r.text).toContain("30 100\r\n");
 });
+
+test.skipIf(!have)("an AbortSignal is a Ctrl-C: the running command list stops, the prompt returns", async () => {
+  const ac = new AbortController();
+  const out = [];
+  const host = createHost({
+    input: scriptedInput(["echo go; sleep 5; echo after\n", "echo next\n", "\x04"]),
+    onStdout: b => {
+      out.push(Buffer.from(b));
+      if(Buffer.concat(out).toString().includes("go\r\n")) ac.abort();
+    },
+  });
+  const inst = await host.spawn(mod, { args: ["shish", "-i"], tty: true, signal: ac.signal });
+  inst.start();
+  const text = Buffer.concat(out).toString();
+  expect(text).toContain("go\r\n");
+  expect(text).not.toContain("\r\nafter\r\n");
+  expect(text).toContain("next\r\n");
+});

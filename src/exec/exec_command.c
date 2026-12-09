@@ -199,12 +199,11 @@ exec_command(struct command* cmd, int argc, char** argv, enum execflag flag) {
             trace_int("redir_failed", redir_failed));
 
       fd_write_errno = 0;
-      /* a SIGINT that arrived before the builtin started is not its */
-      sh_interrupt_take();
       ret = redir_failed ? 1 : cmd->builtin->fn(argc, argv);
 
-      /* SIGINT during the builtin: the status of a child it would have killed */
-      if(sh_interrupt_take())
+      /* SIGINT during the builtin: the status of a child it would have killed;
+         eval_interrupt_poll() consumes the flag and unwinds */
+      if(sh_interrupt_flag)
         ret = 130;
 
       /* output the builtin wrote went nowhere ("echo >&-", /dev/full) */
