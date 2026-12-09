@@ -51,6 +51,7 @@ int term_attr(int fd, int set, struct termios*);
 ssize_t term_read(int fd, void* buf, size_t len, void* arg);
 
 void term_winsize(void);
+void term_redraw(void);
 
 void term_insertc(char c);
 void term_overwritec(char c);

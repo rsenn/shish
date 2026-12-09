@@ -232,6 +232,22 @@ test("onPersist: called when the guest waits for input and when it ends, only if
   expect(snaps.length).toBe(1);
 });
 
+test("fd_filestat_get: fd 0-2 share one dev and are character devices, the preopen is another dev", async () => {
+  const { inst } = await mk();
+  const { d } = mem(inst);
+  const stat = fd => {
+    expect(inst.wasi.fd_filestat_get(fd, 4000)).toBe(0);
+    return { dev: d.getBigUint64(4000, true), ino: d.getBigUint64(4008, true), type: d.getUint8(4016) };
+  };
+  const [a, b, c, p] = [stat(0), stat(1), stat(2), stat(3)];
+  expect(a.type).toBe(2);
+  expect(a.dev).toBe(b.dev);
+  expect(b.dev).toBe(c.dev);
+  expect(new Set([a.ino, b.ino, c.ino]).size).toBe(3);
+  expect(p.type).toBe(3);
+  expect(p.dev).not.toBe(a.dev);
+});
+
 test("preopen", async () => {
   const { inst } = await mk();
   const { d, m } = mem(inst);

@@ -213,9 +213,9 @@ shish tasks 1-3 write the first version of the host. Details of the shish tasks:
 | # | Task | Owner | State |
 |---|---|---|---|
 | 1 | host core: VFS, the imports of 2.1, `poll_oneoff`, `clock_time_get`, `spawn`/`start`, `input` interface, `tests/wasi-host.js`, copy-check script | shish | **built 2026-12-09** (qwen's candidate, about 1600 lines); copy check and sync: `scripts/wasi-host-sync.sh` |
-| 2 | `-DWASI_TTY=ON` flavour, one `dev` for fd 0-2 | shish | **built 2026-12-09** (`cfg-wasi-web`, wrappers inline in `wasi_compat.h`, no `wasi_tty.c`); `dev` open |
-| 3 | line discipline, SAB ring layout fixed, `tests/web-tty.js` | shish | host side built and unit-tested (`tests/wasi-host.test.js`); `tests/web-tty.js` with the real shell not started (needs task 2) |
-| 4 | `ESC[8;R;Ct` in `term_escape`, `interrupted()` polled in `src/eval/`, `sleep`, `yes` | shish | decided, poll sites open |
+| 2 | `-DWASI_TTY=ON` flavour, one `dev` for fd 0-2 | shish | **built 2026-12-09** (`cfg-wasi-web`, wrappers inline in `wasi_compat.h`, no `wasi_tty.c`), `dev` done |
+| 3 | line discipline, SAB ring layout fixed, `tests/web-tty.js` | shish | **built 2026-12-09**: `tests/wasi-host.test.js` (host) and `tests/web-tty.test.js` (the real shell, screen compared) |
+| 4 | `ESC[8;R;Ct` in `term_ansi`, `interrupted()` polled in `src/eval/` and `sleep` | shish | **built 2026-12-09** (`src/eval/eval_interrupt.c`, `term_redraw()`) |
 | 5-8 | page (`web/term.html`, `term.js`, `shell-worker.js`), demo content, browser matrix, publish through `rsenn` `sites/shish` | shish | decided, not started |
 | q1 | copy of the host + copy-check; `-DWASI_TTY=ON` in `CMakeLists.txt`; `repl.js` EOF fix and resize-report parsing; `JS_SetInterruptHandler` hook; list the imports of `qjs.wasm`; `wasm-objdump` EH form | quickjs | decided, not started |
 | p1 | copy of the host + copy-check; `phalanx.host_call` as `extraImports`; `wasm-bridge.js` switched to the host; two instances in one Worker; `fs.mount` mapping | phalanx | decided (8.6), not started |

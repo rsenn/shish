@@ -1458,9 +1458,11 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
     unwinds through subshells, `$(...)`, pipelines and functions (via `eval_exit`'s sh_async_exit chain) to the prompt with status 130, `trap INT`
     runs, `trap '' INT` ignores; the `ESC[8;R;Ct` report sets `term_size` (`$LINES`, `$COLUMNS`, `help`); `tests/wasi-host-tty.test.js` has 7 Worker
     tests. **Detour done: VFS persistence in IndexedDB** (host `snapshot`/`restore`/`rev`, `onPersist`, `web/wasi-host-idb.js`; unit tests plus a
-    headless-Chrome save/relaunch/load check; the `rsenn` session was asked to wire it into `live.html`). Still open: a resize does not redraw or
-    reflow the line being edited, one `dev` for fd 0-2 in `fd_filestat_get`, then task 3 (`tests/web-tty.js`: editing, history, Tab, vi mode),
-    and a Ctrl-C while an external or background job runs (none exist on wasi).
+    headless-Chrome save/relaunch/load check; the `rsenn` session was asked to wire it into `live.html`). **Done 2026-12-09 too**: the resize redraw (`term_redraw()`,
+    only for a line that fits one row, the terminal reflows wrapped ones), the `dev` for fd 0-2 (the host already reported one `dev` and the
+    character-device type, now tested), task 3 as `tests/web-tty.test.js` (13 screen tests with a small terminal model in
+    `tests/wasi-host-tty-lib.js`; it found that the arrow keys did nothing on wasm32, fixed in `term_ansi`). Still open: a browser check of the
+    whole page (`rsenn` session), Ctrl-C while an external or background job runs (none exist on wasi).
   - **IN PROGRESS: WASIX spike (2026-11-24).** Question: does shish build with `wasixcc` (wasix-libc) and
     run interactively under `wasmer` / webassembly.sh (real tty via `tty_get`/`tty_set`, fork/exec)?
     Order: (1) install `wasixcc` via cargo + toolchain, (2) `cfg-wasix` helper, build, (3) run under wasmer,

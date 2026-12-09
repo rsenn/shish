@@ -3,10 +3,10 @@
 import { createVfs, createHost, ringInput, ringOutput } from "../web/wasi-host.js";
 
 self.onmessage = async ev => {
-  const { sabIn, sabOut, wasm, rows, cols } = ev.data;
+  const { sabIn, sabOut, wasm, rows, cols, init, env } = ev.data;
   const out = ringOutput(sabOut);
-  const host = createHost({ vfs: createVfs(), input: ringInput(sabIn), onStdout: out, onStderr: out, size: { rows, cols } });
-  const inst = await host.spawn(await WebAssembly.compile(wasm), { args: ["shish", "-i"], tty: true });
+  const host = createHost({ vfs: createVfs(init), input: ringInput(sabIn), onStdout: out, onStderr: out, size: { rows, cols } });
+  const inst = await host.spawn(await WebAssembly.compile(wasm), { args: ["shish", "-i"], env, tty: true });
   let rc;
   try {
     rc = inst.start();

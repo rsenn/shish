@@ -15,6 +15,10 @@
    * doc/wasm.md, doc/wasi-host.md, TODO.md: the 1000-line limit for web/wasi-host.js is lifted
    * web/wasi-host.js, web/wasi-host-idb.js: VFS persistence: vfs.snapshot/restore/rev, createHost onPersist,
      idbStore(name) for IndexedDB (checked in headless Chrome, save then load after a relaunch)
+   * term_redraw(): a size change while editing erases the row and draws prompt and line again (only when it fits one
+     row), term_ansi(): ESC [ D without a number is a count of 1 (scan_ulong stores 0 on wasm32, so the arrow keys
+     did nothing in the web flavour); tests/web-tty.test.js (13 screen tests: editing, history, Tab, vi mode, read,
+     cat, Ctrl-C, Ctrl-D, resize), tests/wasi-host-tty-lib.js; fd_filestat_get dev test
    * task 4: WASI_TTY flavour polls wasi_tty.interrupted() (eval_interrupt.c, called from eval_cmdlist, loops,
      sleep): Ctrl-C unwinds through subshells, command substitutions, pipelines and functions to the prompt with
      status 130, trap INT runs, trap '' INT ignores; the ESC [ 8 ; ROWS ; COLS t report sets term_size (term_ansi.c,

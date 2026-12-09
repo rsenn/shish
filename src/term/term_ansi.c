@@ -32,8 +32,12 @@ term_ansi(void) {
       buf[i++] = c;
   } while(parse_isdigit(c) || c == ';');
 
-  num = 1;
-  scan_ulong(buf, &num);
+  /* no digits (ESC [ D) is a count of 1, scan_ulong() stores 0 then on some targets */
+  {
+    unsigned long v = 0;
+
+    num = scan_ulong(buf, &v) ? v : 1;
+  }
 
   switch(c) {
     case 'A': history_prev(); break;
@@ -54,8 +58,13 @@ term_ansi(void) {
         n += 1 + scan_ulong(buf + n + 1, &rows);
 
         if(buf[n] == ';' && scan_ulong(buf + n + 1, &cols) && rows && cols) {
+          int changed = term_size.ws_col && term_size.ws_col != cols; /* not the start-up report */
+
           term_size.ws_row = rows;
           term_size.ws_col = cols;
+
+          if(changed && term_reading)
+            term_redraw();
         }
       }
       break;
