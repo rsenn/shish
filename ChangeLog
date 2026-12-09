@@ -1,5 +1,12 @@
  2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+   * ls builtin: ls -R no longer prints a header for a subdirectory it cannot
+     open (the error goes to stderr, then the usual blank line and the next
+     directory), as GNU ls does; ls_dir() prints the separating blank line
+     itself, after the directory was read
+
+ 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
    * autotools build brought back in step with CMake: lib/date is built
      (new lib/date/Makefile.in); src/sh builds every sh_*.c except the
      CLI mains and the AST-harness files; src/expr is a subdir; core

@@ -6931,4 +6931,23 @@ if help grep >/dev/null 2>&1; then
   assert_equal "25" "$(seq 1 30 | grep -12 15 | wc -l | tr -d ' ')" "grep -NUM takes several digits"
 fi
 
+## ls -R: an unreadable subdirectory reports the error and gets no "path:" header
+if help ls >/dev/null 2>&1 && [ "$(id -u)" != 0 ]; then
+  LD=$(mktemp -d)
+  mkdir "$LD/ok" "$LD/locked"
+  : >"$LD/ok/f"
+  chmod 0 "$LD/locked"
+  LO=$(ls -R "$LD" 2>/dev/null | sed "s#$LD#D#")
+  assert_equal "D:
+locked
+ok
+
+D/ok:
+f" "$LO" "ls -R prints no header for an unreadable subdirectory"
+  ls -R "$LD" >/dev/null 2>&1
+  assert_equal "1" "$?" "ls -R exits non-zero for an unreadable subdirectory"
+  chmod 700 "$LD/locked"
+  rm -rf "$LD"
+fi
+
 summary
