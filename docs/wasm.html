@@ -18,6 +18,7 @@
     <a href="../docs/containers.html">Containers</a>
     <a href="../docs/wasm.html">WASM</a>
     <a href="../play.html">Playground</a>
+    <a href="../live.html">Live shell</a>
     <a href="https://github.com/rsenn/shish" target="_blank" rel="noopener">GitHub</a>
   </nav>
   <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
@@ -82,7 +83,7 @@ There are no processes to fork. Compile the utilities you need in as
 <div class="codeblock" data-lang="sh"><pre><code class="language-sh">. ./<span class="t-id">cfg-cmake.sh</span>
 <span class="t-id">cfg-wasi</span>                       <span class="t-cm"># writes build/wasi/, MinSizeRel, all builtins</span>
 <span class="t-id">cmake</span> <span class="t-op">--build</span> <span class="t-id">build</span>/<span class="t-id">wasi</span> <span class="t-op">-j</span></code></pre></div>
-<p>This produces <code>build/wasi/shish</code>, a <code>wasm32-wasip1</code> module: 1.1 MB with every
+<p>This produces <code>build/wasi/shish.wasm</code>, a <code>wasm32-wasip1</code> module: 1.2 MB with every
 builtin, including <code>gzip</code>, <code>xz</code>, <code>zstd</code> and the other compressors. Each
 compression codec has its own switch (<code>-DLIBARCHIVE_GZIP</code>, <code>_BZIP2</code>, <code>_LZ4</code>,
 <code>_LZMA</code>, <code>_ZSTD</code>, <code>_LZO</code>, all <code>ON</code>); a codec that is off is not built and its
@@ -97,18 +98,27 @@ has no <code>fork</code>, <code>exec</code>, <code>wait</code>, <code>termios</c
 <code>src/wasi/wasi_compat.h</code> (force-included on this target only) supplies
 stubs that fail the way a system without the feature does. The build also
 links wasi-libc's <code>-lwasi-emulated-{signal,getpid,process-clocks,mman}</code>.</p>
+<p>The module imports only <code>wasi_snapshot_preview1</code> (28 functions) and exports <code>_start</code>
+and <code>memory</code>. <code>cfg-wasi</code> and <code>cfg-wasix</code> build with <code>BUILD_AST_HARNESS=ON</code>, so
+<code>--ast-harness</code> works in the module (see <a href="https://github.com/rsenn/shish/blob/main/doc/ast-harness.md" target="_blank" rel="noopener">ast-harness.md</a>). A configure in an
+old <code>build/wasi</code> that was made with another toolchain keeps its system name and
+its bundled-library sub-builds: remove everything but <code>downloads-static</code> first.</p>
 <h3 id="runtime-requirement-webassembly-exceptions"><a class="anchor" href="#runtime-requirement-webassembly-exceptions" aria-hidden="true">#</a>Runtime requirement: WebAssembly exceptions</h3>
 <p><code>setjmp</code>/<code>longjmp</code> carry subshells, pipelines, functions, <code>break</code> and
 <code>return</code>, and wasi-sdk implements them with WebAssembly exception handling
-(the <code>exnref</code> form; the older opcodes are no longer emitted). The engine
+(the legacy <code>try</code>/<code>delegate</code>/<code>throw</code> opcodes in the current wasi-sdk build; checked with wasm-objdump). The engine
 must support it:</p>
-<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">node</span> <span class="t-op">--experimental-wasm-exnref</span> <span class="t-id">run.mjs</span> <span class="t-id">build</span>/<span class="t-id">wasi</span>/<span class="t-id">shish</span> <span class="t-op">-c</span> <span class="t-str">'echo hello'</span>   <span class="t-cm"># Node 23</span></code></pre></div>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">node</span> <span class="t-op">--experimental-wasm-exnref</span> <span class="t-id">run.mjs</span> <span class="t-id">build</span>/<span class="t-id">wasi</span>/<span class="t-id">shish.wasm</span> <span class="t-op">-c</span> <span class="t-str">'echo hello'</span>   <span class="t-cm"># Node 23</span></code></pre></div>
 <p>Node 24+, recent wasmtime and browsers that ship <code>exnref</code> need no flag.
-Whether a given host supports it has to be checked per host: if it does
+<code>wasmer</code> 7.5.0 rejects the legacy opcodes in its default compilers (singlepass,
+cranelift, llvm: <code>legacy_exceptions feature required for try instruction</code>); its V8
+backend accepts them:</p>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">wasmer</span> <span class="t-id">run</span> <span class="t-op">--v8</span> <span class="t-id">build</span>/<span class="t-id">wasi</span>/<span class="t-id">shish.wasm</span> -- <span class="t-op">-c</span> <span class="t-str">'echo hi; (echo sub); echo a | cat'</span></code></pre></div>
+<p>Whether a given host supports it has to be checked per host: if it does
 not, instantiation fails before any shell code runs.</p>
 <h3 id="webassemblysh"><a class="anchor" href="#webassemblysh" aria-hidden="true">#</a>webassembly.sh</h3>
 <p>Tested with Chrome 152: run <code>wapm upload</code> in the terminal, choose
-<code>shish.wasm</code> (rename <code>build/wasi/shish</code> to that), then <code>shish -c 'echo hi'</code>.
+<code>shish.wasm</code> (<code>build/wasi/shish.wasm</code>), then <code>shish -c 'echo hi'</code>.
 Functions, subshells, <code>break</code> and pipelines between builtins work there.</p>
 <p>Plain <code>shish</code> starts, but is not a usable interactive shell: webassembly.sh
 gives a WASI program no terminal, and answers every read from standard input
@@ -131,6 +141,178 @@ no <code>/etc/passwd</code> (<code>~user</code> does not expand), a single anony
 where the host provides a cwd. <code>ulimit</code> reports "not supported".</li>
 <li>Files are visible only through the host's preopened directories.</li>
 </ul>
+<h2 id="shutil-parse-format-and-check-from-js-emscripten"><a class="anchor" href="#shutil-parse-format-and-check-from-js-emscripten" aria-hidden="true">#</a>shutil: parse, format and check from JS (Emscripten)</h2>
+<p><code>-DBUILD_SHUTIL_WASM=ON -DBUILD_AST_HARNESS=ON</code> with the Emscripten toolchain builds <code>shutil.js</code> + <code>shutil.wasm</code>,
+a library module (no <code>main</code>, no shell state). Exports (<code>cwrap</code>; <code>HEAPU8</code>, <code>UTF8ToString</code> are exported runtime methods):</p>
+<div class="tablewrap"><table><thead><tr><th>Export</th><th>Returns</th><th>Failure</th></tr></thead><tbody><tr><td><code>shutil_format(src)</code> / <code>shutil_format_n(src, len)</code></td><td>reformatted script</td><td>0</td></tr><tr><td><code>shutil_parse_ast(src, loc_mode)</code> / <code>_n(src, len, loc_mode)</code></td><td>AST JSON; <code>loc_mode</code> 0 loc, 1 range, 2 both</td><td>0</td></tr><tr><td><code>shutil_check(src, policy)</code> / <code>_n(src, len, policy, policy_len)</code></td><td>gate verdict JSON, see <code>doc/ast-harness.md</code></td><td>0</td></tr><tr><td><code id="shutil-parse-format-and-check-from-js-emscripten-shutil_error">shutil_error()</code><a class="member-anchor" href="#shutil-parse-format-and-check-from-js-emscripten-shutil_error" aria-hidden="true">#</a></td><td><code>{"message","line","column"}</code> of the last failure, 0 after a success; static, never freed</td><td></td></tr><tr><td><code id="shutil-parse-format-and-check-from-js-emscripten-shutil_free">shutil_free(p)</code><a class="member-anchor" href="#shutil-parse-format-and-check-from-js-emscripten-shutil_free" aria-hidden="true">#</a></td><td>frees any pointer returned above (not <code>shutil_error</code>'s)</td><td></td></tr></tbody></table></div>
+<p>The <code>_n</code> forms take a byte length and keep embedded NULs; the others stop at the first NUL. A syntax error
+returns 0 and leaves the details in <code>shutil_error()</code> (valid until the next <code>shutil_*</code> call). Nothing touches the
+file system. Test: <code>node tests/shutil.js</code> (also runs under Bun).</p>
+<h2 id="phalanx-reactor-wasi-one-instance-many-scripts"><a class="anchor" href="#phalanx-reactor-wasi-one-instance-many-scripts" aria-hidden="true">#</a>phalanx reactor (WASI, one instance, many scripts)</h2>
+<p><code>-DBUILD_PHALANX_REACTOR=ON -DBUILD_AST_HARNESS=ON</code> with <code>cfg-wasi</code>'s settings builds <code>shish-reactor.wasm</code>: <code>-mexec-model=reactor</code>,
+export <code>_initialize</code>, no <code>_start</code>. Same legacy-EH engine requirement as <code>shish.wasm</code>. Variables, functions and the cwd
+persist between calls. Exports: <code>phalanx_run</code>, <code>phalanx_getenv</code>, <code>phalanx_cwd</code>, <code>shutil_error</code>, <code>shutil_free</code>, the
+<code>shutil_*_n</code> calls above, <code>malloc</code>, <code>free</code>.</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-type">int</span>   <span class="t-fn">phalanx_run</span>(<span class="t-kw">const</span> <span class="t-type">char</span><span class="t-op">*</span> <span class="t-id">script</span>, <span class="t-type">size_t</span> <span class="t-id">script_len</span>, <span class="t-kw">const</span> <span class="t-type">char</span><span class="t-op">*</span> <span class="t-id">policy</span>, <span class="t-type">size_t</span> <span class="t-id">policy_len</span>);
+<span class="t-type">char</span><span class="t-op">*</span> <span class="t-fn">phalanx_getenv</span>(<span class="t-kw">const</span> <span class="t-type">char</span><span class="t-op">*</span> <span class="t-id">name</span>, <span class="t-type">size_t</span> <span class="t-id">len</span>);   <span class="t-cm">/* shell variable, malloc'd, 0 if unset */</span>
+<span class="t-type">char</span><span class="t-op">*</span> <span class="t-fn">phalanx_cwd</span>(<span class="t-type">void</span>);                              <span class="t-cm">/* malloc'd; free both with shutil_free */</span></code></pre></div>
+<p><code>phalanx_run</code> checks the script, replaces every blocked command by <code>:</code>, runs the result; output goes to fd 1/2.
+<code>exit N</code> and a syntax error inside <code>eval</code> end only the call. Result: the exit status (0..255), or</p>
+<div class="tablewrap"><table><thead><tr><th>Code</th><th>Meaning</th></tr></thead><tbody><tr><td>256</td><td>syntax error, nothing ran; <code>shutil_error()</code> has message, line, column</td></tr><tr><td>257</td><td><code>mode reject</code> and the gate blocked something, nothing ran</td></tr><tr><td>258</td><td>policy this build cannot enforce, nothing ran</td></tr></tbody></table></div>
+<p><code>policy</code> may hold <code>mode neutralise</code> (default) or <code>mode reject</code> lines and <code>#</code> comments; any other line yields 258.
+Known gap: an <code>EXIT</code> trap does not run at the end of a call (see <code>BUGS</code>). Test: <code>node tests/phalanx-reactor.js</code>
+(also Bun); the host must preopen <code>/tmp</code> for <code>cd /tmp</code>.</p>
+<h2 id="wasix-wasmer"><a class="anchor" href="#wasix-wasmer" aria-hidden="true">#</a>WASIX (wasmer)</h2>
+<p><a href="https://wasix.org" target="_blank" rel="noopener">WASIX</a> is WASI plus the POSIX parts WASI lacks: <code>fork</code>, <code>exec</code>, pipes, signals,
+threads and a terminal. <code>shish</code> built for it forks for real, so pipelines of external commands, <code>&amp;</code> and
+<code>wait</code> work, and there are no <code>src/wasi/</code> stubs for those. It needs <code>wasixcc</code> and a <code>wasmer</code> to run it.</p>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh">~/.<span class="t-id">cargo</span>/<span class="t-id">bin</span>/<span class="t-id">wasixccenv</span> <span class="t-id">install-executables</span> ~/.<span class="t-kw">local</span>/<span class="t-id">bin</span>    <span class="t-cm"># once: wasixcc, wasix++, wasixar, ... on PATH</span>
+<span class="t-kw">export</span> <span class="t-id">WASIXCC_WASM_EXCEPTIONS</span>=<span class="t-id">no</span>                           <span class="t-cm"># fork() exists only in this sysroot; also for --build</span>
+. ./<span class="t-id">cfg-cmake.sh</span>
+<span class="t-id">cfg-wasix</span>                                                   <span class="t-cm"># build/wasix/, all builtins</span>
+<span class="t-id">cmake</span> <span class="t-op">--build</span> <span class="t-id">build</span>/<span class="t-id">wasix</span> <span class="t-op">-j</span>
+<span class="t-id">wasmer</span> <span class="t-id">run</span> <span class="t-id">build</span>/<span class="t-id">wasix</span>/<span class="t-id">shish.wasm</span> -- <span class="t-op">-c</span> <span class="t-str">'echo hi | cat; (echo sub) &amp; wait'</span></code></pre></div>
+<ul>
+<li><code>WASIXCC_WASM_EXCEPTIONS=no</code> makes <code>wasixcc</code> run <code>wasm-opt --asyncify</code>, which implements <code>fork</code> and
+<code>setjmp</code>, and drops the <code>exnref</code> requirement. It has to be set for <code>cmake --build</code> too, not only for configure.</li>
+<li><code>cmake/toolchain-wasix.cmake</code> sets <code>WASIX</code> (the system name stays <code>Linux</code>). <code>WASIX</code> makes the bundled zlib
+build static-only, gives libarchive its own configure branch (<code>-sRUN_WASM_OPT=no</code>, because the link-only
+probes declare a made-up prototype and <code>wasm-opt --asyncify</code> rejects that module) and force-includes
+<code>src/wasix/wasix_compat.h</code> (<code>setpriority</code>, <code>fchdir</code>, <code>mknod</code>; <code>utmp.h</code> for <code>uptime</code>) that wasix-libc lacks.</li>
+<li><code>compress</code>, <code>uncompress</code> and <code>digest</code> stay <code>AUTO</code> (off) under <code>-DENABLE_ALL_BUILTINS=ON</code>; <code>cfg-wasix</code>
+turns them on with <code>-DBUILTIN_COMPRESS=ON -DBUILTIN_UNCOMPRESS=ON -DBUILTIN_DIGEST=ON</code> (<code>gzip</code>, <code>xz</code>,
+<code>md5sum</code>, ... are their command names).</li>
+<li>Run through <code>wasmer</code> 7.5.0: pipelines, subshells, <code>&amp;</code>/<code>wait</code> (child pid 2), <code>sha256sum</code>, <code>xz</code> and <code>gzip</code>
+round trips work. The <code>build/wasi</code> binary does not run there (see BUGS). The interactive prompt is untried.</li>
+</ul>
+<h3 id="the-wasmer-package"><a class="anchor" href="#the-wasmer-package" aria-hidden="true">#</a>The Wasmer package</h3>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">scripts</span>/<span class="t-id">wasmer-package.sh</span> [<span class="t-op">-p</span>] [<span class="t-op">-v</span> <span class="t-id">VERSION</span>] <span class="t-id">NAMESPACE</span>      <span class="t-cm"># stages build/wasix/wasmer-pkg/, builds shish.webc</span>
+<span class="t-id">wasmer</span> <span class="t-id">login</span>                                               <span class="t-cm"># once; -p runs `wasmer publish`</span>
+<span class="t-id">wasmer</span> <span class="t-id">run</span> <span class="t-id">NAMESPACE</span>/<span class="t-id">shish</span> -- <span class="t-op">-c</span> <span class="t-str">'echo hi'</span></code></pre></div>
+<ul>
+<li>The version is <code>PACKAGE_VERSION</code> plus <code>.0</code>, or <code>-v</code>. A published version cannot be changed: a fix to the
+package text is a new version (0.10.0 to 0.10.2 so far).</li>
+<li>The registry resolves the README's relative links against its own site, where they are dead, so the script
+rewrites <code>doc/NAME.md</code> to the landing page's <code>docs/NAME.html</code> and any other relative link to the file on
+GitHub. The manifest's <code>homepage</code> is the landing page.</li>
+<li>The package page's "Executables" tab lists native executables Wasmer compiled from the module; the <code>.wasm</code>
+is in the package: <code>wasmer package download NAMESPACE/shish -o shish.webc</code>, then `wasmer package unpack
+shish.webc --out-dir out`.</li>
+<li>webassembly.sh cannot run it: that page pulls from wapm.io and runs plain WASI with an old Wasmer-JS.</li>
+</ul>
+<h2 id="interactive-web-demo-xtermjs-plan"><a class="anchor" href="#interactive-web-demo-xtermjs-plan" aria-hidden="true">#</a>Interactive web demo (xterm.js): plan</h2>
+<p>Goal: a static page with a fully interactive shish: prompt, line editing (emacs and vi mode), history, tab
+completion, <code>read</code>, <code>trap</code>, <code>sleep</code>, Ctrl-C and Ctrl-D, a resizable terminal, a writable in-memory file system.
+No server, no external commands (there is no <code>fork</code>), no job control. Status: <strong>host core built</strong> (<code>web/wasi-host.js</code>, 79 Bun tests), <code>-DWASI_TTY=ON</code> flavour built (<code>cfg-wasi-web</code>) with interrupt and resize, the page is built by the <code>rsenn</code> session; the
+tasks are in <code>TODO.md</code> section 22 ("Web demo"). <code>web/index.html</code> today is the Emscripten playground: <code>-c</code>
+scripts only, no terminal.</p>
+<h3 id="what-the-line-editor-needs"><a class="anchor" href="#what-the-line-editor-needs" aria-hidden="true">#</a>What the line editor needs</h3>
+<p><code>term_init()</code> (<code>src/term/term_init.c</code>) turns the editor on only when all of this holds:</p>
+<div class="tablewrap"><table><thead><tr><th>Condition</th><th>In a WASI host today</th></tr></thead><tbody><tr><td>fd 0 and the output are character devices (<code>FD_CHAR</code>, from <code>fstat</code>)</td><td>a host reports this through <code>fd_fdstat_get</code> (filetype 2)</td></tr><tr><td>fd 0, 1, 2 have the same <code>dev</code> (<code>fdtable[i]-&gt;dev == input-&gt;dev</code>)</td><td>host must return one <code>dev</code> in <code>fd_filestat_get</code></td></tr><tr><td><code>tcgetattr(fd 0)</code> succeeds</td><td><strong>fails</strong>: <code>wasi_compat.h</code> returns <code>ENOTTY</code></td></tr><tr><td><code>tcsetattr</code> works (raw mode while editing, cooked while a command runs)</td><td><strong>fails</strong>, same stub</td></tr><tr><td>window size (<code>TIOCGWINSZ</code>, <code>SIGWINCH</code>)</td><td><strong>missing</strong>: no <code>ioctl</code>, no signals</td></tr><tr><td>a blocking read of fd 0 (<code>select()</code> in <code>term_jobwait</code>, so <code>poll_oneoff</code>)</td><td>host-specific, see "Blocking"</td></tr></tbody></table></div>
+<p>Without them shish falls back to plain line input (what webassembly.sh gives, see above).</p>
+<h3 id="decisions"><a class="anchor" href="#decisions" aria-hidden="true">#</a>Decisions</h3>
+<ol>
+<li><strong>Emscripten-less: clang to WASI, plus a JS host we write ourselves.</strong> The module is <code>shish.wasm</code> built by
+clang (wasi-sdk, <code>cfg-wasi</code>); no Emscripten compiler, no <code>shish.js</code> glue, no xterm-pty. The host is lean on
+purpose:
+<ul>
+<li>plain ESM, no DOM, no build step, no npm dependency at run time (xterm.js is the only third-party
+file, and only on the page);</li>
+<li>no line limit (lifted 2026-12-09, the host is about 1600 lines); it implements only the imports the module really uses (28 today, plus <code>wasi_tty.*</code>);</li>
+<li>the host work is the same one phalanx needs for <code>quickjs.wasm</code> (<code>phalanx/doc/phalanx/JS-API.md</code>, 8.6),
+so it carries no shish specifics outside <code>wasi_tty</code>.</li>
+</ul>
+<p>Decided 2026-12-09. The Emscripten + xterm-pty route is dropped, not kept as a fallback: if a task below
+grows, it is cut down, not replaced.</p></li>
+<li><strong>A separate build flavour for the terminal imports</strong> (<code>-DWASI_TTY=ON</code>, output <code>shish-web.wasm</code>). The
+terminal needs imports that plain WASI does not have; a wasm import cannot be optional, so the default
+<code>shish.wasm</code> keeps its "preview1 only, 28 imports" property and runs on wasmtime, Node and Wasmer unchanged.</li>
+<li><strong>tcgetattr/tcsetattr go to the host</strong> (<code>wasi_tty.tcgetattr</code>, <code>wasi_tty.tcsetattr</code>, a pointer to a small
+struct: iflag, oflag, cflag, lflag, <code>cc[]</code>). The host needs the real flags because it implements the line
+discipline: xterm.js only delivers raw keys, and a program in cooked mode (the <code>read</code> builtin, <code>cat</code>
+with no file) needs echo, backspace, line buffering and Ctrl-D from the host.</li>
+<li><strong>Host line discipline</strong> (about 100 lines of JS), driven by the flags: <code>ICANON</code> (buffer until newline,
+backspace, Ctrl-U, Ctrl-D = EOF), <code>ECHO</code>, <code>ISIG</code> (Ctrl-C raises the interrupt, below), <code>ICRNL</code>,
+<code>OPOST</code> (<code>\n</code> becomes <code>\r\n</code> on output). In raw mode (the editor, <code>ICANON</code> off) bytes pass through untouched.</li>
+<li><strong>Resize in-band</strong>: no <code>SIGWINCH</code>, no <code>ioctl</code>. The host writes <code>ESC [ 8 ; ROWS ; COLS t</code> into fd 0 (the
+xterm window-size report; a terminal never sends it as input, so it cannot collide) before the first
+read and on every resize. <code>term_escape</code> parses it into <code>term_size</code>; it also wakes a blocked <code>select</code>,
+which a plain imported getter could not.</li>
+<li><strong>Ctrl-C while a command runs</strong>: the Worker is busy, so the main thread sets a flag in the shared buffer;
+the shell polls it through <code>wasi_tty.interrupted() -&gt; i32</code> at command and loop boundaries and takes
+the normal SIGINT path (<code>trap</code>, <code>sh_sigint</code>). Open: where exactly the poll goes (<code>src/eval/</code>), and a
+builtin that loops without commands (<code>yes</code>, a long <code>sleep</code>) must poll too.</li>
+<li><strong>Blocking, no event loop on the page</strong>: the wasm module runs in a Worker; <code>fd_read</code> and <code>poll_oneoff</code> on
+fd 0 and <code>clock</code> block in <code>Atomics.wait</code> on a SharedArrayBuffer ring that the main thread (xterm.js
+<code>onData</code>) fills. The page must be cross-origin isolated (COOP/COEP): GitHub Pages cannot set headers,
+so a service-worker shim such as <code>coi-serviceworker</code> is used; the page says so and stops when
+<code>crossOriginIsolated</code> is false. Open: a no-SAB fallback (asyncify or JSPI) is not planned.</li>
+<li><strong>File system in the host</strong> (<code>web/wasi-host.js</code>, ESM, no DOM, shared with phalanx): an in-memory tree,
+the WASI file imports (<code>path_open</code>, <code>fd_read/write/seek/readdir</code>, <code>path_create_directory</code>,
+<code>path_unlink_file</code>, <code>path_rename</code>, <code>fd_filestat_get</code>, <code>path_filestat_get</code>, <code>fd_prestat_*</code>, clock, random),
+one preopen <code>/</code>. <code>cd</code> needs a preopen to resolve against (the reactor already does <code>cd /tmp</code> that way);
+<code>HOME</code>, <code>PWD</code>, <code>COLUMNS</code>, <code>LINES</code> come in through <code>environ</code>. Persistence is built (2026-12-09):
+the host takes whole-tree snapshots when the guest waits for input and on exit, the page saves them in IndexedDB
+(<code>web/wasi-host-idb.js</code>), OPFS is not used.</li>
+</ol>
+<h3 id="common-host-design-agreed-2026-12-09-with-the-quickjs-and-phalanx-sessions"><a class="anchor" href="#common-host-design-agreed-2026-12-09-with-the-quickjs-and-phalanx-sessions" aria-hidden="true">#</a>Common host design (agreed 2026-12-09 with the quickjs and phalanx sessions)</h3>
+<p>One <code>wasi-host.js</code> serves shish, QuickJS and phalanx. Status: <strong>host core built 2026-12-09</strong> (picked from four
+candidates; decisions in <a href="https://github.com/rsenn/shish/blob/main/doc/wasi-host.md" target="_blank" rel="noopener">wasi-host.md</a>); <code>wasi_tty</code> build flavour, page, copies in quickjs and phalanx open.
+Full requirements, import list, line discipline, test plan and tasks: <a href="https://github.com/rsenn/shish/blob/main/doc/wasi-host.md" target="_blank" rel="noopener">wasi-host.md</a>.</p>
+<ul>
+<li><p><strong>Owner</strong>: this repo, <code>web/wasi-host.js</code>. quickjs and phalanx keep a copy (POSIX sh sync script) plus a check
+test that diffs it against this file. Final owner call is the user's.</p></li>
+<li><p><strong>One import module <code>wasi_tty</code></strong> for every flavour (not <code>shish_tty</code>, <code>qjs_tty</code>):</p>
+<div class="codeblock"><pre><code>wasi_tty.tcgetattr(fd i32, ptr i32) -&gt; errno i32     errno 59 (ENOTTY) for fd &gt; 2
+wasi_tty.tcsetattr(fd i32, action i32, ptr i32) -&gt; errno i32   action 0 NOW, 1 DRAIN, 2 FLUSH
+wasi_tty.interrupted() -&gt; i32                        1 and clears the flag when pending</code></pre></div></li>
+<li><p><strong>Wire struct</strong> (not the C <code>struct termios</code>, which has <code>c_line</code>): little endian, 48 bytes,
+<code>u32 iflag, oflag, cflag, lflag</code> at 0..15, <code>u8 cc[32]</code> at 16..47; Linux flag values as in
+<code>src/wasi/wasi_compat.h</code>. <code>src/wasi/wasi_tty.c</code> copies field by field and maps errno &gt; 0 to <code>-1</code>/<code>errno</code>.</p></li>
+<li><p><strong>Resize</strong> in-band (<code>ESC [ 8 ; ROWS ; COLS t</code> into fd 0); no winsize import.</p></li>
+<li><p><strong>Interrupt</strong>: the main thread pushes every byte into the ring; if the Worker is not in <code>Atomics.wait</code>
+(<code>waiting</code> word) and the byte is <code>0x03</code>, it also sets the <code>interrupt</code> word. With <code>ISIG</code> set the host turns
+<code>0x03</code> into the flag and drops the byte.</p></li>
+<li><p><strong>API</strong>: <code>createVfs(tree)</code>, <code>createHost({vfs, input, onStdout, onStderr})</code>,
+<code>host.spawn(bytes, {args, env, tty, extraImports})</code> -&gt; <code>{start(), initialize(), exports}</code>,
+<code>host.tty.resize(rows, cols)</code>, <code>host.tty.interrupt()</code>, <code>vfs.readFile/writeFile/readdir/stat/mkdir/unlink/rename</code>.
+Two instances in one Worker share one <code>vfs</code>, each with its own fd table; only the <code>tty: true</code> one has a
+terminal on fd 0-2.</p></li>
+<li><p><strong><code>input</code></strong>: <code>{read(max, timeoutMs), ready(timeoutMs)}</code>, blocking; <code>null</code> = EOF, empty <code>Uint8Array</code> =
+timeout, else bytes; <code>ready(timeoutMs)</code> is also true at EOF (a read would not block). <code>poll_oneoff</code> handles
+an fd 0 read plus a clock timeout in one call, returning both outcomes; clock-only subscriptions sleep in
+<code>Atomics.wait</code> (also for non-tty instances); <code>clock_time_get</code> monotonic.</p></li>
+<li><p><strong>Non-tty instance</strong>: stdin is empty (read returns 0 bytes = EOF); <code>start()</code> handles <code>proc_exit</code> itself and
+returns the exit code, it does not throw.</p></li>
+<li><p><strong>Ring</strong> (proposal, fixed in task 3): <code>Int32Array</code> header <code>[0]</code> head, <code>[1]</code> tail, <code>[2]</code> waiting, <code>[3]</code> interrupt, <code>[4]</code> cols, <code>[5]</code> rows
+(informational), <code>[6]</code> closed (EOF), then a 64 KiB byte ring; a second ring of the same shape carries output. <code>Atomics.wait</code>/<code>notify</code>.</p></li>
+<li><p><strong>Tests</strong>: Bun is the primary runner; a scripted <code>input</code> array needs no Worker, so the same file also runs
+under Node (quickjs's second runner). The copy check is one script that diffs against <code>../shish/web/wasi-host.js</code>.</p></li>
+</ul>
+<h3 id="page-layout"><a class="anchor" href="#page-layout" aria-hidden="true">#</a>Page layout</h3>
+<div class="codeblock"><pre><code> main thread (web/term.js)              Worker (web/shell-worker.js)
+ +--------------------------+  SAB    +-----------------------------------+
+ | xterm.js + fit addon     |&lt;-------&gt;| wasi-host.js: VFS, WASI imports,  |
+ | keys -&gt; input ring       |  rings  |   line discipline, tty imports    |
+ | output ring -&gt; term.write|         |   +- shish-web.wasm  (_start)     |
+ | resize -&gt; CSI 8;r;c t    |         +-----------------------------------+
+ +--------------------------+</code></pre></div>
+<p>Files, all under <code>web/</code>: <code>term.html</code>, <code>term.js</code>, <code>shell-worker.js</code>, <code>wasi-host.js</code>. The Pages site is generated
+from the <code>rsenn</code> repo (<code>sites/shish</code>, its <code>files</code> list copies from <code>build/</code>); the page is published there, not
+edited on <code>gh-pages</code>.</p>
+<h3 id="limits-to-state-on-the-page"><a class="anchor" href="#limits-to-state-on-the-page" aria-hidden="true">#</a>Limits to state on the page</h3>
+<p>No external commands (<code>sort</code>, <code>git</code> print <code>Function not implemented</code>: replace by a clearer message), no
+background jobs and no Ctrl-Z, no network, nothing persists after a reload. Needs a browser with WebAssembly
+exception handling and cross-origin isolation (check Chrome, Firefox, Safari per version; which EH form the
+wasi-sdk build emits is checked with <code>wasm-objdump</code>, the two sections above disagree).</p>
+<h3 id="test"><a class="anchor" href="#test" aria-hidden="true">#</a>Test</h3>
+<p>The host has no DOM, so Bun runs it (Bun is the test runtime, not Node.js; Bun 1.4.2 is installed; the tests may use
+<code>bun:test</code> or plain scripts, but no Node-only API such as <code>node:wasi</code>, which the own host replaces anyway): <code>tests/web-tty.js</code> drives <code>wasi-host.js</code> with a scripted key stream
+(type, edit, history, Tab, <code>read</code>, Ctrl-C, resize) and compares the screen text. A browser smoke test through
+the Chrome tools (screenshot of the prompt, one command, one resize) comes last.
+Bun runs the <code>Worker</code> + <code>Atomics.wait</code> path too, so the same test covers the SharedArrayBuffer rings. To check first:
+whether Bun's JavaScriptCore accepts the module's exception-handling form (<code>wasm-objdump</code>; Bun, unlike Node 23, has
+no <code>--experimental-wasm-exnref</code> flag to fall back on), and the browsers' engines still need their own smoke test.</p>
 <h2 id="why-put-a-shell-in-webassembly"><a class="anchor" href="#why-put-a-shell-in-webassembly" aria-hidden="true">#</a>Why put a shell in WebAssembly</h2>
 <ul>
 <li><strong>Documentation and tutorials that actually run.</strong> A shell prompt on a
@@ -145,7 +327,7 @@ container, and in the browser means one behaviour to learn.</li>
 </ul></article>
 <p class="editlink"><a href="https://github.com/rsenn/shish/blob/main/doc/wasm.md">Edit this page on GitHub →</a></p>
 </main>
-<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#emscripten-browser-with-js-glue">Emscripten (browser, with JS glue)</a></li><li class="lvl3"><a href="#what-works-and-what-does-not">What works, and what does not</a></li><li class="lvl2"><a href="#wasi-wasmtime-wasmer-node-webassemblysh">WASI (wasmtime, wasmer, Node, webassembly.sh)</a></li><li class="lvl3"><a href="#runtime-requirement-webassembly-exceptions">Runtime requirement: WebAssembly exceptions</a></li><li class="lvl3"><a href="#webassemblysh">webassembly.sh</a></li><li class="lvl3"><a href="#what-works-on-wasi">What works on WASI</a></li><li class="lvl3"><a href="#what-does-not">What does not</a></li><li class="lvl2"><a href="#why-put-a-shell-in-webassembly">Why put a shell in WebAssembly</a></li></ul></nav>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#emscripten-browser-with-js-glue">Emscripten (browser, with JS glue)</a></li><li class="lvl3"><a href="#what-works-and-what-does-not">What works, and what does not</a></li><li class="lvl2"><a href="#wasi-wasmtime-wasmer-node-webassemblysh">WASI (wasmtime, wasmer, Node, webassembly.sh)</a></li><li class="lvl3"><a href="#runtime-requirement-webassembly-exceptions">Runtime requirement: WebAssembly exceptions</a></li><li class="lvl3"><a href="#webassemblysh">webassembly.sh</a></li><li class="lvl3"><a href="#what-works-on-wasi">What works on WASI</a></li><li class="lvl3"><a href="#what-does-not">What does not</a></li><li class="lvl2"><a href="#shutil-parse-format-and-check-from-js-emscripten">shutil: parse, format and check from JS (Emscripten)</a></li><li class="lvl2"><a href="#phalanx-reactor-wasi-one-instance-many-scripts">phalanx reactor (WASI, one instance, many scripts)</a></li><li class="lvl2"><a href="#wasix-wasmer">WASIX (wasmer)</a></li><li class="lvl3"><a href="#the-wasmer-package">The Wasmer package</a></li><li class="lvl2"><a href="#interactive-web-demo-xtermjs-plan">Interactive web demo (xterm.js): plan</a></li><li class="lvl3"><a href="#what-the-line-editor-needs">What the line editor needs</a></li><li class="lvl3"><a href="#decisions">Decisions</a></li><li class="lvl3"><a href="#common-host-design-agreed-2026-12-09-with-the-quickjs-and-phalanx-sessions">Common host design (agreed 2026-12-09 with the quickjs and phalanx sessions)</a></li><li class="lvl3"><a href="#page-layout">Page layout</a></li><li class="lvl3"><a href="#limits-to-state-on-the-page">Limits to state on the page</a></li><li class="lvl3"><a href="#test">Test</a></li><li class="lvl2"><a href="#why-put-a-shell-in-webassembly">Why put a shell in WebAssembly</a></li></ul></nav>
 </div>
 <footer class="sitefoot">
   <p>shish | GPL v2. Built from the repo's own markdown by

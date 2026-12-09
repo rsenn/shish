@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live shell | shish</title>
+<meta name="description" content="shish | a small POSIX-ish shell in C. 197 KB stripped, 184 KB of WebAssembly, with cat/rm/mkdir built in: a shell for containers, agent sandboxes and the browser.">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/theme.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="play" data-site="shish" data-root="">
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="mark">$_</span> <span class="brand-name">shish</span></a>
+  <nav class="topnav">
+    <a href="getting-started.html">Get started</a>
+    <a href="docs/containers.html">Containers</a>
+    <a href="docs/wasm.html">WASM</a>
+    <a href="play.html">Playground</a>
+    <a href="live.html">Live shell</a>
+    <a href="https://github.com/rsenn/shish" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<script src="coi-serviceworker.js"></script>
+<link rel="stylesheet" href="assets/xterm.css">
+
+<section class="playhead">
+  <h1>Live shell</h1>
+  <p>An interactive <code>shish -i</code> in your browser: the real shell
+     compiled to WebAssembly (<b>1.2 MB</b> WASI build with a terminal
+     layer), a line editor and history, running in a Web Worker and drawn by
+     <a href="https://xtermjs.org/">xterm.js</a>. Nothing is sent anywhere.
+     For one-shot scripts, the <a href="play.html">Playground</a> loads
+     faster.</p>
+</section>
+
+<div class="playgrid">
+  <div class="playcol playfull">
+    <label for="live-term">terminal</label>
+    <div id="live-term" class="liveterm"></div>
+    <div class="playbar">
+      <button id="live-restart" class="btn" hidden>restart</button>
+      <button id="live-reset" class="btn">Reset files</button>
+      <span id="live-status" class="examples">starting…</span>
+    </div>
+    <div id="live-iso" class="liveiso" hidden>
+      <b>Cross-origin isolation is missing.</b>
+      The shell shares memory with the page through <code>SharedArrayBuffer</code>,
+      which browsers only allow on an isolated page. GitHub Pages cannot send
+      the headers, so this page installs a small service worker
+      (<code>coi-serviceworker</code>) and reloads once. That did not
+      happen here: private windows, blocked site data or an insecure
+      (<code>http://</code>) address disable service workers. Try a normal
+      window over <code>https://</code>, or reload.
+    </div>
+    <p class="fineprint">Ctrl-C stops a running command (loops, <code>sleep</code>,
+       functions, pipelines; <code>trap</code> on INT works) and the shell
+       follows the terminal size (<code>$LINES</code>, <code>$COLUMNS</code>).
+       The line you are editing is not redrawn after a resize yet. Known
+       limits: no external commands and no <code>fork</code>, everything
+       runs in-process (builtins only, see
+       <a href="docs/builtins.html">Builtins</a>). See
+       <a href="docs/wasm.html">WebAssembly</a>.</p>
+    <p class="fineprint"><b>Your files persist in this browser</b> (IndexedDB,
+       this site only) and are back after a reload. They are saved at each
+       prompt and when the shell exits, so closing the tab in the middle of
+       a long command loses that command's changes. Each save copies the
+       whole tree: fine for small trees, a very large one slows every
+       prompt. Two tabs share one store and the last writer wins.
+       <i>Reset files</i> deletes the saved tree and restarts with the
+       example files.</p>
+  </div>
+</div>
+
+<style>
+  .liveterm { background: #000; border-radius: var(--radius); padding: 0.6rem; height: 26rem; overflow: hidden; }
+  .liveterm .xterm-viewport { background: transparent !important; }
+  .liveiso { margin-top: 0.8rem; padding: 0.8rem 1rem; border: 1px solid var(--bad); border-radius: var(--radius); }
+</style>
+
+<script src="assets/xterm.js"></script>
+<script src="assets/addon-fit.js"></script>
+<script type="module">
+  import { ringPusher, ringDrain } from './assets/wasi-host.js';
+  import { idbStore } from './assets/wasi-host-idb.js';
+
+  const $ = id => document.getElementById(id);
+  const status = $('live-status'), restart = $('live-restart');
+
+  if(!self.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
+    $('live-iso').hidden = false;
+    status.textContent = 'not cross-origin isolated';
+    throw new Error('crossOriginIsolated is false');
+  }
+
+  const term = new Terminal({ cursorBlink: true, fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 14, convertEol: false });
+  const fit = new FitAddon.FitAddon();
+  term.loadAddon(fit);
+  term.open($('live-term'));
+  fit.fit();
+
+  let store = null;
+  try { store = idbStore('shish-vfs'); } catch(e) { /* no IndexedDB: nothing persists */ }
+
+  let worker = null, pusher = null, drain = null, running = false;
+  const RING = () => new SharedArrayBuffer(32 + 65536);
+
+  async function start(reset) {
+    if(drain) drain.stop();
+    if(worker) worker.terminate();
+    worker = null;
+    running = false;
+    term.reset();
+    fit.fit();
+    restart.hidden = true;
+    status.textContent = 'loading shish-web.wasm…';
+    let snap = null;
+    try {
+      if(store) {
+        if(reset) await store.clear();
+        else snap = await store.load();
+      }
+    } catch(e) { status.textContent = 'IndexedDB unavailable, files will not persist'; }
+    const sabIn = RING(), sabOut = RING();
+    pusher = ringPusher(sabIn);
+    drain = ringDrain(sabOut, b => term.write(b));
+    const w = (worker = new Worker('assets/shell-worker.js', { type: 'module' }));
+    running = true;
+    w.onmessage = ev => {
+      if(w !== worker) return; /* a replaced worker must not write the store */
+      const m = ev.data;
+      if(m.type === 'persist') { if(store) store.save(m.snap).catch(() => {}); return; }
+      if(m.type === 'ready') status.textContent = 'running';
+      else if(m.type === 'exit') finish('[exit ' + m.code + ']');
+      else if(m.type === 'error') finish('[error] ' + m.message.split('\n')[0]);
+    };
+    w.onerror = e => finish('[worker error] ' + (e.message || 'failed to load'));
+    w.postMessage({ sabIn, sabOut, rows: term.rows, cols: term.cols, snap });
+  }
+
+  function finish(text) {
+    running = false;
+    /* let the last output through before the banner */
+    setTimeout(() => {
+      term.write('\r\n\x1b[2m' + text + '\x1b[0m\r\n');
+      status.textContent = text;
+      restart.hidden = false;
+      restart.focus();
+    }, 50);
+  }
+
+  term.onData(d => { if(running) pusher.push(d); });
+  /* fit() resizes the terminal, which fires onResize: tell the shell after */
+  term.onResize(({ rows, cols }) => { if(running) pusher.resize(rows, cols); });
+  addEventListener('resize', () => fit.fit());
+  restart.onclick = () => { start(); term.focus(); };
+  $('live-reset').onclick = () => { start(true); term.focus(); };
+
+  start();
+  term.focus();
+</script>
+
+<footer class="sitefoot">
+  <p>shish | GPL v2. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script>
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

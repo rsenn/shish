@@ -18,6 +18,7 @@
     <a href="docs/containers.html">Containers</a>
     <a href="docs/wasm.html">WASM</a>
     <a href="play.html">Playground</a>
+    <a href="live.html">Live shell</a>
     <a href="https://github.com/rsenn/shish" target="_blank" rel="noopener">GitHub</a>
   </nav>
   <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
@@ -234,6 +235,19 @@ return edits;</textarea>
     onRuntimeInitialized: function () {
       btn.disabled = false;
       btn.textContent = 'run';
+    },
+    instantiateWasm: function (imports, successCallback) {
+      if (!imports.env) imports.env = {};
+      imports.env.__syscall_fchownat = function () { return 0; };
+
+      WebAssembly.instantiateStreaming(fetch('assets/shish.wasm'), imports)
+        .then(function (result) {
+          successCallback(result.instance, result.module);
+        })
+        .catch(function (err) {
+          console.error('WASM instantiation failed:', err);
+        });
+      return {};
     },
   };
 
