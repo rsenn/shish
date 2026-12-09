@@ -161,6 +161,11 @@ extern int fd_expected, fd_top, fd_lo, fd_hi;
 extern struct fd_state* fd_scope; /* innermost non-forking scope, or NULL */
 extern int fd_write_errno;
 
+<<<<<<< HEAD
+=======
+#define fd_write_failed() (fd_write_errno != 0)
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 void fd_scope_note(struct fd*);
 
 int fd_dup(struct fd*, int dfd);

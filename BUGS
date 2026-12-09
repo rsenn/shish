@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 - fmt-location-overflows-its-buffer: `fmt_location()` copies the whole source file name
   into the caller's buffer, but `debug_location()`, `trace_loc()` and `location2str()` pass
   a `FMT_LOC` buffer (two numbers and a colon), so a long file name smashes the stack.
@@ -9,6 +10,8 @@
   # *** stack smashing detected ***
   ```
 
+=======
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 - fixed-sh-fails-under-non-mmap-build: `tests/fixed.sh` through a build without
   `HAVE_MMAP` stops early with a parse error and prints no summary: the script
   is then read through a real fd, and an earlier test in the file disturbs it
@@ -171,6 +174,7 @@
   sh tests/run-tst.sh build/x86_64-linux-gnu/shish tests/posix grouping-p.tst
   ```
 
+<<<<<<< HEAD
 - find-missing-primaries: `find` now knows `-exec` (`;` and `+`, run through the shell's own dispatch so
   builtins and functions work), `-size`, `-mtime`/`-atime`/`-ctime`, `-mmin`/`-amin`/`-cmin`, `-perm`, `-empty`,
   `-readable`/`-writable`/`-executable`, `-prune`, `-depth`, `-xdev`/`-mount`, `-delete`, `-print0`, `-quit`
@@ -184,6 +188,8 @@
   find . -ok rm {} \;
   ```
 
+=======
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 - wait-interrupted-by-trap-hangs: the `wait` builtin does not get
   interrupted by an arriving trapped signal the way POSIX requires --
   it should re-check/return so the trap body's effect (e.g. setting a
@@ -241,6 +247,7 @@
   ```
   (a pty script: `python3` + `pty.fork()`, see `tests/term-complete.sh`)
 
+<<<<<<< HEAD
 - ls-missing-options: `ls -l` sizes its links and size columns by fixed widths (3 and 6) instead
   of the widest entry.
 
@@ -259,6 +266,8 @@
   mkdir -p ur/ok ur/locked; chmod 0 ur/locked; ls -R ur      # "ur:" then a blank line, "ur/locked:" is missing
   ```
 
+=======
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 - unset-invalid-name-accepted: plain `unset 1x` (no `-v`) is accepted silently with
   status 0. bash does the same, so this is low priority. (`unset -v 1x` reports the name
   and returns 1; as a special builtin it exits a non-interactive shell, like dash.)
@@ -276,6 +285,7 @@
   set -o vi; set -o | grep '^vi'   # "on", but the line editor is the same
   ```
 
+<<<<<<< HEAD
 - fc-missing: `fc` (history listing, editing and re-execution) is a POSIX utility that
   is not a builtin (`fc -l` fails with "No such file or directory", status 127).
 
@@ -284,6 +294,8 @@
   fc -l; echo $?      # "No such file or directory"; 127
   ```
 
+=======
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 - fixed-sh-remaining-failures-after-sigchld-fix: `tests/fixed.sh` fails 5
   assertions (builds with every builtin), none reproducible standalone: each
   command works run alone and fails only at its position deep in the script, so
@@ -322,6 +334,7 @@
   sh tests/run-tst.sh "$PWD/build/x86_64-linux-gnu/shish" tests/posix simple-p.tst
   ```
 
+<<<<<<< HEAD
 - grep-count-empty-file-prints-nothing: `grep -c` prints no count for an empty file operand or an empty stdin
   (the shared input layer skips a source with nothing in it, as `head`/`tail` did before `filter_in.keepempty`);
   with several operands the empty file's `name:0` line is missing too. POSIX and GNU print `0` / `name:0`.
@@ -331,6 +344,8 @@
   : >e; grep -c y e; echo rc=$?     # prints only rc=1; should print 0 first
   ```
 
+=======
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 - process-substitution-unsupported: `<(cmd)` and `>(cmd)` (bash, ksh, zsh; not POSIX) are a syntax error,
   so scripts that use them, like `diff <(a) <(b)`, do not run.
 
@@ -346,3 +361,15 @@
   ```sh
   cmake --build build/x86_64-w64-mingw32     # date_test.c:26: undefined reference to `setenv'
   ```
+<<<<<<< HEAD
+=======
+
+- wasi-shish-rejected-by-wasmer: `build/wasi/shish` uses the legacy wasm exception opcodes (`-mexception-handling`
+  with `-mllvm -wasm-enable-sjlj`, `cmake/Checks.cmake`), which `wasmer` 7.5.0 refuses to compile, so only the WASIX
+  build runs there (`doc/wasm.md`).
+
+  **Repro:**
+  ```sh
+  wasmer run build/wasi/shish -- -c 'echo hi'   # Validate("legacy_exceptions feature required for try instruction ...")
+  ```
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa

@@ -24,12 +24,23 @@ struct optstate {
 };
 
 /* shell_getopt_long: longopts is "name=X name:=X name?=X ...", see doc/getopt-long.md.
+<<<<<<< HEAD
  * "--help" is known to every caller and returns SHELL_OPT_HELP. */
 #define SHELL_OPT_HELP 0x100
+=======
+ * "--help" and "--version" are known to every caller and return SHELL_OPT_HELP and
+ * SHELL_OPT_VERSION. */
+#define SHELL_OPT_HELP 0x100
+#define SHELL_OPT_VERSION 0x101
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 #define SHELL_OPTERR_UNKNOWN 1
 #define SHELL_OPTERR_MISSING 2
 #define SHELL_OPTERR_NOARG 3
 #define SHELL_OPTERR_HELP 4
+<<<<<<< HEAD
+=======
+#define SHELL_OPTERR_VERSION 5
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 
 int shell_getopt_long_r(struct optstate*, int argc, char* const argv[], const char* optstring, const char* longopts);
 int shell_getopt_r(struct optstate*, int argc, char* const argv[], const char* optstring);

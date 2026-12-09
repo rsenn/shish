@@ -7,6 +7,41 @@
 #define timegm _mkgmtime
 #endif
 
+<<<<<<< HEAD
+=======
+#if defined(HAVE_CONFIG_H)
+#include <config.h>
+#endif
+
+#ifndef HAVE_TIMEGM
+#if defined(_WIN32) && !defined(__CYGWIN__)
+/* the CRT has no timegm() and no setenv(), but a UTC mktime() */
+#define timegm _mkgmtime
+#else
+/* Portable timegm implementation for systems lacking it (e.g., Emscripten/WASI).
+ * Converts a UTC broken-down time to time_t. */
+#include <stdlib.h>
+static time_t
+date_timegm(struct tm* tm) {
+  time_t t;
+  char* tz;
+
+  tz = getenv("TZ");
+  setenv("TZ", "UTC", 1);
+  tzset();
+  t = mktime(tm);
+  if(tz)
+    setenv("TZ", tz, 1);
+  else
+    unsetenv("TZ");
+  tzset();
+  return t;
+}
+#define timegm date_timegm
+#endif
+#endif
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 /* "NN" at s, exactly two digits; -1 if not */
 static int
 two(const char* s) {

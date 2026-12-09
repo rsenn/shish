@@ -3336,7 +3336,12 @@ OUT155_SHIFT=$( (shift 999 2>/dev/null; echo "not reached") 2>&1; echo "parent a
 assert_equal "parent alive" "$OUT155_SHIFT" "a special builtin's error ends the subshell it happened in, not the parent"
 
 OUT155_READONLY=$( (readonly 123invalid 2>/dev/null; echo "reached") 2>&1)
+<<<<<<< HEAD
 assert_equal "reached" "$OUT155_READONLY" "readonly error in subshell must not kill parent"
+=======
+assert_equal "" "$OUT155_READONLY" "readonly with an invalid name ends the subshell it happened in (special builtin), not the parent"
+assert_equal "parent alive" "$( (readonly 123invalid 2>/dev/null); echo parent alive)" "readonly error in subshell must not kill parent"
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 
 # Assignment errors on special builtins should cause subshell to exit
 OUT155_ASSIGN=$( (readonly x=1; x=2 :) 2>/dev/null )
@@ -6242,7 +6247,11 @@ assert_equal "cdef|ef|bcde|de/b c|a b|c" "$(echo "$PX" | tr '\n' '/' | sed 's|/$
 FD=$(mktemp -d); mkdir "$FD/sub"; : > "$FD/A.txt"; : > "$FD/sub/b.txt"
 PX=$("$SHISH_SELF" -c "find $FD -maxdepth 0; find $FD -name a.txt; find $FD -iname a.TXT -print; find $FD -name nomatch -print; find $FD -maxdepth 1 -name '*.txt'" | sed "s|$FD|D|" | tr '\n' ' ')
 assert_equal "D D/A.txt D/A.txt " "$PX" "find honors -maxdepth/-iname and does not run -print after a false -name"
+<<<<<<< HEAD
 PX=$(timeout 5 "$SHISH_SELF" -c "find $FD -user nobody" 2>&1 | sed 's|.*find: ||')
+=======
+PX=$(timeout 5 "$SHISH_SELF" -c "find $FD -bogus" 2>&1 | sed 's|.*find: ||')
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 have find && assert_match "$PX" "unknown predicate*" "find rejects an unknown primary instead of looping on it"
 rm -rf "$FD"
 
@@ -6915,4 +6924,144 @@ EMPTY=$(mktemp)
 assert_equal "0" "$(head -c 5 "$EMPTY" | wc -c | tr -d ' ')" "head -c of an empty regular file gives nothing"
 rm -f "$EMPTY"
 
+<<<<<<< HEAD
+=======
+## grep: -c / -L on an empty operand, -NUM, and -m keeping its trailing context
+if help grep >/dev/null 2>&1; then
+  GE=$(mktemp)
+  : >"$GE"
+  assert_equal "0" "$(grep -c y "$GE")" "grep -c prints 0 for an empty file"
+  assert_equal "0" "$(grep -c y </dev/null)" "grep -c prints 0 for an empty stdin"
+  assert_equal "$GE:0" "$(grep -c y "$GE" "$GE" | sed -n 1p)" "grep -c names an empty file among several operands"
+  assert_equal "$GE" "$(grep -L y "$GE")" "grep -L lists an empty file"
+  rm -f "$GE"
+  assert_equal "5 6" "$(seq 1 9 | grep -m1 -A1 5 | tr '\n' ' ' | sed 's/ $//')" "grep -m N -A M prints the trailing context"
+  assert_equal "3 4 5 6 7 8" "$(seq 1 9 | grep -m2 -A3 '[35]' | tr '\n' ' ' | sed 's/ $//')" "grep -m stops its trailing context at the next selected line"
+  assert_equal "5" "$(printf '5\n5\nx\n' | grep -m1 -A3 5)" "grep -m does not print a selected line as context"
+  assert_equal "4 5 6" "$(seq 1 9 | grep -1 5 | tr '\n' ' ' | sed 's/ $//')" "grep -NUM is -C NUM"
+  assert_equal "25" "$(seq 1 30 | grep -12 15 | wc -l | tr -d ' ')" "grep -NUM takes several digits"
+fi
+
+## ls -R: an unreadable subdirectory reports the error and gets no "path:" header
+if help ls >/dev/null 2>&1 && [ "$(id -u)" != 0 ]; then
+  LD=$(mktemp -d)
+  mkdir "$LD/ok" "$LD/locked"
+  : >"$LD/ok/f"
+  chmod 0 "$LD/locked"
+  LO=$(ls -R "$LD" 2>/dev/null | sed "s#$LD#D#")
+  assert_equal "D:
+locked
+ok
+
+D/ok:
+f" "$LO" "ls -R prints no header for an unreadable subdirectory"
+  ls -R "$LD" >/dev/null 2>&1
+  assert_equal "1" "$?" "ls -R exits non-zero for an unreadable subdirectory"
+  chmod 700 "$LD/locked"
+  rm -rf "$LD"
+fi
+
+## ls -RL: a symlink back to a directory on the walk is reported, not entered
+## ls a b: no blank line before the first header; ls -l: columns as wide as the widest entry
+if help ls >/dev/null 2>&1; then
+  LD=$(mktemp -d)
+  mkdir "$LD/lp" "$LD/a" "$LD/b"
+  : >"$LD/lp/f"
+  ln -s . "$LD/lp/self"
+  : >"$LD/a/f"
+  : >"$LD/b/g"
+  : >"$LD/s"
+  head -c 1234567 /dev/zero >"$LD/big"
+  (cd "$LD" && ls -RL lp >out.txt 2>err.txt)
+  assert_equal "3" "$(wc -l <"$LD/out.txt" | tr -d ' ')" "ls -RL stops at a symlink back to a parent directory"
+  assert_match "$(cat "$LD/err.txt")" "*not listing already-listed directory*" "ls -RL reports the directory it does not list again"
+  assert_equal "a:" "$(cd "$LD" && ls a b | sed -n 1p)" "ls with two directory operands starts with the first header"
+  assert_match "$(cd "$LD" && ls -l s big | grep ' s$')" "*       0 *" "ls -l pads the size column to the widest entry"
+  assert_equal "1 0" "$(cd "$LD" && ls -l s | sed 's/^[^ ]* \([0-9]*\) [^ ]* [^ ]* \([0-9]*\) .*/\1 \2/')" "ls -l of one empty file has 1-wide link and size columns"
+  rm -rf "$LD"
+fi
+
+## var_valid(): an empty name ("=x") is not a valid identifier
+if [ -n "$SHISH_SELF" ] && [ -x "$SHISH_SELF" ]; then
+  "$SHISH_SELF" -c 'export =x' >/dev/null 2>&1
+  assert_equal "1" "$?" "export =x is rejected as an invalid identifier"
+  "$SHISH_SELF" -c 'read =q' </dev/null >/dev/null 2>&1
+  assert_equal "1" "$?" "read =q is rejected as an invalid identifier"
+  "$SHISH_SELF" -c 'export ok_1=v' >/dev/null 2>&1
+  assert_equal "0" "$?" "export of a valid name still works"
+fi
+
+## readonly with an invalid name: special builtin error, status 1, non-interactive shell exits
+if [ -n "$SHISH_SELF" ] && [ -x "$SHISH_SELF" ]; then
+  assert_equal "1" "$("$SHISH_SELF" -c 'readonly 9a=1; echo after; echo $?' 2>/dev/null; echo $?)" "readonly 9a=1 exits the shell with status 1 before the next command"
+  assert_equal "0" "$("$SHISH_SELF" -c 'readonly ok_r=1; echo $?' 2>/dev/null)" "readonly of a valid name still returns 0"
+fi
+
+# fmt_location() overflowing its buffer (long script path in trace/AST positions) and the
+# no-HAVE_ALLOCA crash in eval_command() have no check here: the first needs the optional
+# shparse2ast or a DEBUG_OUTPUT build, the second a build without alloca (not the CMake default).
+
+## find -user/-group/-nouser/-nogroup/-ok, sed -i 'bak_*' / -s / --follow-symlinks
+if have find; then
+  FD=$(mktemp -d)
+  : >"$FD/f"
+  assert_equal "$FD/f" "$(find "$FD" -type f -user "$(id -u)")" "find -user ID matches the owner"
+  assert_equal "$FD/f" "$(find "$FD" -type f -group "$(id -g)")" "find -group ID matches the group"
+  assert_equal "" "$(find "$FD" -type f -user 4294967290)" "find -user of another id matches nothing"
+  assert_equal "" "$(find "$FD" -type f -nouser)" "find -nouser: the owner has a passwd entry"
+  assert_equal "$FD/f" "$(echo y | find "$FD" -type f -ok echo {} \; 2>/dev/null)" "find -ok runs the command after a y reply"
+  assert_equal "" "$(echo n | find "$FD" -type f -ok echo {} \; 2>/dev/null)" "find -ok skips the command after an n reply"
+  rm -rf "$FD"
+fi
+
+if have sed; then
+  FD=$(mktemp -d)
+  printf 'a\n' >"$FD/f"
+  printf 'a\n' >"$FD/g"
+  mkdir "$FD/bak"
+  sed -i"bak_*" s/a/b/ "$FD/f"
+  assert_equal "a" "$(cat "$FD/bak_f")" "sed -i'bak_*' names the backup bak_f"
+  sed -i"bak/*" s/a/b/ "$FD/g"
+  assert_equal "a" "$(cat "$FD/bak/g")" "sed -i'bak/*' puts the backup in bak/"
+  ln -s f "$FD/lnk"
+  sed -i --follow-symlinks s/b/Z/ "$FD/lnk"
+  assert_equal "Z" "$(cat "$FD/f")" "sed -i --follow-symlinks edits the link target"
+  assert_equal "f" "$(readlink "$FD/lnk")" "sed -i --follow-symlinks keeps the link"
+  assert_equal "2" "$(sed -s -n '$p' "$FD/f" "$FD/f" | wc -l)" "sed -s prints the last line of each file"
+  assert_equal "1" "$(sed -n '$p' "$FD/f" "$FD/f" | wc -l)" "sed without -s treats the files as one stream"
+  rm -rf "$FD"
+fi
+
+## fc is a builtin (tests/builtin-fc.sh drives it through an interactive shell)
+assert_equal "1" "$(type fc 2>/dev/null | grep -c builtin)" "fc is a shell builtin"
+
+## Windows symlink(), readlink(), link() (lib/unix/{symlink,readlink,link}.c) are WINDOWS_NATIVE-only:
+## no assertion can fail on Linux. Verified by building with cfg-mingw64; wine 9.0 stubs
+## CreateSymbolicLinkW, so a run needs a real Windows box.
+
+## builtins stop at the first failed write (find/ls/grep/cat walk loops)
+PD=$(mktemp -d)
+: >"$PD/a"; : >"$PD/b"; : >"$PD/c"
+out=$( (trap '' PIPE; find "$PD" -type f | head -n 1) 2>&1 )
+assert_less "$(printf '%s\n' "$out" | grep -c 'write error')" 2 "find | head prints at most one write error under ignored SIGPIPE"
+assert_equal "1" "$(printf '%s\n' "$out" | grep -c "^$PD/")" "find | head still prints the first path"
+out=$(find "$PD" -type f 2>&1 >/dev/full)
+assert_equal "1" "$(printf '%s\n' "$out" | grep -c 'write error')" "find > /dev/full prints one write error line"
+find "$PD" -type f >/dev/full 2>/dev/null
+assert_equal "1" "$?" "find > /dev/full returns 1"
+rm -rf "$PD"
+
+## find -newer compares sub-second mtimes
+if have find && [ -x /usr/bin/touch ]; then
+  ND=$(mktemp -d)
+  /usr/bin/touch -d "2020-01-01 00:00:00.100" "$ND/a" 2>/dev/null &&
+    /usr/bin/touch -d "2020-01-01 00:00:00.200" "$ND/b" 2>/dev/null
+  if [ -f "$ND/b" ]; then
+    assert_equal "$ND/b" "$(find "$ND/b" -newer "$ND/a")" "find -newer: b is 100 ms newer than a"
+    assert_equal "" "$(find "$ND/a" -newer "$ND/b")" "find -newer: a is not newer than b"
+  fi
+  rm -rf "$ND"
+fi
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 summary

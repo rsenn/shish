@@ -7,7 +7,13 @@
 #include "../var.h"
 #include "../term.h"
 #include <unistd.h>
+<<<<<<< HEAD
 #include <sys/ioctl.h>
+=======
+#ifdef HAVE_WINSIZE
+#include <sys/ioctl.h>
+#endif
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 #include "../../lib/str.h"
 #include "../../lib/scan.h"
 

@@ -1,0 +1,39 @@
+diff --git a/src/builtin/extra/builtin_find.c b/src/builtin/extra/builtin_find.c
+index 2052c2d4..f2479135 100644
+--- a/src/builtin/extra/builtin_find.c
++++ b/src/builtin/extra/builtin_find.c
+@@ -267,6 +267,16 @@ find_regex_free(void) {
+     rx_free(&find_res[--find_nres].re);
+ }
+ 
++/* a modified more recently than b; sub-second where st_mtim exists */
++static int
++find_mtime_newer(const struct stat* a, const struct stat* b) {
++#if WINDOWS_NATIVE
++  return a->st_mtime > b->st_mtime;
++#else
++  return a->st_mtim.tv_sec > b->st_mtim.tv_sec || (a->st_mtim.tv_sec == b->st_mtim.tv_sec && a->st_mtim.tv_nsec > b->st_mtim.tv_nsec);
++#endif
++}
++
+ /* the stat of the entry being evaluated, taken only when a test needs it */
+ static const struct stat*
+ find_st(struct walk* w) {
+@@ -344,7 +354,7 @@ eval_primary(char* argv[], int* i, int end, const char* path, struct walk* w, in
+     return 0;
+   }
+ 
+-  /* -newer file: modified more recently than file (whole seconds) */
++  /* -newer file: modified more recently than file (nanoseconds where st_mtim exists) */
+   if(str_equal(arg, "-newer")) {
+     struct stat ref;
+ 
+@@ -359,7 +369,7 @@ eval_primary(char* argv[], int* i, int end, const char* path, struct walk* w, in
+       return 0;
+     }
+ 
+-    return find_st(w)->st_mtime > ref.st_mtime;
++    return find_mtime_newer(find_st(w), &ref);
+   }
+ 
+   /* -links n: link count is n, more than n (+n) or less than n (-n) */

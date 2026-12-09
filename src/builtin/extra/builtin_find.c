@@ -21,6 +21,16 @@
 #include <sys/types.h>
 #include <time.h>
 
+<<<<<<< HEAD
+=======
+#if defined(HAVE_GETPWNAM) || defined(HAVE_GETPWUID)
+#include <pwd.h>
+#endif
+#if defined(HAVE_GETGRNAM) || defined(HAVE_GETGRGID)
+#include <grp.h>
+#endif
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 /* >0 while the right side of a && or || that is not needed is parsed: no actions run */
 static int find_dry, find_bad;
 static int find_failed;               /* an -exec, -delete or traversal error: exit status 1 */
@@ -135,6 +145,57 @@ find_run(char* argv[], int first, int last, const char* const* paths, size_t npa
   return ret;
 }
 
+<<<<<<< HEAD
+=======
+/* -ok: "< command ... path > ? " on stderr; true if the reply line starts with y or Y */
+static int
+find_ask(char* argv[], int first, const char* path) {
+  char c, ans = 0;
+  int n = 0;
+
+  buffer_puts(fd_err->w, "< ");
+  buffer_puts(fd_err->w, argv[first]);
+  buffer_puts(fd_err->w, " ... ");
+  buffer_puts(fd_err->w, path);
+  buffer_puts(fd_err->w, " > ? ");
+  buffer_flush(fd_err->w);
+
+  while(read(fd_in->e, &c, 1) == 1 && c != '\n')
+    if(!n++)
+      ans = c;
+
+  return ans == 'y' || ans == 'Y';
+}
+
+/* -user/-group operand: a name, or a decimal id; -1 (and an error message) if neither */
+static long
+find_id(char* argv[], const char* s, int group) {
+  unsigned long n;
+
+  if(*s && scan_ulong(s, &n) == str_len(s))
+    return (long)n;
+
+#if defined(HAVE_GETPWNAM)
+  if(!group) {
+    struct passwd* pw = getpwnam(s);
+
+    if(pw)
+      return (long)pw->pw_uid;
+  }
+#endif
+#if defined(HAVE_GETGRNAM)
+  if(group) {
+    struct group* gr = getgrnam(s);
+
+    if(gr)
+      return (long)gr->gr_gid;
+  }
+#endif
+  builtin_errmsg(argv, group ? "unknown group" : "unknown user", (char*)s);
+  return -1;
+}
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 static void
 find_flush(char* argv[], struct execbatch* b) {
   const char** paths;
@@ -212,6 +273,19 @@ find_regex_free(void) {
     rx_free(&find_res[--find_nres].re);
 }
 
+<<<<<<< HEAD
+=======
+/* a modified more recently than b; sub-second where st_mtim exists */
+static int
+find_mtime_newer(const struct stat* a, const struct stat* b) {
+#if WINDOWS_NATIVE
+  return a->st_mtime > b->st_mtime;
+#else
+  return a->st_mtim.tv_sec > b->st_mtim.tv_sec || (a->st_mtim.tv_sec == b->st_mtim.tv_sec && a->st_mtim.tv_nsec > b->st_mtim.tv_nsec);
+#endif
+}
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 /* the stat of the entry being evaluated, taken only when a test needs it */
 static const struct stat*
 find_st(struct walk* w) {
@@ -289,7 +363,11 @@ eval_primary(char* argv[], int* i, int end, const char* path, struct walk* w, in
     return 0;
   }
 
+<<<<<<< HEAD
   /* -newer file: modified more recently than file (whole seconds) */
+=======
+  /* -newer file: modified more recently than file (nanoseconds where st_mtim exists) */
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
   if(str_equal(arg, "-newer")) {
     struct stat ref;
 
@@ -304,7 +382,11 @@ eval_primary(char* argv[], int* i, int end, const char* path, struct walk* w, in
       return 0;
     }
 
+<<<<<<< HEAD
     return find_st(w)->st_mtime > ref.st_mtime;
+=======
+    return find_mtime_newer(find_st(w), &ref);
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
   }
 
   /* -links n: link count is n, more than n (+n) or less than n (-n) */
@@ -408,22 +490,70 @@ eval_primary(char* argv[], int* i, int end, const char* path, struct walk* w, in
     return !eval_primary(argv, i, end, path, w, has_action);
   }
 
+<<<<<<< HEAD
   /* -exec cmd {} ;   -exec cmd {} +   ('{}' anywhere in a word with ';', last word with '+') */
   if(str_equal(arg, "-exec")) {
     int first = *i + 1, j, plus = 0;
+=======
+  /* -user/-group NAME|ID: owner; -nouser/-nogroup: owner id has no passwd/group entry */
+  if(str_equal(arg, "-user") || str_equal(arg, "-group")) {
+    int group = arg[1] == 'g';
+    long id;
+
+    (*i)++;
+    if(*i >= end)
+      return 0;
+
+    if((id = find_id(argv, argv[(*i)++], group)) < 0) {
+      find_bad = 1;
+      *i = end;
+      return 0;
+    }
+
+    return (unsigned long)id == (group ? (unsigned long)find_st(w)->st_gid : (unsigned long)find_st(w)->st_uid);
+  }
+
+  if(str_equal(arg, "-nouser") || str_equal(arg, "-nogroup")) {
+    int group = arg[3] == 'g';
+
+    (*i)++;
+#if defined(HAVE_GETPWUID)
+    if(!group)
+      return getpwuid(find_st(w)->st_uid) == NULL;
+#endif
+#if defined(HAVE_GETGRGID)
+    if(group)
+      return getgrgid(find_st(w)->st_gid) == NULL;
+#endif
+    return 0;
+  }
+
+  /* -exec cmd {} ;   -exec cmd {} +   ('{}' anywhere in a word with ';', last word with '+')
+   * -ok cmd {} ;     like -exec ... ; but asks first */
+  if(str_equal(arg, "-exec") || str_equal(arg, "-ok")) {
+    int ok = arg[1] == 'o', first = *i + 1, j, plus = 0;
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 
     for(j = first; j < end; j++) {
       if(str_equal(argv[j], ";"))
         break;
 
+<<<<<<< HEAD
       if(str_equal(argv[j], "+") && j > first && str_equal(argv[j - 1], "{}")) {
+=======
+      if(!ok && str_equal(argv[j], "+") && j > first && str_equal(argv[j - 1], "{}")) {
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
         plus = 1;
         break;
       }
     }
 
     if(j >= end || j == first + plus) {
+<<<<<<< HEAD
       builtin_errmsg(argv, "missing argument to", "-exec");
+=======
+      builtin_errmsg(argv, "missing argument to", arg);
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
       find_bad = 1;
       *i = end;
       return 0;
@@ -466,6 +596,12 @@ eval_primary(char* argv[], int* i, int end, const char* path, struct walk* w, in
       return 1;
     }
 
+<<<<<<< HEAD
+=======
+    if(ok && !find_ask(argv, first, path))
+      return 0;
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
     return find_run(argv, first, j, &path, 1, 1) == 0;
   }
 
@@ -757,7 +893,11 @@ find_tree(char* argv[], int expr_start, int expr_end, const char* root, unsigned
     find_prune = 0;
     find_visit(argv, expr_start, expr_end, &w);
 
+<<<<<<< HEAD
     if(find_bad || find_quit)
+=======
+    if(find_bad || find_quit || fd_write_failed())
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
       break;
 
     /* -prune does nothing under -depth: the directory is done by then */
@@ -779,12 +919,21 @@ const char help_find[] =
     "\n"
     "    Tests:   -name -iname -path -regex -iregex PATTERN, -type [fdlbcps], -newer FILE, -links N,\n"
     "             -size [+-]N[bcwkMG], -mtime -atime -ctime N, -mmin -amin -cmin N,\n"
+<<<<<<< HEAD
     "             -perm [-/]MODE, -empty, -readable, -writable, -executable\n"
+=======
+    "             -perm [-/]MODE, -empty, -readable, -writable, -executable,\n"
+    "             -user NAME|ID, -group NAME|ID, -nouser, -nogroup\n"
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
     "    Options: -maxdepth N, -mindepth N, -depth, -xdev (-mount),\n"
     "             -regextype posix-basic|posix-extended (default posix-basic)\n"
     "    Actions: -print, -print0, -delete, -prune, -quit,\n"
     "             -exec COMMAND ... ;   run COMMAND for each file, '{}' is the path\n"
     "             -exec COMMAND ... {} +   run COMMAND once with many paths\n"
+<<<<<<< HEAD
+=======
+    "             -ok COMMAND ... ;   like -exec ... ; but asks on stderr first\n"
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
     "    Operators: ( ) ! -not -a -and -o -or\n"
     "\n"
     "    COMMAND is run by the shell itself, so builtins and functions work,\n"
@@ -849,7 +998,11 @@ builtin_find(int argc, char* argv[]) {
     if(find_tree(argv, first, argc, ".", follow))
       failed = 1;
   } else
+<<<<<<< HEAD
     for(int i = first; i < expr_start && !find_quit; i++)
+=======
+    for(int i = first; i < expr_start && !find_quit && !fd_write_failed(); i++)
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
       if(find_tree(argv, expr_start, argc, argv[i], follow))
         failed = 1;
 

@@ -74,8 +74,12 @@ Checked 2026-10-17 against `v0.10.0` (36 commits, 531 files); the procedure is t
 - `lib/path` rewrite: `path_resolve`, `PATH`/`CDPATH` list functions (empty element is the current directory; `;`
   separates on every host), `cp`/`ln` use `path_basename` (`doc/path-lib.md`);
 - Windows `glob()` is wide and returns UTF-8; `lib/utf8` gains `u8tou16`;
+<<<<<<< HEAD
 - AST serializer to JSON, JSON5 and NDJSON (`src/ast/`, `doc/ast-serialization.md`); `BUGS: fmt-location-overflows-its-buffer`
   (stack smash on a long file name) is open in it;
+=======
+- AST serializer to JSON, JSON5 and NDJSON (`src/ast/`, `doc/ast-serialization.md`);
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 - `local` with no operand prints the function's locals; `src/debug*` is gone (`SHISH_TRACE` only).
 
 ---
@@ -151,10 +155,17 @@ the named files, update the table above, remove the closed `BUGS` entry, add `fi
 
 ---
 
+<<<<<<< HEAD
 ### Next: `fc` (`BUGS: fc-missing`); `ls -C`/`-x` are done (`fixes/396`), `ls -l` column widths are not (`BUGS: ls-missing-options`)
 
 **Next in line**, in the order they were weighed (see `BUGS` for the repro of each):
 `fc-missing`, `ls-missing-options` (column widths), then the rest of `BUGS` by repro.
+=======
+### Next: the rest of `BUGS`; `fc` (`fixes/422`), `ls -C`/`-x` (`fixes/396`) and the `ls -l` column widths (`fixes/416`) are done
+
+**Next in line**, in the order they were weighed (see `BUGS` for the repro of each):
+the rest of `BUGS` by repro.
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 
 ---
 
@@ -165,7 +176,11 @@ the named files, update the table above, remove the closed `BUGS` entry, add `fi
   comparing against GNU: `-s`, `-z`, `--posix`, `-u`, `R`, `F`, `e`.
 
 - **Filter builtins against GNU** (differential run, 2026-10): still different are `cat -n` (spaces; GNU uses a
+<<<<<<< HEAD
   tab; `tests/builtin-cat.sh` pins the spaces), `cut --complement`, `grep -r` and `-b`, `sed -s`, and `grep -w`
+=======
+  tab; `tests/builtin-cat.sh` pins the spaces), `cut --complement`, `grep -b`, `sed -s`, and `grep -w`
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
   does not retry a shorter match at the same start as GNU does. `sort` orders by bytes (C locale), GNU by the
   locale's collation. Long options exist (`shell_getopt_long`, `doc/getopt-long.md`); `cut` has no `--complement`
   entry in its table yet.
@@ -436,9 +451,12 @@ the API and the safety rules are in `doc/directory-walk.md`; what each migration
    volume serial plus file index, `\\?\` paths beyond `MAX_PATH` in `dirlist` (not handled yet), `unlink`/`rmdir` of
    read-only entries in `rm`, and the unit test running under wine. Check `rm`, `chmod -R`, `cp -R`, `find`, `ls` under
    wine afterwards (only `shish.exe -c` and `ls` of a missing path have been run there).
+<<<<<<< HEAD
 5. **Two `ls -R` defects** (`BUGS`: `ls-recursive-link-loop-and-unreadable`): `ls -RL` follows a symlink loop until the path
    is too long; an unreadable subdirectory prints a blank line but no `path:` header. Fix: keep the `(st_dev, st_ino)` of the
    directories being listed (a small array, only for `-L`) and print the header before the error.
+=======
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 6. **`cp -R` stats what the walker already knows.** The walker moved `cp -R` from 207622 to 207781 bytes because files still go
    through `cpmv_one()`, which `lstat`s again. Split `cpmv_one()` into the stat part and `cpmv_node(o, src, dst, st)`, and give
    the walker's cached stat (`walk_stat()`) to it: one syscall less per file and the size back below the old figure.
@@ -1445,11 +1463,33 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
     the build uses `WASIXCC_WASM_EXCEPTIONS=no` (wasm-opt asyncify does fork and `setjmp`), which also
     drops the `exnref` browser requirement; (b) `check_function_exists` probes die in the asyncify step
     (wrong-signature stub), so `cfg-wasix` pre-seeds `HAVE_MMAP_FUNC`/`HAVE_MUNMAP`; (c) CMake system name is
+<<<<<<< HEAD
     `Linux`, so the `src/wasi/` stubs are not used. **Blocked:** running it needs a `wasmer` runtime
     (v7.5.0 `wasmer-linux-amd64.tar.gz`); the download was refused by auto mode, waiting for the user.
     Next: run `-c`, fork/pipe/external command, then interactive on a pty (`tcgetattr`, line editor).
     Fallback if it fails: own page (xterm.js + Worker + custom tty import), plan below. Publishing to the
     Wasmer registry (`wasmer.toml`, `wasmer publish`) is postponed until the user confirms.
+=======
+    `Linux`, so the `src/wasi/` stubs are not used. **Result (2026-12-03, branch `wasm-package`, `doc/wasm.md` "WASIX"):** both `build/wasi` and `build/wasix`
+    compile with all builtins (`wasi` needed stubs for `chown`, `lchown`, `setpriority`, `mknod`, `system` and a `utmp.h`;
+    `wasix` got `src/wasix/` with `setpriority`, `fchdir`, `mknod`, `utmp.h`, a `WASIX` flag in the toolchain file, a
+    static-only zlib, a libarchive branch and a `buffer_putnspace.c` include fix). The WASIX `shish` runs under `wasmer`
+    7.5.0 with real `fork()` (asyncify): pipelines, subshells, `&`/`wait`, `sha256sum`, `xz`/`gzip` round trips.
+    The `wasi` binary does not: `wasmer` rejects its legacy `try` instructions (BUGS).
+    **Published:** `scripts/wasmer-package.sh` builds the `.webc`; `rsenn/shish` 0.10.0, 0.10.1 and 0.10.2 are on
+    wasmer.io (0.10.2 has working README links and the homepage). Run it: `wasmer run rsenn/shish`.
+    **Open:**
+    - the interactive prompt under `wasmer` (real tty via `tty_get`/`tty_set`, line editor) is untried;
+    - `tests/*.sh` have not been run through `wasmer` on the wasix build (`ctest` in `build/wasix` runs the wasm
+      binaries natively and fails): needs a `wasmer run` wrapper in the test registration, plus a skip list;
+    - the fixes of `wasm-package` have no `fixes/NN-*.patch` and no `tests/fixed.sh` case yet (a build-only fix has
+      nothing to assert at run time; say so in `tests/fixed.sh`);
+    - `wasi` under `wasmer`: find the flag or rebuild with `exnref` (see the BUGS entry);
+    - webassembly.sh cannot run the package: it pulls from wapm.io and runs plain WASI with Wasmer-JS 0.x, no
+      `fork`; a newer in-browser runtime (wasmer.sh, Wasmer SDK) is untried;
+    - the branch `wasm-package` is pushed (`origin/wasm-package`), not merged into `main`.
+    Fallback for an interactive browser shell stays the own page (xterm.js + Worker + custom tty import), plan below.
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
   - External commands cannot run; a wasm-hosted "run this program" hook
     (webassembly.sh runs other `.wasm` commands by name) would need a
     host import, not an `execve`.
@@ -2165,3 +2205,23 @@ in this section.
   an `hashmap_entry` embedded in the caller's struct (intrusive, no `void*` value). The first three also help `awk`.
   Open questions: does the shell link `awk` often enough to count the size as free; is a 32-slot chain really worse
   than open addressing at under 30 entries (probably not).
+<<<<<<< HEAD
+=======
+
+## AST harness follow-ups (`BUILD_AST_HARNESS`, see `doc/ast-harness.md`)
+
+- Run the definition-of-done form by hand (`printf 'n\n' | shish --ast-harness -c 'echo hello; rm -rf /'`); only the
+  uncalled-function variant is in `tests/ast_harness.sh`.
+- More visitors (`$(...)` bodies, `eval`, `dd of=/dev/...`, `mkfs`); a way to load them.
+- The transform edits the tree, not the text; `sh_splice()` is exposed but unused by the mode (a command node has
+  no byte range of its own).
+- No autotools wiring (`configure.ac`, `src/Makefile.in`).
+
+## Evaluate without setjmp/longjmp (study only)
+
+`doc/proposal-no-setjmp.md`: a pending-jump state replaces the 7 `setjmp` sites and the 5 producers
+(`break`, `continue`, `return`, `exit`/`sh_exit`, parse errors). Decision so far: keep setjmp. Open
+question that decides whether it is worth doing: do wasm3/WAMR in-process runs matter, or is the
+native subprocess (and Bun/Node for the wasm) enough? A final-EH (exnref) build is the cheap
+alternative to try first.
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa

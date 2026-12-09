@@ -157,7 +157,7 @@ cfg-musl() {
 }
 
 cfg-tcc() {
- (: ${build=$(cc -dumpmachine)}
+ (: ${build=$(tcc  -vv | sed 's,^[^ \t].*/lib/\([^/]*\)/.*,\1,p' -n)}
   : ${host=${build/-gnu/-tcc}}
   : ${builddir=build/$host}
   : ${prefix=/usr}

@@ -7,6 +7,12 @@
 cmake_minimum_required(VERSION 3.10)
 project(libb2 C)
 
+<<<<<<< HEAD
+=======
+# cosmocc declares explicit_bzero() (and friends) only under _GNU_SOURCE
+add_compile_definitions(_GNU_SOURCE)
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 include(CheckFunctionExists)
 
 check_function_exists(explicit_bzero HAVE_EXPLICIT_BZERO)

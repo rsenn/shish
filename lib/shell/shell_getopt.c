@@ -44,7 +44,11 @@ shell_getopt_r(struct optstate* state, int argc, char* const argv[], const char*
  *
  *   name=X   flag, returns X              name:=X  required argument     name?=X  optional argument (--name=value only)
  *
+<<<<<<< HEAD
  * --help is known to every caller; a longopts word "help" overrides it.
+=======
+ * --help and --version are known to every caller; a longopts word of that name overrides it.
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
  * ----------------------------------------------------------------------- */
 static int
 getopt_long(struct optstate* state, char* const argv[], const char* longopts) {
@@ -102,6 +106,14 @@ getopt_long(struct optstate* state, char* const argv[], const char* longopts) {
     return SHELL_OPT_HELP;
   }
 
+<<<<<<< HEAD
+=======
+  if(nl == 7 && !str_diffn(name, "version", 7) && !name[7]) {
+    state->err = SHELL_OPTERR_VERSION;
+    return SHELL_OPT_VERSION;
+  }
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
   state->err = SHELL_OPTERR_UNKNOWN;
   return '?';
 }

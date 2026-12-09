@@ -93,9 +93,18 @@ dnl AC_CHECK_TYPE([uint64_t], [], [AC_TYPE_UINT64_T], [STDINT_INCLUDES])
 dnl AC_IPV6
 dnl AC_SCOPE_ID
 dnl AC_CHECK_N2I
+<<<<<<< HEAD
 AC_CHECK_HEADERS([unistd.h io.h pwd.h grp.h signal.h sys/types.h sys/signal.h],,,[])
+=======
+AC_CHECK_HEADERS([unistd.h io.h pwd.h grp.h signal.h sys/types.h sys/signal.h alloca.h],,,[])
+AC_CHECK_TYPES([pid_t],[AC_DEFINE([HAVE_PID_T],[1],[Define to 1 if you have the 'pid_t' type])])
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 AC_CHECK_FUNC([glob],AC_DEFINE_UNQUOTED([HAVE_GLOB],[1],[Define to 1 if you have the 'glob' function]))
 AC_CHECK_FUNC([globfree],AC_DEFINE_UNQUOTED([HAVE_GLOBFREE],[1],[Define to 1 if you have the 'globfree' function]))
+
+dnl USE_MMAP: map files read by the shell instead of read(2) (the USE_MMAP option of the CMake build)
+AC_ARG_ENABLE([mmap],[AC_HELP_STRING([--disable-mmap], [read files with read(2) instead of mmap(2)])],[],[enable_mmap=yes])
+AS_IF([test "x$enable_mmap" = xyes],[AC_CHECK_FUNC([mmap],[AC_DEFINE([USE_MMAP],[1],[Define to 1 to read files through mmap()])])])
 
 AC_CHECK_FUNC([issetugid],AC_DEFINE_UNQUOTED([HAVE_ISSETUGID],[1],[Define to 1 if you have the 'issetugid' function]))
 
@@ -129,7 +138,11 @@ AC_CHECK_FUNC([gethostname],[],[dnl
 		])
 		
 ])
+<<<<<<< HEAD
 AC_CHECK_FUNCS([sethostname sys_siglist lstat readlink getpwuid_r getpwuid getgrgid_r getgrgid getppid])
+=======
+AC_CHECK_FUNCS([sethostname sys_siglist lstat readlink getpwuid_r getpwuid getgrgid_r getgrgid getpwnam getgrnam getppid timegm])
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 
 dnl fork() needs a hardcoded result on two platform families, the same
 dnl as the CMake build (see cmake/Checks.cmake for the full
@@ -341,6 +354,11 @@ AC_SUBST([BUILTIN_OFF],[$builtin_off])
 dnl AC_CONFIG_LIBRARIES([lib/libowfat])
 dnl AC_CONFIG_PROGRAMS([src/shish], [lib/libowfat.a])
 
+dnl shparse2ast, the AST dumper: off by default like BUILD_SHPARSE2AST in CMake
+AC_ARG_ENABLE([shparse2ast],[AC_HELP_STRING([--enable-shparse2ast], [also build the shparse2ast AST dumper])],[],[enable_shparse2ast=no])
+AS_IF([test "x$enable_shparse2ast" = xyes],[SHPARSE2AST_PROGRAM='shparse2ast$(EXEEXT)'],[SHPARSE2AST_PROGRAM=])
+AC_SUBST([SHPARSE2AST_PROGRAM])
+
 AC_CONFIG_FILES([
 Makefile
 config.mk
@@ -353,6 +371,7 @@ lib/alloc/Makefile
 lib/arena/Makefile
 lib/buffer/Makefile
 lib/byte/Makefile
+lib/date/Makefile
 lib/fmt/Makefile
 lib/hashmap/Makefile
 lib/mmap/Makefile

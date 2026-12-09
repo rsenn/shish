@@ -131,6 +131,7 @@ macro(configure_shish_builtins)
       isin_var(WANT_BUILTIN ${BUILTIN} DEFAULT_BUILTINS)
     endif()
 
+<<<<<<< HEAD
     # the answer, for this configure only (shadows the cache entry)
     if(WANT_BUILTIN)
       set(BUILTIN_${NAME} ON)
@@ -205,6 +206,100 @@ macro(configure_shish_builtins)
   string(REPLACE ";" " " BUILTINS_ENABLED "${BUILTINS_ENABLED}")
   string(REPLACE ";" " " BUILTINS_DISABLED "${BUILTINS_DISABLED}")
 
+=======
+    # POSIX-only: ownership, process table and utmp have no native Windows counterpart
+    if(WANT_BUILTIN AND WINDOWS_NATIVE AND "${BUILTIN}" MATCHES "^(chown|chgrp|ps|skill|snice|uptime)$")
+      message(STATUS "Excluding ${BUILTIN} builtin for native Windows")
+      set(WANT_BUILTIN OFF)
+    endif()
+
+    # the answer, for this configure only (shadows the cache entry)
+    if(WANT_BUILTIN)
+      set(BUILTIN_${NAME} ON)
+    else()
+      set(BUILTIN_${NAME} OFF)
+    endif()
+  endforeach()
+
+  set(BUILTINS_MODEL 2 CACHE INTERNAL "builtin switch scheme (see above)")
+
+  foreach(BUILTIN ${ALL_BUILTINS})
+    string(TOUPPER ${BUILTIN} NAME)
+
+    # a plain truth test: isin_{list,var}() answers TRUE/FALSE and an option() answers
+    # ON/OFF, and "TRUE STREQUAL ON" is false
+    if(BUILTIN_${NAME})
+      set_add(BUILTINS_ENABLED ${BUILTIN})
+    else()
+      set_add(BUILTINS_DISABLED ${BUILTIN})
+    endif()
+  endforeach()
+
+  # now that BUILTINS_ENABLED is populated, "is dump being built" is a real answer
+  # -- and dump's output goes through the debug buffer, so building it turns
+  # DEBUG_OUTPUT on by default (CMakeLists.txt).
+  isin_var(ENABLE_DUMP dump BUILTINS_ENABLED)
+
+  set(DEBUG_OUTPUT_DEFAULT OFF)
+
+  if(ENABLE_DUMP)
+    set(DEBUG_OUTPUT_DEFAULT ON)
+  endif()
+
+  # The sources of the enabled switches: each line's file plus its "needs". Every source the map
+  # names is dropped from the src/*/*.c glob in CMakeLists.txt and comes back only from here.
+  foreach(ENABLED ${BUILTINS_ENABLED})
+    string(TOUPPER "${ENABLED}" NAME)
+
+    # The date builtin uses timegm()/gmtime_r() which causes missing JS imports
+    # (__timegm_js) in the browser WASI build. Exclude it for Emscripten/WASI.
+    if("${NAME}" STREQUAL "DATE" AND (EMSCRIPTEN OR CMAKE_SYSTEM_NAME STREQUAL "WASI"))
+      message(STATUS "Excluding ${ENABLED} builtin for WASI/Emscripten target")
+    else()
+      set_add(BUILTIN_SOURCES ${BUILTIN_FILES_${NAME}})
+      set(BUILTIN_FLAGS "${BUILTIN_FLAGS} -DBUILTIN_${NAME}=1")
+      set(BUILD_BUILTIN_${NAME} "1" CACHE INTERNAL "Build the ${ENABLED} builtin")
+    endif()
+  endforeach()
+
+  # NAME has to come from ${DISABLED}: without it the loop reuses whatever NAME
+  # the previous foreach left behind, so a builtin that was enabled in an earlier
+  # configure of this build directory kept its cached BUILD_BUILTIN_<NAME>=1 and
+  # stayed in builtin_config.h.
+  foreach(DISABLED ${BUILTINS_DISABLED})
+    string(TOUPPER "${DISABLED}" NAME)
+    set(BUILD_BUILTIN_${NAME} "0" CACHE INTERNAL "Build the ${DISABLED} builtin")
+  endforeach()
+
+  set(BUILTIN_CONFIG "")
+  foreach(BUILTIN ${ALL_BUILTINS})
+    string(TOUPPER ${BUILTIN} NAME)
+
+    # The date builtin uses timegm()/gmtime_r() which causes missing JS imports
+    # (__timegm_js) in the browser WASI build. Force it off for Emscripten/WASI.
+    if("${NAME}" STREQUAL "DATE" AND (EMSCRIPTEN OR CMAKE_SYSTEM_NAME STREQUAL "WASI"))
+      set(BUILTIN_CONFIG "${BUILTIN_CONFIG}\n#define BUILTIN_${NAME} 0")
+    elseif(${BUILD_BUILTIN_${NAME}})
+      set(BUILTIN_CONFIG "${BUILTIN_CONFIG}\n#define BUILTIN_${NAME} 1")
+    else()
+      set(BUILTIN_CONFIG "${BUILTIN_CONFIG}\n#define BUILTIN_${NAME} 0")
+    endif()
+  endforeach()
+
+  file(WRITE "${CMAKE_BINARY_DIR}/src/builtin_config.h" "${BUILTIN_CONFIG}\n\n")
+
+  set_source_files_properties(src/builtin/builtin_table.c 
+    PROPERTIES 
+    COMPILE_DEFINITIONS HAVE_BUILTIN_CONFIG_H
+  )
+
+  list(SORT BUILTINS_ENABLED)
+  list(SORT BUILTINS_DISABLED)
+
+  string(REPLACE ";" " " BUILTINS_ENABLED "${BUILTINS_ENABLED}")
+  string(REPLACE ";" " " BUILTINS_DISABLED "${BUILTINS_DISABLED}")
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
   get_columns(MAX_COLUMNS)
 
   make_list(BUILTINS_ENABLED_LIST ${MAX_COLUMNS} ${BUILTINS_ENABLED})

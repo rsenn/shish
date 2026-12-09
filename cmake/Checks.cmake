@@ -766,6 +766,15 @@ macro(check_emscripten)
     set(EMSCRIPTEN_EXE_SUFFIX "html")
   endif()
 
+<<<<<<< HEAD
+=======
+  if(WASIX)
+    # wasix-libc has fork/termios/pwd; src/wasix/ adds the few calls it lacks
+    include_directories(BEFORE ${CMAKE_CURRENT_SOURCE_DIR}/src/wasix)
+    add_compile_options(-include ${CMAKE_CURRENT_SOURCE_DIR}/src/wasix/wasix_compat.h)
+  endif()
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
   if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     # wasi-libc lacks fork/wait/termios/pwd/sigaction; src/wasi/ stubs them
     include_directories(BEFORE ${CMAKE_CURRENT_SOURCE_DIR}/src/wasi)
@@ -884,6 +893,11 @@ macro(check_pw_functions)
   check_function_exists(getpwuid HAVE_GETPWUID)
   check_function_exists(getgrgid_r HAVE_GETGRGID_R)
   check_function_exists(getgrgid HAVE_GETGRGID)
+<<<<<<< HEAD
+=======
+  check_function_exists(getpwnam HAVE_GETPWNAM)
+  check_function_exists(getgrnam HAVE_GETGRNAM)
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 endmacro()
 
 #

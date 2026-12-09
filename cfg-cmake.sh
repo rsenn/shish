@@ -228,7 +228,7 @@ cfg-mingw64() {
 }
 
 cfg-tcc() {
- (build=$(cc -dumpmachine | sed 's|-pc-|-|g')
+ (build=$(tcc  -vv | sed 's,^[^ \t].*/lib/\([^/]*\)/.*,\1,p' -n)
   host=${build/-gnu/-tcc}
   : ${builddir=build/$host}
   prefix=/usr
@@ -412,6 +412,10 @@ cfg-wasi() {
     -DCMAKE_TOOLCHAIN_FILE="${WASI_SDK_PREFIX}/share/cmake/wasi-sdk-p1.cmake" \
     -DENABLE_SHARED=OFF \
     -DENABLE_ALL_BUILTINS=ON \
+<<<<<<< HEAD
+=======
+    -DBUILD_AST_HARNESS=ON \
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
     -DBUILD_SHFORMAT=OFF \
     -DDO_CONFORMANCE_TESTS=OFF \
     "$@")
@@ -425,9 +429,16 @@ cfg-wasix() {
   cfg \
     -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/toolchain-wasix.cmake" \
     -DHAVE_MMAP_FUNC=1 -DHAVE_MUNMAP=1 \
+<<<<<<< HEAD
     -DENABLE_ALL_BUILTINS=ON \
     -DENABLE_SHARED=OFF \
     -DENABLE_PIC=FALSE \
+=======
+    -DENABLE_ALL_BUILTINS=ON -DBUILTIN_COMPRESS=ON -DBUILTIN_UNCOMPRESS=ON -DBUILTIN_DIGEST=ON \
+    -DENABLE_SHARED=OFF \
+    -DENABLE_PIC=FALSE \
+    -DBUILD_AST_HARNESS=ON \
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
     -DBUILD_SHFORMAT=OFF \
     -DDO_CONFORMANCE_TESTS=OFF \
     "$@")

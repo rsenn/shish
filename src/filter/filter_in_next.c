@@ -1,4 +1,8 @@
 #include "../builtin.h"
+<<<<<<< HEAD
+=======
+#include "../fd.h"
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 #include "../../lib/buffer.h"
 #include "../../lib/str.h"
 
@@ -12,6 +16,12 @@ filter_in_next(struct filter_in* in) {
 
     filter_in_close(in);
 
+<<<<<<< HEAD
+=======
+    if(fd_write_failed())
+      return 0; /* the reader is gone: open nothing more */
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
     if(in->files) {
       if(!(name = in->files[in->i]))
         return 0; /* no more operands left */

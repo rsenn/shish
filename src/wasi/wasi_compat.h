@@ -104,6 +104,45 @@ wait3(int* status, int options, void* rusage) {
   return waitpid(-1, status, options);
 }
 
+<<<<<<< HEAD
+=======
+/* ownership, priority, device nodes and the command processor: unsupported */
+#define PRIO_PROCESS 0
+
+static inline int
+chown(const char* path, unsigned uid, unsigned gid) {
+  (void)path, (void)uid, (void)gid;
+  errno = ENOSYS;
+  return -1;
+}
+
+static inline int
+lchown(const char* path, unsigned uid, unsigned gid) {
+  return chown(path, uid, gid);
+}
+
+static inline int
+setpriority(int which, unsigned who, int prio) {
+  (void)which, (void)who, (void)prio;
+  errno = ENOSYS;
+  return -1;
+}
+
+static inline int
+mknod(const char* path, unsigned mode, unsigned dev) {
+  (void)path, (void)mode, (void)dev;
+  errno = ENOSYS;
+  return -1;
+}
+
+static inline int
+system(const char* cmd) {
+  (void)cmd;
+  errno = ENOSYS;
+  return -1;
+}
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 /* signal masks: a single-threaded module has nothing to block */
 #define SIG_BLOCK 0
 #define SIG_UNBLOCK 1

@@ -106,12 +106,24 @@
 /* Define this if you have the getpwuid() function */
 #cmakedefine HAVE_GETPWUID 1
 
+<<<<<<< HEAD
+=======
+/* Define this if you have the getpwnam() function */
+#cmakedefine HAVE_GETPWNAM 1
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 /* Define this if you have the reentrant getgrgid_r() function */
 #cmakedefine HAVE_GETGRGID_R 1
 
 /* Define this if you have the getgrgid() function */
 #cmakedefine HAVE_GETGRGID 1
 
+<<<<<<< HEAD
+=======
+/* Define this if you have the getgrnam() function */
+#cmakedefine HAVE_GETGRNAM 1
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 /* Define this if you have the munmap() function */
 #cmakedefine HAVE_MUNMAP 1
 

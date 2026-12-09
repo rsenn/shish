@@ -370,6 +370,12 @@ struct builtin_cmd builtin_table[] = {
 #endif
 #if BUILTIN_FALSE
     {"false", &builtin_false, B_DEFAULT, "", help_false},
+<<<<<<< HEAD
+=======
+#endif
+#if BUILTIN_FC && BUILTIN_HISTORY
+    {"fc", &builtin_fc, B_DEFAULT, "[-r] [-e editor] [first [last]] | -l [-nr] [first [last]] | -s [old=new] [first]", help_fc},
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 #endif
 #if BUILTIN_FDTABLE
     {"fdtable", &builtin_fdtable, B_DEFAULT, "[-u FD]", help_fdtable},

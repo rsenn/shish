@@ -54,7 +54,11 @@ check_memory_mapping()
 check_emscripten()
 check_termios_winsize()
 
+<<<<<<< HEAD
 check_functions(memrchr memmem memccpy)
+=======
+check_functions(memrchr memmem memccpy timegm)
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 
 check_sys_siglist_declaration(HAVE_SYS_SIGLIST HAVE_SYS_SIGLIST_DECLARATION)
 check_socket_library(SOCKET_LIBRARY)
@@ -154,6 +158,15 @@ list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "src/debug[\._]")
 # sources named in src/builtin/builtins.map are compiled only while their builtin is on
 list(REMOVE_ITEM LIBSHELL_SOURCES ${BUILTIN_MANAGED})
 list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(sh_fmt\\.c|sh_parse2ast\\.c|sh_init\\.c|sh_main\\.c|sh_util_wasm\\.c)")
+<<<<<<< HEAD
+=======
+
+option(BUILD_AST_HARNESS "Build the shish --ast-harness mode (parse, block, confirm on stdin, run; see doc/ast-harness.md)" OFF)
+
+if(NOT BUILD_AST_HARNESS)
+  list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(sh_harness[a-z_]*|sh_splice|sh_format|sh_parse)\\.c")
+endif()
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 
 if(DEBUG_OUTPUT)
   file(GLOB DEBUG_SOURCES src/debug.h src/debug/*.c)
@@ -175,11 +188,27 @@ set_add(LIBSHELL_SOURCES
 add_library(libshell STATIC ${LIBSHELL_SOURCES})
 set_target_properties(libshell PROPERTIES OUTPUT_NAME shell)
 
+<<<<<<< HEAD
+=======
+if(BUILD_AST_HARNESS)
+  # PUBLIC: sh_main.c and sh_usage.c are compiled into shish, the rest into libshell
+  target_compile_definitions(libshell PUBLIC AST_HARNESS=1)
+endif()
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 set_add(SHISH_SOURCES src/sh/sh_init.c src/sh/sh_main.c)
  
 set_init(ALL_SOURCES ${SHISH_SOURCES} ${LIBSHELL_SOURCES})
 
 add_executable(shish ${SHISH_SOURCES})
+<<<<<<< HEAD
+=======
+
+# a WASI or WASIX module is shish.wasm
+if(CMAKE_SYSTEM_NAME STREQUAL "WASI" OR WASIX)
+  set_target_properties(shish PROPERTIES SUFFIX ".wasm")
+endif()
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 target_link_libraries(shish PRIVATE libshell ${LIBOWFAT_LIBRARY} ${MATH_LIBRARY} ${ELECTRICFENCE_LIBRARY})
 
 if(BUILTIN_COMPRESS OR BUILTIN_UNCOMPRESS)
@@ -313,6 +342,13 @@ if(DO_TESTS)
 
   file(GLOB LIB_TESTS tests/lib/*.c)
 
+<<<<<<< HEAD
+=======
+  if(NOT BUILD_AST_HARNESS)
+    list(FILTER LIB_TESTS EXCLUDE REGEX "splice_test\\.c")
+  endif()
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
   foreach(SRC ${LIB_TESTS})
     basename(NAME "${SRC}" .c)
 

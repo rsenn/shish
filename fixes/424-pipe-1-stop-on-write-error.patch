@@ -1,0 +1,77 @@
+diff --git a/src/builtin/core/builtin_ls.c b/src/builtin/core/builtin_ls.c
+index e5cf9e84..9022d403 100644
+--- a/src/builtin/core/builtin_ls.c
++++ b/src/builtin/core/builtin_ls.c
+@@ -661,7 +661,7 @@ ls_dir(char* argv[], const char* path, int header, int sep, const struct ls_anc*
+ 
+   if(ls_o.recurse)
+     for(i = 0; i < n; i++)
+-      if(v[i].dir && str_diff(v[i].name, ".") && str_diff(v[i].name, ".."))
++      if(v[i].dir && str_diff(v[i].name, ".") && str_diff(v[i].name, "..") && !fd_write_failed())
+         if(ls_dir(argv, v[i].path, 1, 1, up))
+           ret = 1;
+ 
+@@ -796,7 +796,7 @@ builtin_ls(int argc, char* argv[]) {
+   if(!ls_o.unsorted)
+     qsort(dirs, ndirs, sizeof(*dirs), ls_cmp);
+ 
+-  for(j = 0; j < ndirs; j++) {
++  for(j = 0; j < ndirs && !fd_write_failed(); j++) {
+     if(ls_dir(argv, dirs[j].path, nargs > 1 || ls_o.recurse, nfiles || j, NULL))
+       ret = 1;
+   }
+diff --git a/src/builtin/extra/builtin_find.c b/src/builtin/extra/builtin_find.c
+index 014cb0ce..2052c2d4 100644
+--- a/src/builtin/extra/builtin_find.c
++++ b/src/builtin/extra/builtin_find.c
+@@ -849,7 +849,7 @@ find_tree(char* argv[], int expr_start, int expr_end, const char* root, unsigned
+     find_prune = 0;
+     find_visit(argv, expr_start, expr_end, &w);
+ 
+-    if(find_bad || find_quit)
++    if(find_bad || find_quit || fd_write_failed())
+       break;
+ 
+     /* -prune does nothing under -depth: the directory is done by then */
+@@ -943,7 +943,7 @@ builtin_find(int argc, char* argv[]) {
+     if(find_tree(argv, first, argc, ".", follow))
+       failed = 1;
+   } else
+-    for(int i = first; i < expr_start && !find_quit; i++)
++    for(int i = first; i < expr_start && !find_quit && !fd_write_failed(); i++)
+       if(find_tree(argv, expr_start, argc, argv[i], follow))
+         failed = 1;
+ 
+diff --git a/src/fd.h b/src/fd.h
+index 975c0141..fd56c593 100644
+--- a/src/fd.h
++++ b/src/fd.h
+@@ -161,6 +161,8 @@ extern int fd_expected, fd_top, fd_lo, fd_hi;
+ extern struct fd_state* fd_scope; /* innermost non-forking scope, or NULL */
+ extern int fd_write_errno;
+ 
++#define fd_write_failed() (fd_write_errno != 0)
++
+ void fd_scope_note(struct fd*);
+ 
+ int fd_dup(struct fd*, int dfd);
+diff --git a/src/filter/filter_in_next.c b/src/filter/filter_in_next.c
+index f01c83c7..318e325a 100644
+--- a/src/filter/filter_in_next.c
++++ b/src/filter/filter_in_next.c
+@@ -1,4 +1,5 @@
+ #include "../builtin.h"
++#include "../fd.h"
+ #include "../../lib/buffer.h"
+ #include "../../lib/str.h"
+ 
+@@ -12,6 +13,9 @@ filter_in_next(struct filter_in* in) {
+ 
+     filter_in_close(in);
+ 
++    if(fd_write_failed())
++      return 0; /* the reader is gone: open nothing more */
++
+     if(in->files) {
+       if(!(name = in->files[in->i]))
+         return 0; /* no more operands left */

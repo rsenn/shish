@@ -1,6 +1,10 @@
 #include "walk_internal.h"
 #include "../byte.h"
 #include "../str.h"
+<<<<<<< HEAD
+=======
+#include "../unix.h"
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 #include <errno.h>
 
 static int

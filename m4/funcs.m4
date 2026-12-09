@@ -77,14 +77,13 @@ AC_DEFINE_UNQUOTED([LIBC_HAS_IP6], 1,
 AN_HEADER([alloca.h], [AC_FUNC_ALLOCA])
 AC_DEFUN([AC_FUNC_ALLOCA],
 [AC_MSG_CHECKING([for alloca])
-AC_COMPILE_IFELSE([
+AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[
 #include <stdlib.h>
 #include <alloca.h>
-dnl
-main() {
-  char* c=alloca(23);
-}
-], [AC_MSG_RESULT([yes])
+]], [[
+  char* c = alloca(23);
+  (void)c;
+]])], [AC_MSG_RESULT([yes])
 AC_DEFINE_UNQUOTED([HAVE_ALLOCA], 1,
 [Define this if your compiler supports alloca()])], [AC_MSG_RESULT([no])])])
 

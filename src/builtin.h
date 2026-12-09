@@ -73,6 +73,10 @@ int builtin_expr(int argc, char* argv[]);
 int builtin_false(int argc, char* argv[]);
 int builtin_fdtable(int argc, char* argv[]);
 int builtin_fg(int argc, char* argv[]);
+<<<<<<< HEAD
+=======
+int builtin_fc(int argc, char* argv[]);
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 int builtin_find(int argc, char* argv[]);
 int builtin_getopts(int argc, char* argv[]);
 int builtin_grep(int argc, char* argv[]);
@@ -187,6 +191,10 @@ extern const char help_expr[];
 extern const char help_false[];
 extern const char help_fdtable[];
 extern const char help_fg[];
+<<<<<<< HEAD
+=======
+extern const char help_fc[];
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 extern const char help_find[];
 extern const char help_bg[];
 extern const char help_getopts[];

@@ -1,0 +1,453 @@
+diff --git a/cmake/Checks.cmake b/cmake/Checks.cmake
+index dcb5c3ba..5a61f03b 100644
+--- a/cmake/Checks.cmake
++++ b/cmake/Checks.cmake
+@@ -890,6 +890,8 @@ macro(check_pw_functions)
+   check_function_exists(getpwuid HAVE_GETPWUID)
+   check_function_exists(getgrgid_r HAVE_GETGRGID_R)
+   check_function_exists(getgrgid HAVE_GETGRGID)
++  check_function_exists(getpwnam HAVE_GETPWNAM)
++  check_function_exists(getgrnam HAVE_GETGRNAM)
+ endmacro()
+ 
+ #
+diff --git a/config.h.cmake b/config.h.cmake
+index 849c3c79..cf60aa4d 100644
+--- a/config.h.cmake
++++ b/config.h.cmake
+@@ -106,12 +106,18 @@
+ /* Define this if you have the getpwuid() function */
+ #cmakedefine HAVE_GETPWUID 1
+ 
++/* Define this if you have the getpwnam() function */
++#cmakedefine HAVE_GETPWNAM 1
++
+ /* Define this if you have the reentrant getgrgid_r() function */
+ #cmakedefine HAVE_GETGRGID_R 1
+ 
+ /* Define this if you have the getgrgid() function */
+ #cmakedefine HAVE_GETGRGID 1
+ 
++/* Define this if you have the getgrnam() function */
++#cmakedefine HAVE_GETGRNAM 1
++
+ /* Define this if you have the munmap() function */
+ #cmakedefine HAVE_MUNMAP 1
+ 
+diff --git a/configure.ac b/configure.ac
+index f0cc144a..3927b32f 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -134,7 +134,7 @@ AC_CHECK_FUNC([gethostname],[],[dnl
+ 		])
+ 		
+ ])
+-AC_CHECK_FUNCS([sethostname sys_siglist lstat readlink getpwuid_r getpwuid getgrgid_r getgrgid getppid timegm])
++AC_CHECK_FUNCS([sethostname sys_siglist lstat readlink getpwuid_r getpwuid getgrgid_r getgrgid getpwnam getgrnam getppid timegm])
+ 
+ dnl fork() needs a hardcoded result on two platform families, the same
+ dnl as the CMake build (see cmake/Checks.cmake for the full
+diff --git a/src/builtin/extra/builtin_find.c b/src/builtin/extra/builtin_find.c
+index 7e92bb6f..014cb0ce 100644
+--- a/src/builtin/extra/builtin_find.c
++++ b/src/builtin/extra/builtin_find.c
+@@ -21,6 +21,13 @@
+ #include <sys/types.h>
+ #include <time.h>
+ 
++#if defined(HAVE_GETPWNAM) || defined(HAVE_GETPWUID)
++#include <pwd.h>
++#endif
++#if defined(HAVE_GETGRNAM) || defined(HAVE_GETGRGID)
++#include <grp.h>
++#endif
++
+ /* >0 while the right side of a && or || that is not needed is parsed: no actions run */
+ static int find_dry, find_bad;
+ static int find_failed;               /* an -exec, -delete or traversal error: exit status 1 */
+@@ -135,6 +142,54 @@ find_run(char* argv[], int first, int last, const char* const* paths, size_t npa
+   return ret;
+ }
+ 
++/* -ok: "< command ... path > ? " on stderr; true if the reply line starts with y or Y */
++static int
++find_ask(char* argv[], int first, const char* path) {
++  char c, ans = 0;
++  int n = 0;
++
++  buffer_puts(fd_err->w, "< ");
++  buffer_puts(fd_err->w, argv[first]);
++  buffer_puts(fd_err->w, " ... ");
++  buffer_puts(fd_err->w, path);
++  buffer_puts(fd_err->w, " > ? ");
++  buffer_flush(fd_err->w);
++
++  while(read(fd_in->e, &c, 1) == 1 && c != '\n')
++    if(!n++)
++      ans = c;
++
++  return ans == 'y' || ans == 'Y';
++}
++
++/* -user/-group operand: a name, or a decimal id; -1 (and an error message) if neither */
++static long
++find_id(char* argv[], const char* s, int group) {
++  unsigned long n;
++
++  if(*s && scan_ulong(s, &n) == str_len(s))
++    return (long)n;
++
++#if defined(HAVE_GETPWNAM)
++  if(!group) {
++    struct passwd* pw = getpwnam(s);
++
++    if(pw)
++      return (long)pw->pw_uid;
++  }
++#endif
++#if defined(HAVE_GETGRNAM)
++  if(group) {
++    struct group* gr = getgrnam(s);
++
++    if(gr)
++      return (long)gr->gr_gid;
++  }
++#endif
++  builtin_errmsg(argv, group ? "unknown group" : "unknown user", (char*)s);
++  return -1;
++}
++
+ static void
+ find_flush(char* argv[], struct execbatch* b) {
+   const char** paths;
+@@ -408,22 +463,56 @@ eval_primary(char* argv[], int* i, int end, const char* path, struct walk* w, in
+     return !eval_primary(argv, i, end, path, w, has_action);
+   }
+ 
+-  /* -exec cmd {} ;   -exec cmd {} +   ('{}' anywhere in a word with ';', last word with '+') */
+-  if(str_equal(arg, "-exec")) {
+-    int first = *i + 1, j, plus = 0;
++  /* -user/-group NAME|ID: owner; -nouser/-nogroup: owner id has no passwd/group entry */
++  if(str_equal(arg, "-user") || str_equal(arg, "-group")) {
++    int group = arg[1] == 'g';
++    long id;
++
++    (*i)++;
++    if(*i >= end)
++      return 0;
++
++    if((id = find_id(argv, argv[(*i)++], group)) < 0) {
++      find_bad = 1;
++      *i = end;
++      return 0;
++    }
++
++    return (unsigned long)id == (group ? (unsigned long)find_st(w)->st_gid : (unsigned long)find_st(w)->st_uid);
++  }
++
++  if(str_equal(arg, "-nouser") || str_equal(arg, "-nogroup")) {
++    int group = arg[3] == 'g';
++
++    (*i)++;
++#if defined(HAVE_GETPWUID)
++    if(!group)
++      return getpwuid(find_st(w)->st_uid) == NULL;
++#endif
++#if defined(HAVE_GETGRGID)
++    if(group)
++      return getgrgid(find_st(w)->st_gid) == NULL;
++#endif
++    return 0;
++  }
++
++  /* -exec cmd {} ;   -exec cmd {} +   ('{}' anywhere in a word with ';', last word with '+')
++   * -ok cmd {} ;     like -exec ... ; but asks first */
++  if(str_equal(arg, "-exec") || str_equal(arg, "-ok")) {
++    int ok = arg[1] == 'o', first = *i + 1, j, plus = 0;
+ 
+     for(j = first; j < end; j++) {
+       if(str_equal(argv[j], ";"))
+         break;
+ 
+-      if(str_equal(argv[j], "+") && j > first && str_equal(argv[j - 1], "{}")) {
++      if(!ok && str_equal(argv[j], "+") && j > first && str_equal(argv[j - 1], "{}")) {
+         plus = 1;
+         break;
+       }
+     }
+ 
+     if(j >= end || j == first + plus) {
+-      builtin_errmsg(argv, "missing argument to", "-exec");
++      builtin_errmsg(argv, "missing argument to", arg);
+       find_bad = 1;
+       *i = end;
+       return 0;
+@@ -466,6 +555,9 @@ eval_primary(char* argv[], int* i, int end, const char* path, struct walk* w, in
+       return 1;
+     }
+ 
++    if(ok && !find_ask(argv, first, path))
++      return 0;
++
+     return find_run(argv, first, j, &path, 1, 1) == 0;
+   }
+ 
+@@ -779,12 +871,14 @@ const char help_find[] =
+     "\n"
+     "    Tests:   -name -iname -path -regex -iregex PATTERN, -type [fdlbcps], -newer FILE, -links N,\n"
+     "             -size [+-]N[bcwkMG], -mtime -atime -ctime N, -mmin -amin -cmin N,\n"
+-    "             -perm [-/]MODE, -empty, -readable, -writable, -executable\n"
++    "             -perm [-/]MODE, -empty, -readable, -writable, -executable,\n"
++    "             -user NAME|ID, -group NAME|ID, -nouser, -nogroup\n"
+     "    Options: -maxdepth N, -mindepth N, -depth, -xdev (-mount),\n"
+     "             -regextype posix-basic|posix-extended (default posix-basic)\n"
+     "    Actions: -print, -print0, -delete, -prune, -quit,\n"
+     "             -exec COMMAND ... ;   run COMMAND for each file, '{}' is the path\n"
+     "             -exec COMMAND ... {} +   run COMMAND once with many paths\n"
++    "             -ok COMMAND ... ;   like -exec ... ; but asks on stderr first\n"
+     "    Operators: ( ) ! -not -a -and -o -or\n"
+     "\n"
+     "    COMMAND is run by the shell itself, so builtins and functions work,\n"
+diff --git a/src/builtin/filter/builtin_sed.c b/src/builtin/filter/builtin_sed.c
+index bbf3adca..28958eda 100644
+--- a/src/builtin/filter/builtin_sed.c
++++ b/src/builtin/filter/builtin_sed.c
+@@ -7,6 +7,7 @@
+ #include "../../../lib/alloc.h"
+ #include "../../../lib/stralloc.h"
+ #include "../../../lib/open.h"
++#include "../../../lib/path.h"
+ #include "../../../lib/shell.h"
+ #include "../../builtin.h"
+ #include "../../fdtable.h"
+@@ -23,12 +24,15 @@ const char help_sed[] = "    Stream editor: apply a script of editing commands t
+                         "    -e script       add script (may be given more than once)\n"
+                         "    -f file         add the script read from file\n"
+                         "    -i[suffix]      edit the files in place; with a suffix keep the original as file+suffix\n"
++                        "                    (a '*' in the suffix stands for the file name: bak_* , bak/*)\n"
++                        "    -s              treat the files as separate: line numbers and '$' restart per file\n"
++                        "    --follow-symlinks  with -i, edit the file a symbolic link points to\n"
+                         "    -E, -r          use Extended Regular Expressions (ERE)\n"
+                         "    file            file(s) to edit; '-' or omitted means stdin\n"
+                         "\n"
+                         "    long options: --quiet -n, --silent -n, --expression=ARG -e,\n"
+                         "                  --file=ARG -f, --regexp-extended -E, --regexp-extended -r,\n"
+-                        "                  --in-place[=suffix] -i\n";
++                        "                  --in-place[=suffix] -i, --separate -s\n";
+ 
+ /* w/s///w files: opened/truncated once up front, closed once at the
+  * end (POSIX: "each wfile shall be created before processing
+@@ -48,7 +52,7 @@ struct sed_ctx {
+   struct filter_in in;
+   stralloc script, out; /* out: the result, when there is no sink (a chain) */
+   unsigned flags;
+-  unsigned have_script : 1, autoprint_off : 1, ran : 1, sent : 1, inplace : 1;
++  unsigned have_script : 1, autoprint_off : 1, ran : 1, sent : 1, inplace : 1, separate : 1, follow : 1;
+   const char* suffix; /* -i: backup suffix, NULL: no backup */
+   int exit_status, ret;
+   struct sed* prog;
+@@ -114,6 +118,8 @@ sed_option(void* ctx, int ch) {
+ 
+   switch(ch) {
+     case 'n': c->autoprint_off = 1; return 0;
++    case 's': c->separate = 1; return 0;
++    case 'F': c->follow = 1; return 0;
+     case 'i': c->inplace = 1; c->suffix = shell_optarg; return 0;
+     case 'E':
+     case 'r': c->flags |= SED_ERE; return 0;
+@@ -185,10 +191,10 @@ sed_setup(void* ctx) {
+     return -1;
+   }
+ 
+-  if(c->inplace)
++  if(c->inplace || c->separate)
+     c->in.each = 1;
+ 
+-  return c->in.files || c->nwfiles || c->inplace ? 1 : 0;
++  return c->in.files || c->nwfiles || c->inplace || c->separate ? 1 : 0;
+ }
+ 
+ /* w/s///w files are created before any input is processed */
+@@ -242,6 +248,81 @@ sed_step(void* arg, const char** unit, size_t* len) {
+   return 1;
+ }
+ 
++/* -i backup name: suffix appended to src, or with a '*' in it every '*' replaced by the file name;
++ * a '/' in the result puts the backup in that directory below src's own */
++static void
++sed_backup_name(stralloc* bak, const char* src, const char* suffix) {
++  const char* base = path_basename(src, str_len(src), 0);
++  size_t dir = (size_t)(base - src);
++
++  stralloc_catb(bak, src, dir);
++
++  if(suffix[str_chr(suffix, '*')]) {
++    for(; *suffix; suffix++)
++      if(*suffix == '*')
++        stralloc_cats(bak, base);
++      else
++        stralloc_catc(bak, *suffix);
++  } else {
++    stralloc_cats(bak, base);
++    stralloc_cats(bak, suffix);
++  }
++
++  stralloc_nul(bak);
++}
++
++/* --follow-symlinks: *out = the file src's chain of symbolic links ends at; 0 if src is no link */
++static int
++sed_follow(stralloc* out, const char* src) {
++#if !WINDOWS_NATIVE
++  stralloc t;
++  int n, r = 0;
++
++  stralloc_init(&t);
++
++  for(n = 0; n < 40 && path_readlink(src, &t) > 0; n++) {
++    out->len = 0;
++
++    if(t.s[0] != '/')
++      stralloc_catb(out, src, (size_t)(path_basename(src, str_len(src), 0) - src));
++
++    stralloc_catb(out, t.s, t.len);
++    stralloc_nul(out);
++    src = out->s;
++    r = 1;
++  }
++
++  stralloc_free(&t);
++  return r;
++#else
++  return 0;
++#endif
++}
++
++/* -s without -i: one operand (or stdin) through a fresh sed state onto the sink */
++static int
++sed_separate(struct sed_ctx* c, const char* src) {
++  char* one[2];
++
++  if(c->ran) {
++    sed_state_free(c->st);
++
++    if(!(c->st = sed_state_make(c)))
++      return 1;
++  } else {
++    c->ran = 1;
++    sed_open_wfiles(c);
++  }
++
++  one[0] = (char*)src;
++  one[1] = NULL;
++  c->in.files = src ? one : NULL;
++  c->in.i = c->in.done_any = 0;
++  sed_run(c->st, &c->exit_status);
++  filter_in_close(&c->in);
++  return c->in.had_error;
++}
++
+ /* -i: one operand through a fresh sed state (line numbers and "$" are per file) into
+  * file + ".sedtmp<pid>", which then replaces it. The original keeps its mode. */
+ static int
+@@ -249,28 +330,36 @@ sed_each(void* ctx, const char* src) {
+   struct sed_ctx* c = ctx;
+   char* one[2];
+   char obuf[4096], pid[FMT_ULONG];
+-  stralloc tmp, bak;
++  stralloc tmp, bak, lnk;
+   struct stat st;
+   buffer ob;
+   int fd, bad = 1;
+ 
++  if(!c->inplace)
++    return sed_separate(c, src);
++
++  stralloc_init(&lnk);
++  stralloc_init(&tmp);
++  stralloc_init(&bak);
++
+   if(!src) {
+     builtin_errmsg(c->in.errargv, "no input files", NULL);
+-    return 1;
++    goto out;
+   }
+ 
++  if(c->follow && sed_follow(&lnk, src))
++    src = lnk.s;
++
+   if(stat(src, &st) == -1) {
+     builtin_error(c->in.errargv, (char*)src);
+-    return 1;
++    goto out;
+   }
+ 
+   if(!S_ISREG(st.st_mode)) {
+     builtin_errmsg(c->in.errargv, (char*)src, "not a regular file");
+-    return 1;
++    goto out;
+   }
+ 
+-  stralloc_init(&tmp);
+-  stralloc_init(&bak);
+   stralloc_cats(&tmp, src);
+   stralloc_cats(&tmp, ".sedtmp");
+   stralloc_catb(&tmp, pid, fmt_ulong(pid, (unsigned long)getpid()));
+@@ -313,9 +402,7 @@ sed_each(void* ctx, const char* src) {
+ #endif
+ 
+   if(c->suffix && *c->suffix) {
+-    stralloc_cats(&bak, src);
+-    stralloc_cats(&bak, c->suffix);
+-    stralloc_nul(&bak);
++    sed_backup_name(&bak, src, c->suffix);
+ 
+     if(rename(src, bak.s) == -1) {
+       builtin_error(c->in.errargv, bak.s);
+@@ -338,6 +425,7 @@ fail:
+ out:
+   stralloc_free(&tmp);
+   stralloc_free(&bak);
++  stralloc_free(&lnk);
+   return bad;
+ }
+ 
+@@ -375,8 +463,8 @@ sed_finish(void* arg) {
+ }
+ 
+ const struct filter_ops sed_ops = {
+-    .opts = "nEre:f:i::",
+-    .longopts = "quiet=n silent=n expression:=e file:=f regexp-extended=E regexp-extended=r in-place?=i",
++    .opts = "nEre:f:i::s",
++    .longopts = "quiet=n silent=n expression:=e file:=f regexp-extended=E regexp-extended=r in-place?=i separate=s follow-symlinks=F",
+     .size = sizeof(struct sed_ctx),
+     .option = sed_option,
+     .setup = sed_setup,
+diff --git a/src/fdstack/filter_in_ready.c b/src/fdstack/filter_in_ready.c
+deleted file mode 100644
+index b6a8cd4e..00000000
+--- a/src/fdstack/filter_in_ready.c
++++ /dev/null
+@@ -1,22 +0,0 @@
+-#include "../filter.h"
+-
+-/* make sure the active source has buffered bytes, cycling file operands
+- * on eof. returns 0 once every source is exhausted.
+- * ----------------------------------------------------------------------- */
+-int
+-filter_in_ready(struct filter_in* in) {
+-  for(;;) {
+-    ssize_t r;
+-
+-    if(!in->cur && !filter_in_next(in))
+-      return 0;
+-
+-    if((r = buffer_feed(in->cur)) > 0)
+-      return 1;
+-
+-    if(r < 0)
+-      in->had_error = 1;
+-
+-    filter_in_close(in);
+-  }
+-}

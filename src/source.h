@@ -104,6 +104,7 @@ int source_peekc(void);
 
 size_t fmt_loc(char* dest, const struct location* loc);
 const char* location2str(const struct location loc);
+/* writes "file:line:col" and a NUL; the buffer must hold the whole file name + FMT_LOC + 2 */
 size_t fmt_location(char*, const struct location);
 
 #endif /* SOURCE_H */

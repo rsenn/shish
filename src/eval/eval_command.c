@@ -42,8 +42,8 @@ eval_command(struct eval* e, union node* node, int tempflags) {
         goto fail;
       }
 
-      if(fd_needbuf(d))
-        fd_setbuf(d, buf, FD_BUFSIZE);
+      if(fd_needbuf(r->nredir.fd))
+        fd_setbuf(r->nredir.fd, buf, FD_BUFSIZE);
     }
   }
 

@@ -8,10 +8,39 @@
 #include "../../../lib/scan.h"
 #include "../../../lib/str.h"
 #include "../../../lib/stralloc.h"
+<<<<<<< HEAD
+=======
+#include "../../../lib/unix.h"
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 #include <time.h>
 #include <unistd.h>
 #include <sys/stat.h>
 
+<<<<<<< HEAD
+=======
+#if WINDOWS_NATIVE
+/* struct _stati64 has second-resolution times, no block counts and no setuid/setgid/sticky bits */
+#define ST_ATIM(st) ((struct timespec){(st)->st_atime, 0})
+#define ST_MTIM(st) ((struct timespec){(st)->st_mtime, 0})
+#define ST_CTIM(st) ((struct timespec){(st)->st_ctime, 0})
+#define ST_BLOCKS(st) (((st)->st_size + 511) / 512)
+#define ST_BLKSIZE(st) 4096
+#define TM_GMTOFF(tm) (-_timezone)
+#ifndef S_ISUID
+#define S_ISUID 04000
+#define S_ISGID 02000
+#define S_ISVTX 01000
+#endif
+#else
+#define ST_ATIM(st) ((st)->st_atim)
+#define ST_MTIM(st) ((st)->st_mtim)
+#define ST_CTIM(st) ((st)->st_ctim)
+#define ST_BLOCKS(st) ((st)->st_blocks)
+#define ST_BLKSIZE(st) ((st)->st_blksize)
+#define TM_GMTOFF(tm) ((tm).tm_gmtoff)
+#endif
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 const char help_stat[] = "    Display file status.\n"
                          "\n"
                          "    -L              follow symbolic links\n"
@@ -67,7 +96,11 @@ cat_stamp(stralloc* t, const struct timespec* ts) {
   cat_2(t, (unsigned long)tm.tm_sec, 2);
   stralloc_catb(t, ".", 1);
   cat_2(t, (unsigned long)ts->tv_nsec, 9);
+<<<<<<< HEAD
   off = tm.tm_gmtoff;
+=======
+  off = TM_GMTOFF(tm);
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
   stralloc_catb(t, off < 0 ? " -" : " +", 2);
 
   if(off < 0)
@@ -141,9 +174,15 @@ convert(stralloc* t, int c, const char* path, const struct stat* st) {
 
       break;
     case 's': cat_num(t, (uint64)st->st_size); break;
+<<<<<<< HEAD
     case 'b': cat_num(t, (uint64)st->st_blocks); break;
     case 'B': cat_num(t, 512); break;
     case 'o': cat_num(t, (uint64)st->st_blksize); break;
+=======
+    case 'b': cat_num(t, (uint64)ST_BLOCKS(st)); break;
+    case 'B': cat_num(t, 512); break;
+    case 'o': cat_num(t, (uint64)ST_BLKSIZE(st)); break;
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
     case 'd': cat_num(t, (uint64)st->st_dev); break;
     case 'D': {
       char b[FMT_XLONG];
@@ -171,12 +210,21 @@ convert(stralloc* t, int c, const char* path, const struct stat* st) {
       break;
     }
     case 'F': cat_type(t, st); break;
+<<<<<<< HEAD
     case 'x': cat_stamp(t, &st->st_atim); break;
     case 'y': cat_stamp(t, &st->st_mtim); break;
     case 'z': cat_stamp(t, &st->st_ctim); break;
     case 'X': cat_num(t, (uint64)st->st_atim.tv_sec); break;
     case 'Y': cat_num(t, (uint64)st->st_mtim.tv_sec); break;
     case 'Z': cat_num(t, (uint64)st->st_ctim.tv_sec); break;
+=======
+    case 'x': cat_stamp(t, &ST_ATIM(st)); break;
+    case 'y': cat_stamp(t, &ST_MTIM(st)); break;
+    case 'z': cat_stamp(t, &ST_CTIM(st)); break;
+    case 'X': cat_num(t, (uint64)ST_ATIM(st).tv_sec); break;
+    case 'Y': cat_num(t, (uint64)ST_MTIM(st).tv_sec); break;
+    case 'Z': cat_num(t, (uint64)ST_CTIM(st).tv_sec); break;
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
     case '%': stralloc_catb(t, "%", 1); break;
     default: return 0;
   }

@@ -74,6 +74,10 @@ struct ls_ent {
 };
 
 static struct ls_opts ls_o;
+<<<<<<< HEAD
+=======
+static int ls_wlink, ls_wsize;
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 
 /* names, paths, entries: everything of a run; a directory's share is rewound when it is done */
 static arena ls_a;
@@ -326,7 +330,11 @@ ls_put(const struct ls_ent* e) {
   if(ls_o.long_fmt) {
     ls_put_mode(fd_out->w, st->st_mode);
     buffer_putspace(fd_out->w);
+<<<<<<< HEAD
     buffer_putulong0(fd_out->w, st->st_nlink, 3);
+=======
+    buffer_putulong0(fd_out->w, st->st_nlink, ls_wlink);
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
     buffer_putspace(fd_out->w);
 
     if(!ls_o.noowner) {
@@ -347,7 +355,11 @@ ls_put(const struct ls_ent* e) {
       buffer_putspace(fd_out->w);
     }
 
+<<<<<<< HEAD
     ls_put_size(fd_out->w, (uint64)st->st_size, 6);
+=======
+    ls_put_size(fd_out->w, (uint64)st->st_size, ls_wsize);
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
     buffer_putspace(fd_out->w);
     ls_put_time(fd_out->w, ls_time(st));
     buffer_putspace(fd_out->w);
@@ -473,6 +485,25 @@ static void
 ls_show(struct ls_ent* v, unsigned int n, int in_dir) {
   unsigned int i;
 
+<<<<<<< HEAD
+=======
+  if(ls_o.long_fmt) {
+    ls_wlink = 1;
+    ls_wsize = 1;
+
+    for(i = 0; i < n; i++) {
+      char buf[FMT_ULONG];
+      int w;
+
+      if((w = (int)fmt_ulonglong(buf, v[i].st.st_nlink)) > ls_wlink)
+        ls_wlink = w;
+
+      if((w = (int)fmt_ulonglong(buf, v[i].st.st_size)) > ls_wsize)
+        ls_wsize = w;
+    }
+  }
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
   if(!ls_o.unsorted)
     qsort(v, n, sizeof(*v), ls_cmp);
 
@@ -581,16 +612,54 @@ ls_entry(char* argv[], struct ls_ent* e, const char* dir, const char* rec) {
   return 1;
 }
 
+<<<<<<< HEAD
 /* lists one directory; with -R then descends into each subdirectory, headed "path:" */
 static int
 ls_dir(char* argv[], const char* path, int header) {
+=======
+/* the already-listed directories of a -R walk: -L must not list one of them again */
+struct ls_anc {
+  const struct ls_anc* up;
+  dev_t dev;
+  ino_t ino;
+};
+
+/* lists one directory; with -R then descends into each subdirectory, headed "path:" */
+static int
+ls_dir(char* argv[], const char* path, int header, int sep, const struct ls_anc* up) {
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
   arena_pos pos = arena_tell(&ls_a);
   struct dirlist d = dirlist_read(&ls_a, path, ls_o.all ? DIRLIST_DOTS : ls_o.almost ? 0 : DIRLIST_NOHIDDEN);
   struct ls_ent* v;
   const char* p;
+<<<<<<< HEAD
   unsigned int n = 0, i;
   int ret = 0;
 
+=======
+  const struct ls_anc* a;
+  struct ls_anc self;
+  unsigned int n = 0, i;
+  int ret = 0;
+
+  if(ls_o.recurse) {
+    struct stat st;
+
+    if(stat(path, &st) == 0) {
+      for(a = up; a; a = a->up)
+        if(a->dev == st.st_dev && a->ino == st.st_ino) {
+          builtin_errmsg(argv, (char*)path, "not listing already-listed directory");
+          return 1;
+        }
+
+      self.up = up;
+      self.dev = st.st_dev;
+      self.ino = st.st_ino;
+      up = &self;
+    }
+  }
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
   if(!d.s)
     return builtin_error(argv, (char*)path);
 
@@ -600,6 +669,11 @@ ls_dir(char* argv[], const char* path, int header) {
   }
 
   if(header) {
+<<<<<<< HEAD
+=======
+    if(sep)
+      buffer_putnlflush(fd_out->w);
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
     buffer_puts(fd_out->w, path);
     buffer_putc(fd_out->w, ':');
     buffer_putnlflush(fd_out->w);
@@ -616,12 +690,18 @@ ls_dir(char* argv[], const char* path, int header) {
 
   if(ls_o.recurse)
     for(i = 0; i < n; i++)
+<<<<<<< HEAD
       if(v[i].dir && str_diff(v[i].name, ".") && str_diff(v[i].name, "..")) {
         buffer_putnlflush(fd_out->w);
 
         if(ls_dir(argv, v[i].path, 1))
           ret = 1;
       }
+=======
+      if(v[i].dir && str_diff(v[i].name, ".") && str_diff(v[i].name, "..") && !fd_write_failed())
+        if(ls_dir(argv, v[i].path, 1, 1, up))
+          ret = 1;
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 
   arena_rewind(&ls_a, pos);
   return ret;
@@ -754,11 +834,16 @@ builtin_ls(int argc, char* argv[]) {
   if(!ls_o.unsorted)
     qsort(dirs, ndirs, sizeof(*dirs), ls_cmp);
 
+<<<<<<< HEAD
   for(j = 0; j < ndirs; j++) {
     if(nfiles || j)
       buffer_putnlflush(fd_out->w);
 
     if(ls_dir(argv, dirs[j].path, nargs > 1 || ls_o.recurse))
+=======
+  for(j = 0; j < ndirs && !fd_write_failed(); j++) {
+    if(ls_dir(argv, dirs[j].path, nargs > 1 || ls_o.recurse, nfiles || j, NULL))
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
       ret = 1;
   }
 

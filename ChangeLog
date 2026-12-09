@@ -1,3 +1,158 @@
+<<<<<<< HEAD
+=======
+2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+   * find -newer compares st_mtim with nanosecond resolution (whole
+     seconds on Windows)
+
+ 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+   * builtins stop at the first failed write: fd_write_failed() ends the
+     find walk, the ls -R recursion and the filter file loop (cat, grep ...)
+     at once; find | head under an ignored SIGPIPE takes 0.02 s, not 10 s
+
+ 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+   * windows: symlink(), readlink(), link() rewritten on the wide Win32 API
+     (CreateSymbolicLinkW, UTF-8 paths, errno on failure); link() is a hard
+     link, not a junction; lstat() describes a dangling link; builds with
+     mingw and MSVC; new lib/unix/{wide_from_utf8,errno_from_win,link}.c
+
+ 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+   * find: -user, -group, -nouser, -nogroup and -ok
+   * sed: -i suffix with '*', -s/--separate, --follow-symlinks
+   * removed the stale src/fdstack/filter_in_ready.c
+   * fc builtin (POSIX): -l -n -r, -e editor / $FCEDIT, -s old=new; history_pop()
+
+ 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+   * tcc build: lib/windoze.h no longer defines _FILE_OFFSET_BITS 64 under tcc,
+     which made glibc's <glob.h> use __REDIRECT_NTHNL (unknown to tcc)
+
+ 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+   * cosmo build: zstd without its amd64 .S file, libb2 with _GNU_SOURCE, zlib
+     static only, libarchive without its tools
+   * native Windows (mingw) build: chown, chgrp, ps, skill, snice and uptime are
+     left out; help, stat, sed, date and the walk library no longer need
+     ioctl/st_atim/fchmod/setenv/S_ISLNK
+   * MSYS build: liblzma single-threaded, zlib's static library is zlibstatic
+
+ 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+   * fmt_location() callers (location2str, trace_loc) size the buffer for the
+     whole file name instead of FMT_LOC (stack smash on a long script path)
+   * readonly: an invalid name sets status 1 (and exits a non-interactive shell)
+   * eval_command(): a redirected compound command in a build without alloca
+     uses the fd redir_eval() allocated instead of a NULL pointer (segfault)
+
+ 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+   * var_valid(): an empty name ("=x") is no longer a valid identifier, so
+     export =x, read =q and local =z are rejected like export 9a=1
+
+ 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+   * ls builtin: -RL no longer follows a symlink back to a directory already
+     on the path (reports "not listing already-listed directory"); ls -l pads
+     the links and size columns to the widest entry of the listing
+
+ 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+   * ls builtin: ls -R no longer prints a header for a subdirectory it cannot
+     open (the error goes to stderr, then the usual blank line and the next
+     directory), as GNU ls does; ls_dir() prints the separating blank line
+     itself, after the directory was read
+
+ 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+   * autotools build brought back in step with CMake: lib/date is built
+     (new lib/date/Makefile.in); src/sh builds every sh_*.c except the
+     CLI mains and the AST-harness files; src/expr is a subdir; core
+     helpers (id_name.c) are compiled; shformat gets -DSHFORMAT=1;
+     shparse2ast (stale object list dropped, -DSHPARSE2AST=1) is built
+     only with --enable-shparse2ast, like BUILD_SHPARSE2AST; shish is no
+     longer linked with --whole-archive, so a default build without the
+     dump builtin links; configure checks alloca (the m4 test used
+     implicit int and always failed, leaving HAVE_ALLOCA unset), pid_t,
+     timegm, alloca.h and --disable-mmap (USE_MMAP); lib/Makefile.in
+     HEADERS lists every lib/*.h
+
+ 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+   * grep builtin: -c/-L report an empty file or empty stdin (count 0 / name);
+     -NUM is -C NUM; -m N keeps its trailing context (-A/-C), which ends at
+     the next selected line; tests in tests/fixed.sh
+
+ 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
+
+   * grep builtin: -A/-B/-C (--after-context, --before-context, --context)
+     print context lines ("-" after the file name and line number) with "--"
+     between groups; --version on every builtin that goes through
+     shell_getopt_long() prints "NAME (shish) VERSION" and exits 0
+   * sed builtin: -i[SUFFIX] / --in-place[=SUFFIX] edits files in place
+     (temp file + rename, mode kept, optional backup file+SUFFIX)
+
+ 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
+
+   * grep builtin: -r/--recursive and -R/--dereference-recursive search the
+     files below directory operands ("." when there is none; -r follows a
+     symlink only on the command line); names are shown for a directory
+     operand; tests in tests/builtin-grep.sh
+
+ 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
+
+   * shparse-tree.js, shutil-tree.js, shutil-repl.js (bun): tree view of a script
+     through shparse2ast, and a tree view and a REPL on top of shutil.wasm
+     (the Emscripten BUILD_SHUTIL_WASM module, path from $SHUTIL_WASM)
+
+ 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
+
+   * date builtin on WASI/Emscripten: cmake/Builtins.cmake leaves it out there
+     (timegm() pulls in the missing JS import __timegm_js); lib/date/date_parse.c
+     gets a portable date_timegm() (mktime under TZ=UTC) when HAVE_TIMEGM is not
+     set, which CMakeLists.txt now checks for
+
+ 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
+
+   * doc/proposal-no-setjmp.md: design study for evaluating without
+     setjmp/longjmp (pending-jump state returned up the stack), with call-site
+     counts, edge cases and an estimate; nothing implemented
+
+ 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
+
+   * WASI and WASIX builds are named shish.wasm (SUFFIX in CMakeLists.txt);
+     cfg-wasi and cfg-wasix pass -DBUILD_AST_HARNESS=ON, scripts/wasmer-package.sh
+     reads build/<dir>/shish.wasm; doc/wasm.md updated
+     - the WASI module imports only wasi_snapshot_preview1 (28 functions) and
+       uses legacy exception handling, so no engine without it can run it
+     - shutil.wasm is the Emscripten target BUILD_SHUTIL_WASM (cfg-emscripten)
+
+ 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
+
+   * --ast-harness confirm line, shaped for a web frontend:
+     - "blocked" is now a list of {"command":"rm -rf /","reason":"recursive flag on root"}
+     - new --json-mode (with --ast-harness): no harness notes on stderr
+     - tests/lib/splice_test.c: unit test of sh_splice (replace one node, insert,
+       delete, rejected edits); only built with BUILD_AST_HARNESS
+     - tests/ast-harness-contract.js: mock frontend (node), runs under bwrap
+
+ 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
+
+   * new option BUILD_AST_HARNESS (default OFF): "shish --ast-harness -c SCRIPT".
+     With it OFF none of it is compiled and --help does not list the flag.
+     - src/sh/sh_harness.c: parse the script, run the default visitor, and when
+       it blocked something print one line "\x1e{"harness":"confirm","ast":[..],
+       "blocked":[..],"script":".."}", read y/n from stdin (EOF is n); y runs
+       the transformed script, n exits 1; nothing blocked: just run
+     - src/sh/sh_harness_scan.c: visitor, blocks "rm" with a recursive flag on
+       "/" or "/*" (the command becomes ":")
+     - C API in src/harness.h: sh_parse(), sh_splice() (sorted byte-range
+       edits), sh_format(), sh_harness_scan()
+     - tests/ast_harness.sh; usage line in sh_usage.c
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
  2026-11-26  Roman Senn  <roman.l.senn@gmail.com>
 
    * src/filter/filter_open_file.c (filter_open_file): a file that maps with size 0 is

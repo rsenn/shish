@@ -15,12 +15,21 @@ char is_junction(const char* LinkPath);
 int is_symlink(const char* LinkPath);
 
 #if WINDOWS_NATIVE
+<<<<<<< HEAD
+=======
+#include <stddef.h>
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 #include <sys/types.h>
 #include <sys/stat.h>
 
 ssize_t readlink(const char* LinkPath, char* buf, size_t maxlen);
 int link(const char* oldpath, const char* newpath);
 int symlink(const char* oldpath, const char* newpath);
+<<<<<<< HEAD
+=======
+int wide_from_utf8(const char* s, wchar_t* w, int n);
+int errno_from_win(unsigned long e);
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 size_t getpagesize();
 pid_t getppid(void);
 int kill(pid_t pid, int sig);
@@ -38,6 +47,15 @@ int fork(void);
 #ifndef S_ISLNK
 #define S_ISLNK(m) (((m) & S_IFMT) == S_IFLNK)
 #endif
+<<<<<<< HEAD
+=======
+#ifndef S_IFSOCK
+#define S_IFSOCK 0xC000
+#endif
+#ifndef S_ISSOCK
+#define S_ISSOCK(m) (((m) & S_IFMT) == S_IFSOCK)
+#endif
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 int lstat(const char* path, struct stat* buf);
 #endif
 

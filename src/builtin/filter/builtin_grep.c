@@ -17,6 +17,11 @@
 #include "../../../lib/byte.h"
 #include "../../../lib/alloc.h"
 #include "../../../lib/stralloc.h"
+<<<<<<< HEAD
+=======
+#include <dirent.h>
+#include <sys/stat.h>
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 
 const char help_grep[] = "    Search files for patterns.\n"
                          "\n"
@@ -37,6 +42,15 @@ const char help_grep[] = "    Search files for patterns.\n"
                          "    -s              no messages about files that cannot be opened\n"
                          "    -q              quiet (exit 0 on match, no output)\n"
                          "    -c              print a count of matching lines instead of the lines\n"
+<<<<<<< HEAD
+=======
+                         "    -A num          print num lines of trailing context after each match\n"
+                         "    -B num          print num lines of leading context before each match\n"
+                         "    -C num          print num lines of context before and after each match\n"
+                         "    -NUM            same as -C NUM\n"
+                         "    -r              search directories recursively (symlinks only on the command line)\n"
+                         "    -R              like -r, but follow every symlink\n"
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
                          "    pattern         regular expression pattern\n"
                          "    file            file to search; '-' or omitted means stdin\n"
                          "\n"
@@ -46,7 +60,14 @@ const char help_grep[] = "    Search files for patterns.\n"
                          "                  --extended-regexp -E, --fixed-strings -F,\n"
                          "                  --regexp=ARG -e, --file=ARG -f, --word-regexp -w,\n"
                          "                  --line-regexp -x, --no-filename -h, --only-matching -o,\n"
+<<<<<<< HEAD
                          "                  --no-messages -s, --max-count=ARG -m\n";
+=======
+                         "                  --no-messages -s, --max-count=ARG -m,\n"
+                         "                  --recursive -r, --dereference-recursive -R,\n"
+                         "                  --after-context=ARG -A, --before-context=ARG -B,\n"
+                         "                  --context=ARG -C, --version\n";
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 
 /* one backend behind three names: compile, test one line, free */
 #if USE_SYSTEM_REGEX
@@ -61,7 +82,11 @@ struct grep {
   struct filter_in in;
   grep_re re;
   unsigned invert : 1, show_lineno : 1, extended : 1, fixed : 1, quiet : 1, count : 1, multiple : 1, compiled : 1,
+<<<<<<< HEAD
       had_match : 1, done : 1, pending : 1, whole : 1, icase : 1, list : 1, nolist : 1, only : 1, word : 1, nomsg : 1, haspat : 1, nofile : 1, hasmax : 1, closing : 1;
+=======
+      had_match : 1, done : 1, pending : 1, whole : 1, icase : 1, list : 1, nolist : 1, only : 1, word : 1, nomsg : 1, haspat : 1, nofile : 1, hasmax : 1, closing : 1, recurse : 1, deref : 1;
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
   unsigned long lineno, matches, maxsel, nsel; /* -m: limit, selected so far in this file */
   const char* fixed_pat; /* -F: the pattern operand, '\n'-separated strings */
   char* joined_pat;      /* several -e patterns as one regular expression */
@@ -69,6 +94,17 @@ struct grep {
   const char* name;      /* -c, -L: the operand the count in progress belongs to */
   stralloc epat;         /* -e: the patterns, '\n'-separated */
   stralloc out;          /* prefixes + line, when a line cannot go out as it lies */
+<<<<<<< HEAD
+=======
+  unsigned long after_n, before_n, ctx_n; /* -A, -B, -C: wanted lines */
+  unsigned long after, nbefore, lastout;  /* context still owed, queued lines, last line number printed */
+  stralloc before;                        /* the queued leading-context lines, formatted */
+  unsigned hasa : 1, hasb : 1, hasc : 1, ctxon : 1, printed : 1, newgrp : 1, /* -A/-B/-C given; context active; "--" owed */
+      lastdig : 1; /* the last option character was a digit: -NUM */
+  stralloc names;        /* -r: the expanded file names, NUL-separated */
+  char** paths;          /* -r: pointers into names, NULL-terminated */
+  unsigned dirs : 1, dflt : 1; /* -r: an operand was a directory; no operand, "." implied */
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 };
 
 /* -i: byte_equal() ignoring ASCII case */
@@ -271,6 +307,92 @@ grep_select(struct grep* g, const char* line, size_t len) {
   return grep_test(g, line, len) != (g->invert != 0);
 }
 
+<<<<<<< HEAD
+=======
+/* appends one output line to dst: [file sep][lineno sep]text\n, sep ':' for a selected line, '-' for context */
+static void
+grep_fmt(struct grep* g, int sep, unsigned long lineno, const char* line, size_t len, stralloc* dst) {
+  if(g->multiple) {
+    stralloc_cats(dst, grep_name(&g->in));
+    stralloc_catc(dst, sep);
+  }
+
+  if(g->show_lineno) {
+    char lbuf[FMT_ULONG];
+
+    stralloc_catb(dst, lbuf, fmt_ulong(lbuf, lineno));
+    stralloc_catc(dst, sep);
+  }
+
+  stralloc_catb(dst, line, len);
+  stralloc_catc(dst, '\n');
+}
+
+/* -A/-B/-C: a new file starts afresh, but a "--" separates it from what was printed before */
+static void
+grep_ctx_newfile(struct grep* g) {
+  g->after = g->nbefore = g->before.len = 0;
+  g->newgrp = 1;
+}
+
+/* -A/-B/-C: the selected line (number lineno) opens a group; out gets "--" if it does not
+ * continue the last one, then the queued leading context */
+static void
+grep_ctx_open(struct grep* g, unsigned long lineno) {
+  unsigned long first = lineno - g->nbefore;
+
+  if(g->printed && (g->newgrp || first != g->lastout + 1))
+    stralloc_cats(&g->out, "--\n");
+
+  stralloc_catb(&g->out, g->before.s, g->before.len);
+  g->before.len = g->nbefore = 0;
+  g->printed = 1;
+  g->newgrp = 0;
+  g->lastout = lineno;
+  g->after = g->after_n;
+}
+
+/* -A/-B/-C: a line that was not selected is trailing context, or queued as leading context.
+ * 1 when out holds the line to print now */
+static int
+grep_ctx_skip(struct grep* g, const char* line, size_t len) {
+  unsigned long lineno = g->lineno - 1;
+
+  if(g->after) {
+    g->after--;
+    g->lastout = lineno;
+    g->out.len = 0;
+    grep_fmt(g, '-', lineno, line, len, &g->out);
+    return 1;
+  }
+
+  if(g->before_n) {
+    grep_fmt(g, '-', lineno, line, len, &g->before);
+
+    if(++g->nbefore > g->before_n) {
+      size_t n = byte_chr(g->before.s, g->before.len, '\n') + 1;
+
+      byte_copy(g->before.s, g->before.len - n, g->before.s + n);
+      g->before.len -= n;
+      g->nbefore--;
+    }
+  }
+
+  return 0;
+}
+
+/* filter_in_line(), but an operand without a byte is reported as -2 (keepempty) */
+static ssize_t
+grep_line(struct grep* g, const char** line, int* had_nl) {
+  const char* p;
+
+  if(filter_in_peek(&g->in, &p) == 0 && g->in.empty)
+    return -2;
+
+  return filter_in_line(&g->in, line, had_nl);
+}
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 /* pulls lines (across operands) until one is selected and hands it out, with the
  * "file:"/"N:" prefixes when asked for. A bare line that ends in a newline inside
  * the input buffer goes out in place, newline included. -c yields one count per
@@ -283,15 +405,27 @@ grep_step(void* arg, const char** sp, size_t* np) {
   int had_nl;
   ssize_t r;
 
+<<<<<<< HEAD
   /* -m reached its limit on the line handed out last time: on to the next file */
   if(g->closing) {
+=======
+  /* -m reached its limit on the line handed out last time: on to the next file,
+   * unless trailing context is still owed */
+  if(g->closing && !(g->ctxon && g->after)) {
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
     g->closing = 0;
     filter_in_close(&g->in);
   }
 
+<<<<<<< HEAD
   while(!g->done && (r = filter_in_line(&g->in, &line, &had_nl)) >= 0) {
     size_t len = (size_t)r, full = len;
     int due = 0;
+=======
+  while(!g->done && (r = grep_line(g, &line, &had_nl)) != -1) {
+    size_t len = r < 0 ? 0 : (size_t)r, full = len;
+    int due = 0, sel;
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 
     if(g->in.newfile) {
       g->in.newfile = 0;
@@ -305,16 +439,47 @@ grep_step(void* arg, const char** sp, size_t* np) {
 
       g->lineno = 1;
       g->nsel = 0;
+<<<<<<< HEAD
+=======
+      grep_ctx_newfile(g);
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
       g->name = filter_in_name(&g->in);
       g->pending = 1;
     }
 
+<<<<<<< HEAD
+=======
+    /* an empty operand has no line: it only owes its count / name */
+    if(r == -2) {
+      filter_in_close(&g->in);
+
+      if(due) {
+        *sp = g->out.s;
+        *np = g->out.len;
+        return 1;
+      }
+
+      continue;
+    }
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
     if(len > 0 && line[len - 1] == '\r')
       len--;
 
     g->lineno++;
 
+<<<<<<< HEAD
     if(grep_select(g, line, len)) {
+=======
+    /* -m reached: the next selected line, or the end of the context, ends the file */
+    if(g->closing && (grep_select(g, line, len) || !g->after)) {
+      g->closing = 0;
+      filter_in_close(&g->in);
+      continue;
+    }
+
+    if((sel = grep_select(g, line, len))) {
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
       g->had_match = 1;
 
       if(g->nolist) {
@@ -387,7 +552,11 @@ grep_step(void* arg, const char** sp, size_t* np) {
           return 1;
         }
       } else {
+<<<<<<< HEAD
         if(!g->multiple && !g->show_lineno && had_nl && len == full && line != g->in.spill) {
+=======
+        if(!g->ctxon && !g->multiple && !g->show_lineno && had_nl && len == full && line != g->in.spill) {
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
           *sp = line;
           *np = len + 1; /* the newline is right behind it */
           return 1;
@@ -395,6 +564,7 @@ grep_step(void* arg, const char** sp, size_t* np) {
 
         g->out.len = 0;
 
+<<<<<<< HEAD
         if(g->multiple) {
           stralloc_cats(&g->out, grep_name(&g->in));
           stralloc_catc(&g->out, ':');
@@ -409,6 +579,12 @@ grep_step(void* arg, const char** sp, size_t* np) {
 
         stralloc_catb(&g->out, line, len);
         stralloc_catc(&g->out, '\n');
+=======
+        if(g->ctxon)
+          grep_ctx_open(g, g->lineno - 1);
+
+        grep_fmt(g, ':', g->lineno - 1, line, len, &g->out);
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
         *sp = g->out.s;
         *np = g->out.len;
         return 1;
@@ -420,6 +596,15 @@ grep_step(void* arg, const char** sp, size_t* np) {
       *np = g->out.len;
       return 1;
     }
+<<<<<<< HEAD
+=======
+
+    if(g->ctxon && !sel && grep_ctx_skip(g, line, len)) {
+      *sp = g->out.s;
+      *np = g->out.len;
+      return 1;
+    }
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
   }
 
   /* end of input: -c owes the last operand's count */
@@ -439,10 +624,114 @@ grep_step(void* arg, const char** sp, size_t* np) {
   return 0;
 }
 
+<<<<<<< HEAD
+=======
+/* -r: append path, or every regular file below it, to g->names. top: a command-line
+ * operand, whose symlink is followed even by -r */
+static void
+grep_walk(struct grep* g, const char* path, int top) {
+  struct stat st;
+
+  if((top || g->deref ? stat(path, &st) : lstat(path, &st)) == -1) {
+    if(top)
+      goto add; /* the open reports it */
+
+    return;
+  }
+
+  if(S_ISDIR(st.st_mode)) {
+    struct dirent* e;
+    DIR* d = opendir(path);
+    stralloc sub;
+    size_t n = str_len(path);
+
+    if(!d) {
+      if(!g->in.silent)
+        builtin_error(g->in.errargv, (char*)path);
+
+      g->in.had_error = 1;
+      return;
+    }
+
+    g->dirs = 1;
+    stralloc_init(&sub);
+
+    while((e = readdir(d))) {
+      if(e->d_name[0] == '.' && (!e->d_name[1] || (e->d_name[1] == '.' && !e->d_name[2])))
+        continue;
+
+      sub.len = 0;
+
+      if(!(top && g->dflt)) { /* the default "." is not shown */
+        stralloc_catb(&sub, path, n);
+
+        if(n && path[n - 1] != '/')
+          stralloc_catc(&sub, '/');
+      }
+
+      stralloc_cats(&sub, e->d_name);
+      stralloc_nul(&sub);
+      grep_walk(g, sub.s, 0);
+    }
+
+    stralloc_free(&sub);
+    closedir(d);
+    return;
+  }
+
+  if(!top && !S_ISREG(st.st_mode))
+    return;
+
+add:
+  stralloc_cats(&g->names, path);
+  stralloc_catc(&g->names, '\0');
+}
+
+/* -r: replace the operand list with the expanded one; no operand means "." */
+static int
+grep_expand(struct grep* g) {
+  static char* dot[] = {".", NULL};
+  char** f = g->in.files ? g->in.files : dot;
+
+  g->dflt = !g->in.files;
+  size_t i, n = 0;
+  const char* p;
+
+  for(; *f; f++)
+    if(**f == '-' && !(*f)[1]) {
+      stralloc_cats(&g->names, "-");
+      stralloc_catc(&g->names, '\0');
+    } else
+      grep_walk(g, *f, 1);
+
+  for(i = 0; i < g->names.len; i++)
+    if(!g->names.s[i])
+      n++;
+
+  if(!(g->paths = alloc((n + 1) * sizeof(char*))))
+    return -1;
+
+  for(i = n = 0, p = g->names.s; i < g->names.len; p = g->names.s + ++i) {
+    g->paths[n++] = (char*)p;
+    i += str_len(p);
+  }
+
+  g->paths[n] = NULL;
+  g->in.files = g->paths;
+  return 0;
+}
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 static int
 grep_option(void* ctx, int c) {
   struct grep* g = ctx;
 
+<<<<<<< HEAD
+=======
+  if(c < '0' || c > '9')
+    g->lastdig = 0;
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
   switch(c) {
     case 'E': g->extended = 1; return 0;
     case 'F': g->fixed = 1; return 0;
@@ -479,6 +768,46 @@ grep_option(void* ctx, int c) {
 
     case 'h': g->nofile = 1; return 0;
 
+<<<<<<< HEAD
+=======
+    case '0':
+    case '1':
+    case '2':
+    case '3':
+    case '4':
+    case '5':
+    case '6':
+    case '7':
+    case '8':
+    case '9':
+      g->ctx_n = (g->lastdig && shell_optofs > 1 ? g->ctx_n * 10 : 0) + (unsigned long)(c - '0');
+      g->hasc = g->lastdig = 1;
+      return 0;
+
+    case 'A':
+    case 'B':
+    case 'C': {
+      unsigned long n;
+
+      if(filter_opt_count(shell_optarg, &n) < 0) {
+        g->in.err_arg = shell_optarg;
+        g->in.err_msg = "invalid context length argument";
+        return -1;
+      }
+
+      if(c == 'A')
+        g->after_n = n, g->hasa = 1;
+      else if(c == 'B')
+        g->before_n = n, g->hasb = 1;
+      else
+        g->ctx_n = n, g->hasc = 1;
+
+      return 0;
+    }
+    case 'r': g->recurse = 1; return 0;
+    case 'R': g->recurse = g->deref = 1; return 0;
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
     case 'm':
       g->hasmax = 1;
 
@@ -505,17 +834,49 @@ grep_option(void* ctx, int c) {
   }
 }
 
+<<<<<<< HEAD
+=======
+/* expands -r operands, then: do file names go in front of the lines? */
+static int
+grep_multiple(struct grep* g) {
+  if(g->recurse && grep_expand(g) < 0)
+    return 0;
+
+  return !g->nofile && (g->dirs || (g->in.files && g->in.files[0] && g->in.files[1]));
+}
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 /* takes the pattern off the operands and compiles it */
 static int
 grep_setup(void* ctx) {
   struct grep* g = ctx;
   const char* pattern;
 
+<<<<<<< HEAD
   g->in.silent = g->nomsg; /* filter_in_init() cleared it after option() */
   g->done = g->hasmax && !g->maxsel; /* -m 0 selects nothing */
 
   if(g->haspat && !g->epat.len) {
     g->multiple = g->in.files && g->in.files[0] && g->in.files[1] && !g->nofile;
+=======
+  g->in.keepempty = 1; /* an empty operand still owes its -c count / -L name */
+  g->in.silent = g->nomsg; /* filter_in_init() cleared it after option() */
+  g->done = g->hasmax && !g->maxsel; /* -m 0 selects nothing */
+
+  if(g->hasc) {
+    if(!g->hasa)
+      g->after_n = g->ctx_n;
+
+    if(!g->hasb)
+      g->before_n = g->ctx_n;
+  }
+
+  /* context only goes with whole lines; -c -l -L -q -o print something else */
+  g->ctxon = (g->hasa || g->hasb || g->hasc) && !g->count && !g->list && !g->nolist && !g->quiet && !g->only;
+
+  if(g->haspat && !g->epat.len) {
+    g->multiple = grep_multiple(g);
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
     g->lineno = 1;
     return 0;
   }
@@ -536,7 +897,11 @@ grep_setup(void* ctx) {
       g->in.files = NULL;
   }
 
+<<<<<<< HEAD
   g->multiple = g->in.files && g->in.files[0] && g->in.files[1] && !g->nofile;
+=======
+  g->multiple = grep_multiple(g);
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
   g->lineno = 1;
 
   if(g->fixed) {
@@ -612,13 +977,24 @@ grep_finish(void* ctx) {
   alloc_free(g->whole_pat);
   alloc_free(g->joined_pat);
   stralloc_free(&g->epat);
+<<<<<<< HEAD
+=======
+  stralloc_free(&g->names);
+  stralloc_free(&g->before);
+  alloc_free(g->paths);
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 
   stralloc_free(&g->out);
 }
 
 const struct filter_ops grep_ops = {
+<<<<<<< HEAD
     .opts = "EFe:f:hilLm:osvwxnqc",
     .longopts = "ignore-case=i invert-match=v count=c line-number=n files-with-matches=l files-without-match=L quiet=q silent=q extended-regexp=E fixed-strings=F regexp:=e file:=f word-regexp=w line-regexp=x no-filename=h only-matching=o no-messages=s max-count:=m",
+=======
+    .opts = "EFe:f:hilLm:osvwxnqcrRA:B:C:0123456789",
+    .longopts = "ignore-case=i invert-match=v count=c line-number=n files-with-matches=l files-without-match=L quiet=q silent=q extended-regexp=E fixed-strings=F regexp:=e file:=f word-regexp=w line-regexp=x no-filename=h only-matching=o no-messages=s max-count:=m recursive=r dereference-recursive=R after-context:=A before-context:=B context:=C",
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
     .size = sizeof(struct grep),
     .option = grep_option,
     .setup = grep_setup,

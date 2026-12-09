@@ -1,8 +1,19 @@
+<<<<<<< HEAD
+=======
+#ifdef HAVE_ALLOCA_H
+#include <alloca.h>
+#endif
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 #include "../../lib/alloc.h"
 #include "../../lib/fmt.h"
 #include "../../lib/str.h"
 
 #include "../source.h"
+<<<<<<< HEAD
+=======
+#include "../fdtable.h"
+#include "../fd.h"
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 #include "../tree.h"
 #include "../trace.h"
 #include "../ast.h"
@@ -127,9 +138,16 @@ trace_nodes(const char* key, union node* list) {
 
 void
 trace_loc(const char* key, const struct location* loc) {
+<<<<<<< HEAD
   char buf[FMT_LOC + 1];
 
   buf[fmt_location(buf, *loc)] = 0;
+=======
+  const char* name = fdtable[-1]->name;
+  char* buf = alloca((name ? str_len(name) : 0) + FMT_LOC + 2);
+
+  fmt_location(buf, *loc);
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
   trace_str(key, buf);
 }
 

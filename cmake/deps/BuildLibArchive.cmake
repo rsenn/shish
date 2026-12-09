@@ -152,11 +152,24 @@ macro(build_libarchive SOURCE BINARY SUFFIX PIC)
   set(LIBARCHIVE_C_FLAGS "-w")
 
   # Host-detected libs resolve to glibc headers via -I/usr/include, which breaks libarchive's configure checks under musl-gcc.
+<<<<<<< HEAD
   if(CMAKE_C_COMPILER MATCHES "musl" OR CMAKE_SYSTEM_NAME STREQUAL "WASI" OR EMSCRIPTEN)
+=======
+  if(CMAKE_C_COMPILER MATCHES "musl" OR CMAKE_SYSTEM_NAME STREQUAL "WASI" OR WASIX OR EMSCRIPTEN)
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
     list(APPEND LIBARCHIVE_DEP_ARGS_${SUFFIX} "-DENABLE_OPENSSL:BOOL=OFF" "-DENABLE_EXPAT:BOOL=OFF"
          "-DENABLE_LIBXML2:BOOL=OFF" "-DENABLE_ICONV:BOOL=OFF" "-DENABLE_PCREPOSIX:BOOL=OFF")
   endif()
 
+<<<<<<< HEAD
+=======
+  # cosmocc has no readpassphrase(), which bsdtar needs; only the library is wanted
+  if(CMAKE_C_COMPILER MATCHES "cosmo")
+    list(APPEND LIBARCHIVE_DEP_ARGS_${SUFFIX} "-DENABLE_TAR:BOOL=OFF" "-DENABLE_CPIO:BOOL=OFF"
+         "-DENABLE_CAT:BOOL=OFF" "-DENABLE_UNZIP:BOOL=OFF")
+  endif()
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
   # emscripten, like WASI, has no ACLs, extended attributes or host crypto, and no tools are built
   if(EMSCRIPTEN)
     list(APPEND LIBARCHIVE_DEP_ARGS_${SUFFIX} "-DENABLE_ACL:BOOL=OFF" "-DENABLE_XATTR:BOOL=OFF" "-DENABLE_NETTLE:BOOL=OFF"
@@ -194,6 +207,29 @@ macro(build_libarchive SOURCE BINARY SUFFIX PIC)
     )
   endif()
 
+<<<<<<< HEAD
+=======
+  # WASIX has no ACLs, extended attributes or host crypto either; src/wasix/wasix_compat.h supplies fchdir()
+  if(WASIX)
+    list(
+      APPEND
+      LIBARCHIVE_DEP_ARGS_${SUFFIX}
+      "-DENABLE_ACL:BOOL=OFF"
+      "-DENABLE_XATTR:BOOL=OFF"
+      "-DENABLE_NETTLE:BOOL=OFF"
+      "-DENABLE_MBEDTLS:BOOL=OFF"
+      "-DENABLE_PCRE2POSIX:BOOL=OFF"
+      "-DENABLE_TAR:BOOL=OFF"
+      "-DENABLE_CPIO:BOOL=OFF"
+      "-DENABLE_CAT:BOOL=OFF"
+      "-DENABLE_UNZIP:BOOL=OFF"
+      "-DHAVE_FCHDIR:INTERNAL=1")
+    # no program is linked, only the link-only probes, and wasm-opt --asyncify rejects their modules (try_compile
+    # ignores CMAKE_EXE_LINKER_FLAGS, so the switch rides in the compile flags)
+    set(LIBARCHIVE_C_FLAGS "-w -sRUN_WASM_OPT=no -I${SOURCE}/src/wasix -include ${SOURCE}/src/wasix/wasix_compat.h")
+  endif()
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
   # dietlibc has none of these: the probes find the glibc headers in /usr/include, and their
   # linux/types.h typedefs break the probes that follow (conflicting types for __u64)
   if(DIET OR HAVE_DIETLIBC)

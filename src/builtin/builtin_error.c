@@ -1,3 +1,6 @@
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 #include "../builtin.h"
 #include "../fdtable.h"
 #include "../sh.h"
@@ -57,6 +60,10 @@ builtin_usage(const struct builtin_cmd* b, buffer* out) {
 
 /* reports what shell_getopt() just returned; the value to return from the builtin:
  *   --help            help on stdout, 0
+<<<<<<< HEAD
+=======
+ *   --version         "NAME (shish) VERSION" on stdout, 0
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
  *   anything else     message and "usage: NAME ARGS" on stderr, 2
  * ----------------------------------------------------------------------- */
 int
@@ -78,6 +85,16 @@ builtin_invopt(char* argv[]) {
     return 0;
   }
 
+<<<<<<< HEAD
+=======
+  if(shell_opterr == SHELL_OPTERR_VERSION) {
+    buffer_puts(fd_out->w, argv[0]);
+    buffer_puts(fd_out->w, " (shish) " PACKAGE_VERSION);
+    buffer_putnlflush(fd_out->w);
+    return 0;
+  }
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
   if(shell_optlname) {
     what = shell_optlname;
     n = str_chr(what, '=');

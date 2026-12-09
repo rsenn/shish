@@ -13,8 +13,14 @@ macro(build_liblzma BINARY SUFFIX PIC)
   set(LIBLZMA_LIBRARY_FILE_${SUFFIX}
       "${LIBLZMA_PREFIX_${SUFFIX}}/lib/${CMAKE_STATIC_LIBRARY_PREFIX}lzma${CMAKE_STATIC_LIBRARY_SUFFIX}")
 
+<<<<<<< HEAD
   # WASI has no threads or signal masks: liblzma builds single-threaded
   if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
+=======
+  # WASI has no threads or signal masks, MSYS defines _WIN32 but has no _beginthreadex():
+  # liblzma builds single-threaded
+  if(CMAKE_SYSTEM_NAME STREQUAL "WASI" OR CMAKE_C_COMPILER MATCHES "msys")
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
     set(LIBLZMA_THREADS_ARG "-DXZ_THREADS:STRING=no")
   else()
     set(LIBLZMA_THREADS_ARG "")

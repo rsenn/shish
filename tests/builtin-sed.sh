@@ -309,4 +309,60 @@ assert_equal "3" "$X" "line numbers count across concatenated file operands"
 ( printf 'a\n' | sed 's/a/b/' >/dev/null )
 assert_equal "0" "$?" "a normal run without q exits 0"
 
+<<<<<<< HEAD
+=======
+## ---------------------------------------------------------------------
+## -i: edit in place
+## ---------------------------------------------------------------------
+
+printf 'x1\nx2\nx3\n' > ip1
+printf 'x9\nx8\n' > ip2
+chmod 640 ip1
+
+sed -i s/x/y/ ip1 ip2
+X=$(cat ip1 ip2)
+assert_equal "y1
+y2
+y3
+y9
+y8" "$X" "-i rewrites every file operand and prints nothing"
+
+X=$(sed -i s/y/z/ ip1)
+assert_equal "" "$X" "-i writes nothing to stdout"
+
+X=$(ls -l ip1 | cut -c1-10)
+assert_equal "-rw-r-----" "$X" "-i keeps the file mode"
+
+sed -i.bak -e 2d ip1
+X=$(cat ip1)
+assert_equal "z1
+z3" "$X" "-i.bak with -e applies the script"
+
+X=$(cat ip1.bak)
+assert_equal "z1
+z2
+z3" "$X" "-i.bak keeps the original as file+suffix"
+
+sed --in-place=.o -n '$p' ip1 ip2
+X=$(cat ip1 ip2)
+assert_equal "z3
+y8" "$X" "--in-place=SUFFIX; '\$' is the last line of each file"
+
+X=$(ls | grep -c sedtmp)
+assert_equal "0" "$X" "no temporary file is left behind"
+
+X=$(sed -i s/a/b/ nosuchfile 2>&1; echo "status=$?")
+assert_match "$X" '*nosuchfile*status=[1-9]' "-i on a missing file reports it and fails"
+
+X=$(sed -i s/a/b/ 2>&1; echo "status=$?")
+assert_match "$X" '*no input files*status=[1-9]' "-i without a file operand fails"
+
+X=$(printf 'a\n' | sed s/a/b/)
+assert_equal "b" "$X" "without -i stdin still works"
+
+X=$(sed --version; echo "status=$?")
+assert_match "$X" 'sed (shish) *
+status=0' "sed --version prints one line and exits 0"
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
 summary

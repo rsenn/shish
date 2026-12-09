@@ -13,6 +13,16 @@ macro(build_zstd BINARY SUFFIX PIC)
   set(ZSTD_LIBRARY_FILE_${SUFFIX}
       "${ZSTD_PREFIX_${SUFFIX}}/lib/${CMAKE_STATIC_LIBRARY_PREFIX}zstd${CMAKE_STATIC_LIBRARY_SUFFIX}")
 
+<<<<<<< HEAD
+=======
+  # cosmocc's fixupobj rejects the all-guarded-out huf_decompress_amd64.S object
+  # ("missing elf symbol table"); a non-x86_64 processor name makes zstd skip the .S file
+  set(ZSTD_EXTRA_ARGS_${SUFFIX})
+  if(CMAKE_C_COMPILER MATCHES "cosmo")
+    set(ZSTD_EXTRA_ARGS_${SUFFIX} "-DCMAKE_SYSTEM_NAME:STRING=Linux" "-DCMAKE_SYSTEM_PROCESSOR:STRING=cosmo")
+  endif()
+
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
   ExternalProject_Add(
     zstd_${SUFFIX}
     URL https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz
@@ -35,5 +45,9 @@ macro(build_zstd BINARY SUFFIX PIC)
       "-DZSTD_BUILD_PROGRAMS:BOOL=OFF"
       "-DZSTD_BUILD_TESTS:BOOL=OFF"
       "-DZSTD_BUILD_CONTRIB:BOOL=OFF"
+<<<<<<< HEAD
+=======
+      ${ZSTD_EXTRA_ARGS_${SUFFIX}}
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
     BUILD_BYPRODUCTS "${ZSTD_LIBRARY_FILE_${SUFFIX}}")
 endmacro()

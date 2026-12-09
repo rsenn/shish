@@ -1,0 +1,46 @@
+diff --git a/src/builtin/core/builtin_ls.c b/src/builtin/core/builtin_ls.c
+index e515eeb6..3c651fa1 100644
+--- a/src/builtin/core/builtin_ls.c
++++ b/src/builtin/core/builtin_ls.c
+@@ -583,7 +583,7 @@ ls_entry(char* argv[], struct ls_ent* e, const char* dir, const char* rec) {
+ 
+ /* lists one directory; with -R then descends into each subdirectory, headed "path:" */
+ static int
+-ls_dir(char* argv[], const char* path, int header) {
++ls_dir(char* argv[], const char* path, int header, int sep) {
+   arena_pos pos = arena_tell(&ls_a);
+   struct dirlist d = dirlist_read(&ls_a, path, ls_o.all ? DIRLIST_DOTS : ls_o.almost ? 0 : DIRLIST_NOHIDDEN);
+   struct ls_ent* v;
+@@ -599,6 +599,8 @@ ls_dir(char* argv[], const char* path, int header) {
+     return builtin_error(argv, (char*)path);
+   }
+ 
++  if(sep)
++    buffer_putnlflush(fd_out->w);
+   if(header) {
+     buffer_puts(fd_out->w, path);
+     buffer_putc(fd_out->w, ':');
+@@ -616,12 +618,9 @@ ls_dir(char* argv[], const char* path, int header) {
+ 
+   if(ls_o.recurse)
+     for(i = 0; i < n; i++)
+-      if(v[i].dir && str_diff(v[i].name, ".") && str_diff(v[i].name, "..")) {
+-        buffer_putnlflush(fd_out->w);
+-
+-        if(ls_dir(argv, v[i].path, 1))
++      if(v[i].dir && str_diff(v[i].name, ".") && str_diff(v[i].name, ".."))
++        if(ls_dir(argv, v[i].path, 1, 1))
+           ret = 1;
+-      }
+ 
+   arena_rewind(&ls_a, pos);
+   return ret;
+@@ -758,7 +757,7 @@ builtin_ls(int argc, char* argv[]) {
+     if(nfiles || j)
+       buffer_putnlflush(fd_out->w);
+ 
+-    if(ls_dir(argv, dirs[j].path, nargs > 1 || ls_o.recurse))
++    if(ls_dir(argv, dirs[j].path, nargs > 1 || ls_o.recurse, 0))
+       ret = 1;
+   }
+ 

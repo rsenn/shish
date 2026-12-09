@@ -15,7 +15,11 @@ filter_init(const struct filter_ops* ops, void* ctx, int argc, char* argv[], buf
 
   if(ops->opts || ops->option)
     while((ch = shell_getopt_long(argc, argv, ops->opts ? ops->opts : "", ops->longopts)) > 0) {
+<<<<<<< HEAD
       if(ch == SHELL_OPT_HELP)
+=======
+      if(ch == SHELL_OPT_HELP || ch == SHELL_OPT_VERSION)
+>>>>>>> df38733ad9045b76e8bc3f0a857c541983bb76fa
         return FILTER_HELP;
 
       if(!ops->option || ops->option(ctx, ch) < 0)
