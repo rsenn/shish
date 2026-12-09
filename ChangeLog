@@ -3,6 +3,7 @@
    * cfg-cmake.sh: merged from quickjs/cfg.sh: cfg-emscripten (-sUSE_PTHREADS=0,
      BUILD_SHARED_LIBS=OFF), new cfg-cosmo, cfg-rpi4
    * cfg-wasi, cfg-wasix: pass -D_WASI_EMULATED_SIGNAL
+   * job_wait.c: include <sys/select.h> only when !WINDOWS_NATIVE (fixes the mingw build)
    * wasi_compat.h: sigfillset() casts to sigset_t (unsigned char in wasi-libc), no -Wconstant-conversion
 
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
@@ -14,6 +15,8 @@
    * doc/wasm.md, TODO.md: web demo tests (tests/wasi-host.js, tests/web-tty.js) run under Bun, not Node.js
    * doc/refactor-no-setjmp.md: task list for removing setjmp/longjmp from the evaluator
      (doc/proposal-no-setjmp.md, option C)
+   * doc/wasm.md, TODO.md: common wasi-host.js design agreed with quickjs and phalanx (one wasi_tty
+     import module, 48-byte termios wire struct, in-band resize, interrupt rule, host API)
 
    * phalanx reactor (BUILD_PHALANX_REACTOR, WASI): phalanx_run(), phalanx_getenv(),
      phalanx_cwd(); shell state persists between calls, `exit` and a syntax error end

@@ -14,7 +14,9 @@
 #include "../../lib/wait.h"
 #include <signal.h>
 #include <errno.h>
+#if !WINDOWS_NATIVE
 #include <sys/select.h>
+#endif
 #include <sys/time.h>
 #include "../../lib/sig.h"
 #include "builtin_config.h"

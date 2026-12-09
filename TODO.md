@@ -1425,11 +1425,11 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
        random, `poll_oneoff`, args/environ. Test `tests/wasi-host.js` under **Bun** (not Node.js; first check that Bun's JSC loads the module's EH form): `-c` scripts with redirects, `cd`,
        `ls`, `mkdir`, `cat`; the same host must serve phalanx (`JS-API.md` 8.6), keep it free of shish specifics.
     2. **Terminal imports and the `-DWASI_TTY=ON` flavour** (`shish-web.wasm`, `src/wasi/wasi_tty.c`): the
-       `wasi_compat.h` `tcgetattr`/`tcsetattr` stubs call `shish_tty.*` when the flavour is on; one `dev` for
+       `wasi_compat.h` `tcgetattr`/`tcsetattr` stubs call `wasi_tty.*` when the flavour is on; one `dev` for
        fd 0-2 in `fd_filestat_get`. The default `shish.wasm` keeps its 28 preview1 imports (check with `wasm-objdump`).
     3. **Host line discipline** (`ICANON`, `ECHO`, `ISIG`, `ICRNL`, `OPOST`, Ctrl-D, backspace) and a scripted
        key test `tests/web-tty.js` under Bun: prompt, edit, history, Tab, vi mode, `read`, `cat` with no file.
-    4. **Resize and interrupt**: `ESC [ 8 ; R ; C t` parsed in `term_escape` (also at start-up); `shish_tty.interrupted()`
+    4. **Resize and interrupt**: `ESC [ 8 ; R ; C t` parsed in `term_escape` (also at start-up); `wasi_tty.interrupted()`
        polled in `src/eval/` and in the looping builtins (`sleep`, `yes`) and routed to the SIGINT path. Test:
        resize reflows the line; Ctrl-C ends `while :; do :; done` and returns to the prompt.
     5. **The page**: `web/term.html`, `term.js`, `shell-worker.js`; xterm.js plus the fit addon, SAB rings, a

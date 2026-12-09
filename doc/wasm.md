@@ -276,15 +276,15 @@ Without them shish falls back to plain line input (what webassembly.sh gives, se
    - plain ESM, no DOM, no build step, no npm dependency at run time (xterm.js is the only third-party
      file, and only on the page);
    - goal: well under 1000 lines for `wasi-host.js` including VFS and line discipline, small enough to read in
-     one sitting; it implements only the imports the module really uses (28 today, plus `shish_tty.*`);
+     one sitting; it implements only the imports the module really uses (28 today, plus `wasi_tty.*`);
    - the host work is the same one phalanx needs for `quickjs.wasm` (`phalanx/doc/phalanx/JS-API.md`, 8.6),
-     so it carries no shish specifics outside `shish_tty`.
+     so it carries no shish specifics outside `wasi_tty`.
    Decided 2026-12-09. The Emscripten + xterm-pty route is dropped, not kept as a fallback: if a task below
    grows, it is cut down, not replaced.
 2. **A separate build flavour for the terminal imports** (`-DWASI_TTY=ON`, output `shish-web.wasm`). The
    terminal needs imports that plain WASI does not have; a wasm import cannot be optional, so the default
    `shish.wasm` keeps its "preview1 only, 28 imports" property and runs on wasmtime, Node and Wasmer unchanged.
-3. **tcgetattr/tcsetattr go to the host** (`shish_tty.tcgetattr`, `shish_tty.tcsetattr`, a pointer to a small
+3. **tcgetattr/tcsetattr go to the host** (`wasi_tty.tcgetattr`, `wasi_tty.tcsetattr`, a pointer to a small
    struct: iflag, oflag, cflag, lflag, `cc[]`). The host needs the real flags because it implements the line
    discipline: xterm.js only delivers raw keys, and a program in cooked mode (the `read` builtin, `cat`
    with no file) needs echo, backspace, line buffering and Ctrl-D from the host.
@@ -296,7 +296,7 @@ Without them shish falls back to plain line input (what webassembly.sh gives, se
    read and on every resize. `term_escape` parses it into `term_size`; it also wakes a blocked `select`,
    which a plain imported getter could not.
 6. **Ctrl-C while a command runs**: the Worker is busy, so the main thread sets a flag in the shared buffer;
-   the shell polls it through `shish_tty.interrupted() -> i32` at command and loop boundaries and takes
+   the shell polls it through `wasi_tty.interrupted() -> i32` at command and loop boundaries and takes
    the normal SIGINT path (`trap`, `sh_sigint`). Open: where exactly the poll goes (`src/eval/`), and a
    builtin that loops without commands (`yes`, a long `sleep`) must poll too.
 7. **Blocking, no event loop on the page**: the wasm module runs in a Worker; `fd_read` and `poll_oneoff` on
@@ -310,6 +310,43 @@ Without them shish falls back to plain line input (what webassembly.sh gives, se
    one preopen `/`. `cd` needs a preopen to resolve against (the reactor already does `cd /tmp` that way);
    `HOME`, `PWD`, `COLUMNS`, `LINES` come in through `environ`. Persistence (IndexedDB or OPFS) is
    postponed.
+
+### Common host design (agreed 2026-12-09 with the quickjs and phalanx sessions)
+
+One `wasi-host.js` serves shish, QuickJS and phalanx. Status: **designed, not built**.
+
+- **Owner**: this repo, `web/wasi-host.js`. quickjs and phalanx keep a copy (POSIX sh sync script) plus a check
+  test that diffs it against this file. Final owner call is the user's.
+- **One import module `wasi_tty`** for every flavour (not `shish_tty`, `qjs_tty`):
+
+  ```
+  wasi_tty.tcgetattr(fd i32, ptr i32) -> errno i32     errno 59 (ENOTTY) for fd > 2
+  wasi_tty.tcsetattr(fd i32, action i32, ptr i32) -> errno i32   action 0 NOW, 1 DRAIN, 2 FLUSH
+  wasi_tty.interrupted() -> i32                        1 and clears the flag when pending
+  ```
+
+- **Wire struct** (not the C `struct termios`, which has `c_line`): little endian, 48 bytes,
+  `u32 iflag, oflag, cflag, lflag` at 0..15, `u8 cc[32]` at 16..47; Linux flag values as in
+  `src/wasi/wasi_compat.h`. `src/wasi/wasi_tty.c` copies field by field and maps errno > 0 to `-1`/`errno`.
+- **Resize** in-band (`ESC [ 8 ; ROWS ; COLS t` into fd 0); no winsize import.
+- **Interrupt**: the main thread pushes every byte into the ring; if the Worker is not in `Atomics.wait`
+  (`waiting` word) and the byte is `0x03`, it also sets the `interrupt` word. With `ISIG` set the host turns
+  `0x03` into the flag and drops the byte.
+- **API**: `createVfs(tree)`, `createHost({vfs, input, onStdout, onStderr})`,
+  `host.spawn(bytes, {args, env, tty, extraImports})` -> `{start(), initialize(), exports}`,
+  `host.tty.resize(rows, cols)`, `host.tty.interrupt()`, `vfs.readFile/writeFile/readdir/stat/mkdir/unlink/rename`.
+  Two instances in one Worker share one `vfs`, each with its own fd table; only the `tty: true` one has a
+  terminal on fd 0-2.
+- **`input`**: `{read(max, timeoutMs), ready(timeoutMs)}`, blocking; `null` = EOF, empty `Uint8Array` =
+  timeout, else bytes; `ready(timeoutMs)` is also true at EOF (a read would not block). `poll_oneoff` handles
+  an fd 0 read plus a clock timeout in one call, returning both outcomes; clock-only subscriptions sleep in
+  `Atomics.wait` (also for non-tty instances); `clock_time_get` monotonic.
+- **Non-tty instance**: stdin is empty (read returns 0 bytes = EOF); `start()` handles `proc_exit` itself and
+  returns the exit code, it does not throw.
+- **Ring** (proposal, fixed in task 3): `Int32Array` header `[0]` head, `[1]` tail, `[2]` waiting, `[3]` interrupt, `[4]` cols, `[5]` rows
+  (informational), `[6]` closed (EOF), then a 64 KiB byte ring; a second ring of the same shape carries output. `Atomics.wait`/`notify`.
+- **Tests**: Bun is the primary runner; a scripted `input` array needs no Worker, so the same file also runs
+  under Node (quickjs's second runner). The copy check is one script that diffs against `../shish/web/wasi-host.js`.
 
 ### Page layout
 
