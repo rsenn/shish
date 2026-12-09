@@ -1,0 +1,2 @@
+src/parse/parse_bquoted.c: the sub-parser of a command substitution inside double quotes
+gets P_NOALIAS ("$(echo x)" ignores aliases).

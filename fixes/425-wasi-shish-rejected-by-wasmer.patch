@@ -1,0 +1,8 @@
+diff --git a/doc/wasm.md b/doc/wasm.md
+--- a/doc/wasm.md
++++ b/doc/wasm.md
+@@ Runtime requirement: WebAssembly exceptions
++`wasmer` 7.5.0 rejects the legacy opcodes in its default compilers; its V8
++backend accepts them:
++
++    wasmer run --v8 build/wasi/shish.wasm -- -c 'echo hi; (echo sub); echo a | cat'

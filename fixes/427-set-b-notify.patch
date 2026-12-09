@@ -1,0 +1,3 @@
+src/job/job_wait.c, src/job/job_clean.c, src/job.h: with set -b (and job control) job_wait()
+sleeps on the SIGCHLD self-pipe, reaps what ended and prints finished background jobs at once;
+job_clean() skips the job being waited for (job_waiting).

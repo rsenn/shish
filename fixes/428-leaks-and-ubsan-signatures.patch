@@ -1,0 +1,4 @@
+src/eval/eval_jump.c: eval = sf before longjmp to a "." frame (eval_pop assertion in Debug).
+src/builtin/builtin_read.c: free the line buffer. src/eval/eval_case.c: free word/pattern before
+running the matched commands. lib/path/path_canon.c: forward copy, no overlapping memcpy.
+lib/buffer/buffer_tosa.c, buffer_frombuf.c: callbacks match buffer_op_proto exactly.
