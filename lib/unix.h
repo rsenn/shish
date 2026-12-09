@@ -15,12 +15,15 @@ char is_junction(const char* LinkPath);
 int is_symlink(const char* LinkPath);
 
 #if WINDOWS_NATIVE
+#include <stddef.h>
 #include <sys/types.h>
 #include <sys/stat.h>
 
 ssize_t readlink(const char* LinkPath, char* buf, size_t maxlen);
 int link(const char* oldpath, const char* newpath);
 int symlink(const char* oldpath, const char* newpath);
+int wide_from_utf8(const char* s, wchar_t* w, int n);
+int errno_from_win(unsigned long e);
 size_t getpagesize();
 pid_t getppid(void);
 int kill(pid_t pid, int sig);

@@ -6991,4 +6991,8 @@ fi
 # no-HAVE_ALLOCA crash in eval_command() have no check here: the first needs the optional
 # shparse2ast or a DEBUG_OUTPUT build, the second a build without alloca (not the CMake default).
 
+## Windows symlink(), readlink(), link() (lib/unix/{symlink,readlink,link}.c) are WINDOWS_NATIVE-only:
+## no assertion can fail on Linux. Verified by building with cfg-mingw64; wine 9.0 stubs
+## CreateSymbolicLinkW, so a run needs a real Windows box.
+
 summary

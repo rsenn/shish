@@ -1,5 +1,12 @@
  2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+   * windows: symlink(), readlink(), link() rewritten on the wide Win32 API
+     (CreateSymbolicLinkW, UTF-8 paths, errno on failure); link() is a hard
+     link, not a junction; lstat() describes a dangling link; builds with
+     mingw and MSVC; new lib/unix/{wide_from_utf8,errno_from_win,link}.c
+
+ 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
    * tcc build: lib/windoze.h no longer defines _FILE_OFFSET_BITS 64 under tcc,
      which made glibc's <glob.h> use __REDIRECT_NTHNL (unknown to tcc)
 
