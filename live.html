@@ -76,10 +76,10 @@
 </div>
 
 <style>
-  .liveterm { background: var(--term-bg); border: 1px solid var(--line-strong); border-bottom: 0; border-radius: var(--radius); padding: 0.6rem; height: 26rem; overflow: hidden; }
+  .liveterm { background: #000; border: 1px solid var(--line-strong); border-bottom: 0; border-radius: var(--radius); padding: 0.6rem; height: 26rem; overflow: hidden; }
   .liveterm .xterm-viewport { background: transparent !important; }
   /* control strip glued to the terminal, like its status line */
-  .livebar { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; padding: 0.45rem 0.6rem; background: var(--term-bg); border: 1px solid var(--line-strong); border-top: 1px dashed #4a3a28; }
+  .livebar { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; padding: 0.45rem 0.6rem; background: #000; border: 1px solid var(--line-strong); border-top: 1px dashed #4a3a28; }
   .livespacer { flex: 1; }
   .livestat { display: inline-flex; align-items: center; gap: 0.55rem; font: 400 1.15rem/1 var(--crt); color: var(--term-fg); opacity: 0.85; }
   .livestat .led { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: #e0a030; box-shadow: 0 0 6px #e0a03088; }
@@ -118,9 +118,9 @@
     throw new Error('crossOriginIsolated is false');
   }
 
-  /* same colours as the frame around it, so the padding does not show as a border */
+  /* black like the frame around it (.liveterm), so the padding does not show as a border */
   const css = getComputedStyle(document.documentElement);
-  const theme = { background: css.getPropertyValue('--term-bg').trim() || '#0b0906', foreground: css.getPropertyValue('--term-fg').trim() || '#e6d8c8' };
+  const theme = { background: '#000000', foreground: css.getPropertyValue('--term-fg').trim() || '#e6d8c8' };
   const term = new Terminal({ theme, cursorBlink: true, fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 14, convertEol: false });
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
