@@ -245,6 +245,96 @@ wasmer run NAMESPACE/shish -- -c 'echo hi'
   shish.webc --out-dir out`.
 - webassembly.sh cannot run it: that page pulls from wapm.io and runs plain WASI with an old Wasmer-JS.
 
+## Interactive web demo (xterm.js): plan
+
+Goal: a static page with a fully interactive shish: prompt, line editing (emacs and vi mode), history, tab
+completion, `read`, `trap`, `sleep`, Ctrl-C and Ctrl-D, a resizable terminal, a writable in-memory file system.
+No server, no external commands (there is no `fork`), no job control. Status: **designed, not built**; the
+tasks are in `TODO.md` section 22 ("Web demo"). `web/index.html` today is the Emscripten playground: `-c`
+scripts only, no terminal.
+
+### What the line editor needs
+
+`term_init()` (`src/term/term_init.c`) turns the editor on only when all of this holds:
+
+| Condition | In a WASI host today |
+|---|---|
+| fd 0 and the output are character devices (`FD_CHAR`, from `fstat`) | a host reports this through `fd_fdstat_get` (filetype 2) |
+| fd 0, 1, 2 have the same `dev` (`fdtable[i]->dev == input->dev`) | host must return one `dev` in `fd_filestat_get` |
+| `tcgetattr(fd 0)` succeeds | **fails**: `wasi_compat.h` returns `ENOTTY` |
+| `tcsetattr` works (raw mode while editing, cooked while a command runs) | **fails**, same stub |
+| window size (`TIOCGWINSZ`, `SIGWINCH`) | **missing**: no `ioctl`, no signals |
+| a blocking read of fd 0 (`select()` in `term_jobwait`, so `poll_oneoff`) | host-specific, see "Blocking" |
+
+Without them shish falls back to plain line input (what webassembly.sh gives, see above).
+
+### Decisions
+
+1. **WASI module plus a hand-written JS host**, not Emscripten. Reason: `shish.wasm` is the artifact phalanx
+   and the Wasmer package share, and the host work (file system, terminal) is the same one phalanx needs for
+   `quickjs.wasm` (`phalanx/doc/phalanx/JS-API.md`, section 8.6). Fallback if the host takes too long: the
+   Emscripten build with [xterm-pty](https://github.com/mame/xterm-pty), which already does termios, `poll`
+   and `TIOCGWINSZ` for Emscripten programs in a Worker (build with `-sPROXY_TO_PTHREAD` or `-sASYNCIFY`
+   and `--js-library=emscripten-pty.js`); it costs a second, threaded Emscripten binary. Open: confirm.
+2. **A separate build flavour for the terminal imports** (`-DWASI_TTY=ON`, output `shish-web.wasm`). The
+   terminal needs imports that plain WASI does not have; a wasm import cannot be optional, so the default
+   `shish.wasm` keeps its "preview1 only, 28 imports" property and runs on wasmtime, Node and Wasmer unchanged.
+3. **tcgetattr/tcsetattr go to the host** (`shish_tty.tcgetattr`, `shish_tty.tcsetattr`, a pointer to a small
+   struct: iflag, oflag, cflag, lflag, `cc[]`). The host needs the real flags because it implements the line
+   discipline: xterm.js only delivers raw keys, and a program in cooked mode (the `read` builtin, `cat`
+   with no file) needs echo, backspace, line buffering and Ctrl-D from the host.
+4. **Host line discipline** (about 100 lines of JS), driven by the flags: `ICANON` (buffer until newline,
+   backspace, Ctrl-U, Ctrl-D = EOF), `ECHO`, `ISIG` (Ctrl-C raises the interrupt, below), `ICRNL`,
+   `OPOST` (`\n` becomes `\r\n` on output). In raw mode (the editor, `ICANON` off) bytes pass through untouched.
+5. **Resize in-band**: no `SIGWINCH`, no `ioctl`. The host writes `ESC [ 8 ; ROWS ; COLS t` into fd 0 (the
+   xterm window-size report; a terminal never sends it as input, so it cannot collide) before the first
+   read and on every resize. `term_escape` parses it into `term_size`; it also wakes a blocked `select`,
+   which a plain imported getter could not.
+6. **Ctrl-C while a command runs**: the Worker is busy, so the main thread sets a flag in the shared buffer;
+   the shell polls it through `shish_tty.interrupted() -> i32` at command and loop boundaries and takes
+   the normal SIGINT path (`trap`, `sh_sigint`). Open: where exactly the poll goes (`src/eval/`), and a
+   builtin that loops without commands (`yes`, a long `sleep`) must poll too.
+7. **Blocking, no event loop on the page**: the wasm module runs in a Worker; `fd_read` and `poll_oneoff` on
+   fd 0 and `clock` block in `Atomics.wait` on a SharedArrayBuffer ring that the main thread (xterm.js
+   `onData`) fills. The page must be cross-origin isolated (COOP/COEP): GitHub Pages cannot set headers,
+   so a service-worker shim such as `coi-serviceworker` is used; the page says so and stops when
+   `crossOriginIsolated` is false. Open: a no-SAB fallback (asyncify or JSPI) is not planned.
+8. **File system in the host** (`web/wasi-host.js`, ESM, no DOM, shared with phalanx): an in-memory tree,
+   the WASI file imports (`path_open`, `fd_read/write/seek/readdir`, `path_create_directory`,
+   `path_unlink_file`, `path_rename`, `fd_filestat_get`, `path_filestat_get`, `fd_prestat_*`, clock, random),
+   one preopen `/`. `cd` needs a preopen to resolve against (the reactor already does `cd /tmp` that way);
+   `HOME`, `PWD`, `COLUMNS`, `LINES` come in through `environ`. Persistence (IndexedDB or OPFS) is
+   postponed.
+
+### Page layout
+
+```
+ main thread (web/term.js)              Worker (web/shell-worker.js)
+ +--------------------------+  SAB    +-----------------------------------+
+ | xterm.js + fit addon     |<------->| wasi-host.js: VFS, WASI imports,  |
+ | keys -> input ring       |  rings  |   line discipline, tty imports    |
+ | output ring -> term.write|         |   +- shish-web.wasm  (_start)     |
+ | resize -> CSI 8;r;c t    |         +-----------------------------------+
+ +--------------------------+
+```
+
+Files, all under `web/`: `term.html`, `term.js`, `shell-worker.js`, `wasi-host.js`. The Pages site is generated
+from the `rsenn` repo (`sites/shish`, its `files` list copies from `build/`); the page is published there, not
+edited on `gh-pages`.
+
+### Limits to state on the page
+
+No external commands (`sort`, `git` print `Function not implemented`: replace by a clearer message), no
+background jobs and no Ctrl-Z, no network, nothing persists after a reload. Needs a browser with WebAssembly
+exception handling and cross-origin isolation (check Chrome, Firefox, Safari per version; which EH form the
+wasi-sdk build emits is checked with `wasm-objdump`, the two sections above disagree).
+
+### Test
+
+The host has no DOM, so Node runs it: `tests/web-tty.js` drives `wasi-host.js` with a scripted key stream
+(type, edit, history, Tab, `read`, Ctrl-C, resize) and compares the screen text. A browser smoke test through
+the Chrome tools (screenshot of the prompt, one command, one resize) comes last.
+
 ## Why put a shell in WebAssembly
 
 - **Documentation and tutorials that actually run.** A shell prompt on a

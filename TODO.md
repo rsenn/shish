@@ -46,6 +46,7 @@ Taken in this order; each ends with BUGS entry removed, `fixes/NN`, a `tests/fix
    alias after a function name (needs alias lookahead in `parse_command.c`'s `name (` test),
    :576 `$(...)` parsed at definition time (needs a parse-time command substitution).
 3. DONE `BUGS: unset-invalid-name-accepted` (`fixes/431`).
+4. NEW, not started: **web demo** (interactive shish on a page with xterm.js): section 22, "Web demo"; design in `doc/wasm.md`.
 
 ## 0. Next release (0.11): what gates it
 
@@ -1416,21 +1417,33 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
     browser lacking it cannot load the module — the fallback would be a
     build without EH, i.e. replacing the `setjmp` unwinding in
     `src/eval/` (design-sized). The interactive prompt there is untried.
-  - **Interactive use needs our own page (plan, not started).** In
-    webassembly.sh `shish` works, but every stdin read is a browser
-    `prompt()` dialog ("Please enter text for stdin:"), one line at a time, no
-    prompt line, no editing: not usable as a shell, and shish cannot change
-    that. Plan, in order:
-    1. A static page: xterm.js plus a small WASI shim (`@bjorn3/browser_wasi_shim`
-       or hand-written) that feeds keystrokes to fd 0 and writes fd 1/2 as they
-       come, with an in-memory filesystem (writable `/tmp`, a cwd so `cd` works).
-    2. The line editor: `tcgetattr` reports "not a tty" on WASI, so shish
-       falls back to plain line input. Either have the page echo and edit the
-       line, or let the shim answer `tcgetattr` so the editor runs in raw mode.
-    3. Test it with the Chrome tools, then decide where it lives (`examples/` or
-       `doc/`; the Pages site is generated from the `rsenn` repo, not here).
-    Build used: `cfg-wasi` (all builtins incl. compress with xz/lzma, 1.1 MB,
-    `build/wasi/shish.wasm`); tested under Node only, plus webassembly.sh `-c`.
+  - **Web demo: a fully interactive shish on a page with xterm.js (designed 2026-12-09, not started).** Design, the
+    decisions and the open points are in `doc/wasm.md`, "Interactive web demo (xterm.js): plan". Why webassembly.sh
+    cannot do it: every stdin read there is a browser `prompt()`, one line at a time, no editing. Tasks in order,
+    each ends with a test and a `ChangeLog` entry:
+    1. **Host core** `web/wasi-host.js` (ESM, no DOM): in-memory VFS, the WASI file imports, preopen `/`, clock,
+       random, `poll_oneoff`, args/environ. Test `tests/wasi-host.js` under Node: `-c` scripts with redirects, `cd`,
+       `ls`, `mkdir`, `cat`; the same host must serve phalanx (`JS-API.md` 8.6), keep it free of shish specifics.
+    2. **Terminal imports and the `-DWASI_TTY=ON` flavour** (`shish-web.wasm`, `src/wasi/wasi_tty.c`): the
+       `wasi_compat.h` `tcgetattr`/`tcsetattr` stubs call `shish_tty.*` when the flavour is on; one `dev` for
+       fd 0-2 in `fd_filestat_get`. The default `shish.wasm` keeps its 28 preview1 imports (check with `wasm-objdump`).
+    3. **Host line discipline** (`ICANON`, `ECHO`, `ISIG`, `ICRNL`, `OPOST`, Ctrl-D, backspace) and a scripted
+       key test `tests/web-tty.js` under Node: prompt, edit, history, Tab, vi mode, `read`, `cat` with no file.
+    4. **Resize and interrupt**: `ESC [ 8 ; R ; C t` parsed in `term_escape` (also at start-up); `shish_tty.interrupted()`
+       polled in `src/eval/` and in the looping builtins (`sleep`, `yes`) and routed to the SIGINT path. Test:
+       resize reflows the line; Ctrl-C ends `while :; do :; done` and returns to the prompt.
+    5. **The page**: `web/term.html`, `term.js`, `shell-worker.js`; xterm.js plus the fit addon, SAB rings, a
+       `coi-serviceworker` shim for cross-origin isolation, a visible message when `crossOriginIsolated` is false.
+    6. **Demo content**: initial VFS (a few files and example scripts), a prompt, a short `help`, a clear message for
+       external commands, a slim flavour (`-DLIBARCHIVE_ZSTD=OFF` etc., about 585 KB).
+    7. **Browser matrix**: Chrome, Firefox, Safari: which exception-handling form the build emits
+       (`wasm-objdump`) and who accepts it; Chrome-tools smoke test (screenshot, one command, one resize).
+    8. **Publish**: add the files to `sites/shish/site.config.js` in the `rsenn` repo (the `github-pages` skill; no
+       hand edit of `gh-pages`), link from `doc/wasm.md`, README and the landing page.
+    9. **Share the host with phalanx**: `phalanx/lib/wasm-bridge.js` has fds 0-2 only; switch it to
+       `wasi-host.js` and update `phalanx/doc/phalanx/JS-API.md` 8.6.
+    Postponed: persistence (IndexedDB or OPFS), a no-SharedArrayBuffer fallback (asyncify or JSPI), Ctrl-Z, the
+    xterm-pty route (fallback if task 1-3 grow). Open: confirm the WASI-plus-own-host route (`doc/wasm.md`, decision 1).
   - **IN PROGRESS: WASIX spike (2026-11-24).** Question: does shish build with `wasixcc` (wasix-libc) and
     run interactively under `wasmer` / webassembly.sh (real tty via `tty_get`/`tty_set`, fork/exec)?
     Order: (1) install `wasixcc` via cargo + toolchain, (2) `cfg-wasix` helper, build, (3) run under wasmer,
