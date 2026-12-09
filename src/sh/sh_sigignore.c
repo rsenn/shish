@@ -84,3 +84,42 @@ sh_sigrestore(void) {
   }
 #endif
 }
+
+#if !WINDOWS_NATIVE
+#ifndef SI_KERNEL
+#define SI_KERNEL 0x80
+#endif
+
+/* INT inside an in-process "( )": the terminal's Ctrl-C (SI_KERNEL) interrupts
+ * like sh_interrupt_catch(), a kill(2) from a process kills the shell, as it would
+ * kill a forked subshell
+ * ----------------------------------------------------------------------- */
+static void
+sh_siginterrupt_catch(int sig, siginfo_t* si, void* ctx) {
+  (void)ctx;
+
+  if(si->si_code == SI_KERNEL) {
+    sh_interrupt_catch(sig);
+  } else {
+    signal(sig, SIG_DFL);
+    raise(sig); /* blocked while this handler runs: delivered on return */
+  }
+}
+#endif
+
+/* "( )" runs in this process: sh_sigrestore() reset INT to the
+ * default, which would kill the shell on Ctrl-C. QUIT and TERM stay default.
+ * ----------------------------------------------------------------------- */
+void
+sh_siginterrupt(void) {
+#if !WINDOWS_NATIVE
+  struct sigaction cur, sa;
+
+  if(sh_interactive && !sh_async && sigaction(SIGINT, NULL, &cur) == 0 && cur.sa_handler == SIG_DFL) {
+    sa.sa_sigaction = sh_siginterrupt_catch;
+    sa.sa_flags = SA_SIGINFO;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGINT, &sa, NULL);
+  }
+#endif
+}

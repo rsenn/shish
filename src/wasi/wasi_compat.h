@@ -148,8 +148,11 @@ system(const char* cmd) {
 #define SA_SIGINFO 0x4
 #define SA_NOCLDSTOP 0x1
 
+#define SI_KERNEL 0x80
+
 typedef struct {
   pid_t si_pid;
+  int si_code;
 } siginfo_t;
 
 struct sigaction {
@@ -166,7 +169,9 @@ static void (*wasi_siginfo[64])(int, siginfo_t*, void*);
 
 static inline void
 wasi_siginfo_tramp(int sig) {
-  wasi_siginfo[sig & 63](sig, NULL, NULL);
+  siginfo_t si = {0, SI_KERNEL}; /* no sender here: the host's Ctrl-C */
+
+  wasi_siginfo[sig & 63](sig, &si, NULL);
 }
 
 static inline int

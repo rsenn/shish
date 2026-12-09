@@ -1,5 +1,9 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+   * src/wasi/wasi_compat.h: siginfo_t has si_code and SI_KERNEL; the SA_SIGINFO trampoline passes a siginfo (no NULL),
+     so sh_sigignore.c builds for WASI
+   * builtin_table.c: xargs synopsis shortened to 60 columns; builtin_error.c: builtin_usage() wraps a synopsis longer than
+     78 columns at a blank outside [...] and <...>, continuation indented by 4
    * cmake/Checks.cmake: the wasm probes drop -fno-plt/-fno-ident/-Wl,-z,* (only warned about); -mllvm -wasm-enable-sjlj
      is compile-only, not a link option
    * doc/interrupt.md: the interrupt handler API, the native and WASI flows; README.md: link; doc/wasi-host.md: pointer

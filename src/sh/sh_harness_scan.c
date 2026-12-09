@@ -23,7 +23,8 @@ word_text(union node* w, stralloc* sa) {
   return sa->s;
 }
 
-/* rm -r... on / or /*: "rm", a recursive flag (-r -R -rf --recursive), operand "/" or "/*" */
+/* rm with a recursive flag (-r -R -rf --recursive) and the root directory
+ * or all its entries (slash, slash-star) as operand */
 static int
 is_rm_root(union node* c) {
   stralloc t;

@@ -641,7 +641,7 @@ struct builtin_cmd builtin_table[] = {
     {"xargs",
      &builtin_xargs,
      B_DEFAULT,
-     "[-0opr] [-a FILE] [-d DELIM] [-l/-L MAX-LINES] [-n MAX-ARGS] [-P MAX-PROCS] <command> [...args]",
+     "[-0oprtx] [-a FILE] [-d DELIM] [-EILnPs ARG] command [arg...]",
      help_xargs},
 #endif
 #if BUILTIN_COMPRESS

@@ -47,12 +47,40 @@ builtin_error(char* argv[], char* s) {
   return builtin_errmsg(argv, s, strerror(errno));
 }
 
+#define BUILTIN_USAGE_COLS 78
+
 /* the synopsis line and the help text of a builtin, as "help NAME" prints them */
 void
 builtin_usage(const struct builtin_cmd* b, buffer* out) {
+  const char* a = b->args;
+  size_t col = str_len(b->name);
+
   buffer_puts(out, b->name);
-  buffer_putspace(out);
-  buffer_puts(out, b->args);
+
+  /* wrap at BUILTIN_USAGE_COLS: break at a blank, continue indented by 4 */
+  while(*a) {
+    size_t n = 0;
+    int depth = 0;
+
+    /* a token ends at a blank outside [...] and <...> */
+    for(; a[n] && (depth || a[n] != ' '); n++)
+      depth += (a[n] == '[' || a[n] == '<') - (a[n] == ']' || a[n] == '>');
+
+    if(col + 1 + n > BUILTIN_USAGE_COLS && col > 3) {
+      buffer_putnlflush(out);
+      buffer_putnspace(out, 3);
+      col = 3;
+    }
+
+    buffer_putspace(out);
+    buffer_put(out, a, n);
+    col += 1 + n;
+    a += n;
+
+    while(*a == ' ')
+      a++;
+  }
+
   buffer_putnlflush(out);
   buffer_puts(out, b->help ? b->help : "    No further help available.\n");
   buffer_flush(out);
