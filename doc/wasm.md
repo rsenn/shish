@@ -336,9 +336,13 @@ wasi-sdk build emits is checked with `wasm-objdump`, the two sections above disa
 
 ### Test
 
-The host has no DOM, so Node runs it: `tests/web-tty.js` drives `wasi-host.js` with a scripted key stream
+The host has no DOM, so Bun runs it (Bun is the test runtime, not Node.js; Bun 1.4.2 is installed; the tests may use
+`bun:test` or plain scripts, but no Node-only API such as `node:wasi`, which the own host replaces anyway): `tests/web-tty.js` drives `wasi-host.js` with a scripted key stream
 (type, edit, history, Tab, `read`, Ctrl-C, resize) and compares the screen text. A browser smoke test through
 the Chrome tools (screenshot of the prompt, one command, one resize) comes last.
+Bun runs the `Worker` + `Atomics.wait` path too, so the same test covers the SharedArrayBuffer rings. To check first:
+whether Bun's JavaScriptCore accepts the module's exception-handling form (`wasm-objdump`; Bun, unlike Node 23, has
+no `--experimental-wasm-exnref` flag to fall back on), and the browsers' engines still need their own smoke test.
 
 ## Why put a shell in WebAssembly
 
