@@ -68,6 +68,7 @@ void history_shutdown(void);
 void history_session_resize(void);
 
 void history_add(const char* s, size_t len);
+void history_pop(void); /* drop the newest entry */
 
 void history_clear(void);
 void history_print(void);

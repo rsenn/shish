@@ -1,0 +1,553 @@
+diff --git a/src/builtin.h b/src/builtin.h
+index 52404512..ccd45ce1 100644
+--- a/src/builtin.h
++++ b/src/builtin.h
+@@ -73,6 +73,7 @@ int builtin_expr(int argc, char* argv[]);
+ int builtin_false(int argc, char* argv[]);
+ int builtin_fdtable(int argc, char* argv[]);
+ int builtin_fg(int argc, char* argv[]);
++int builtin_fc(int argc, char* argv[]);
+ int builtin_find(int argc, char* argv[]);
+ int builtin_getopts(int argc, char* argv[]);
+ int builtin_grep(int argc, char* argv[]);
+@@ -187,6 +188,7 @@ extern const char help_expr[];
+ extern const char help_false[];
+ extern const char help_fdtable[];
+ extern const char help_fg[];
++extern const char help_fc[];
+ extern const char help_find[];
+ extern const char help_bg[];
+ extern const char help_getopts[];
+diff --git a/src/builtin/builtin_fc.c b/src/builtin/builtin_fc.c
+new file mode 100644
+index 00000000..e013701c
+--- /dev/null
++++ b/src/builtin/builtin_fc.c
+@@ -0,0 +1,382 @@
++#include "builtin_config.h"
++
++#if BUILTIN_FC && BUILTIN_HISTORY
++
++#include "../builtin.h"
++#include "../exec.h"
++#include "../fdtable.h"
++#include "../history.h"
++#include "../var.h"
++#include "../../lib/alloc.h"
++#include "../../lib/buffer.h"
++#include "../../lib/byte.h"
++#include "../../lib/fmt.h"
++#include "../../lib/open.h"
++#include "../../lib/scan.h"
++#include "../../lib/str.h"
++#include "../../lib/stralloc.h"
++#include <unistd.h>
++
++const char help_fc[] = "    List, or edit and re-execute, commands of the history.\n"
++                       "\n"
++                       "    fc [-r] [-e editor] [first [last]]   edit the commands, then run them\n"
++                       "    fc -l [-nr] [first [last]]           list the commands\n"
++                       "    fc -s [old=new] [first]              run a command again, no editor\n"
++                       "\n"
++                       "    -e editor       editor to use (default $FCEDIT, else ed); '-e -' is -s\n"
++                       "    -l              list instead of edit\n"
++                       "    -n              no command numbers when listing\n"
++                       "    -r              reverse the order\n"
++                       "    -s              run again without an editor\n"
++                       "    first, last     a number, -N (N commands back) or a string (newest command\n"
++                       "                    starting with it); default: the previous 16 commands\n"
++                       "                    when listing, the previous command otherwise\n";
++
++/* the whole history, oldest first: NUL-terminated entries in one buffer, numbered from 1 */
++struct fc_hist {
++  stralloc text;
++  const char** cmd; /* cmd[i] = entry i + 1 */
++  int n;
++};
++
++static void
++fc_add(struct fc_hist* h, const char* s, size_t len) {
++  stralloc_catb(&h->text, s, len);
++  stralloc_0(&h->text);
++  h->n++;
++}
++
++static int
++fc_load(struct fc_hist* h) {
++  size_t pos = 0, off = 0, len;
++  const char* line;
++  stralloc d = {0, 0, 0};
++  unsigned int i;
++  int k;
++
++  h->text.s = NULL;
++  h->text.len = h->text.a = 0;
++  h->n = 0;
++
++  while(history_file_next(&pos, &line, &len)) {
++    history_decode(line, len, &d);
++    fc_add(h, d.s, d.len);
++  }
++
++  stralloc_free(&d);
++
++  for(i = 0; i < history_session_count; i++) {
++    const char* s = history_session[(history_session_head + i) % history_session_cap];
++
++    fc_add(h, s, str_len(s));
++  }
++
++  if(!(h->cmd = alloc((h->n + 1) * sizeof(char*))))
++    return -1;
++
++  for(k = 0; k < h->n; k++) {
++    h->cmd[k] = h->text.s + off;
++    off += str_len(h->text.s + off) + 1;
++  }
++
++  return 0;
++}
++
++/* the entry s names: -1 out of range, -2 no command starts with s; clamp: a number outside the
++ * list means its oldest or newest entry */
++static int
++fc_find(struct fc_hist* h, int ncmd, const char* s, int clamp) {
++  unsigned long m;
++  long idx;
++  int i;
++
++  if(*s == '-' && s[1] >= '0' && s[1] <= '9' && scan_ulong(s + 1, &m) == str_len(s + 1))
++    idx = (long)ncmd - (long)m;
++  else if(*s == '+' ? (s[1] >= '0' && s[1] <= '9' && scan_ulong(s + 1, &m) == str_len(s + 1))
++                    : (*s >= '0' && *s <= '9' && scan_ulong(s, &m) == str_len(s)))
++    idx = (long)m - 1;
++  else {
++    for(i = ncmd - 1; i >= 0; i--)
++      if(!str_diffn(h->cmd[i], s, str_len(s)))
++        return i;
++
++    return -2;
++  }
++
++  if(idx < 0 || idx >= ncmd)
++    return clamp && ncmd ? (idx < 0 ? 0 : ncmd - 1) : -1;
++
++  return (int)idx;
++}
++
++/* old -> new once in each line of src, appended to out */
++static void
++fc_subst(stralloc* out, const char* src, const char* old, size_t oldlen, const char* nw, size_t newlen) {
++  size_t p, n = str_len(src);
++
++  for(p = 0; oldlen && p + oldlen <= n; p++) {
++    if(!byte_diff(src + p, oldlen, old)) {
++      stralloc_catb(out, src, p);
++      stralloc_catb(out, nw, newlen);
++      stralloc_catb(out, src + p + oldlen, n - p - oldlen);
++      return;
++    }
++  }
++
++  stralloc_catb(out, src, n);
++}
++
++static void
++fc_list(struct fc_hist* h, int lo, int hi, int rev, int nonum) {
++  int i;
++
++  for(i = rev ? hi : lo; rev ? i >= lo : i <= hi; i += rev ? -1 : 1) {
++    const char* s = h->cmd[i];
++    char num[FMT_ULONG];
++
++    if(!nonum)
++      buffer_put(fd_out->w, num, fmt_ulong(num, (unsigned long)i + 1));
++
++    buffer_putc(fd_out->w, '\t');
++
++    for(;;) {
++      size_t l = str_chr(s, '\n');
++
++      buffer_put(fd_out->w, s, l);
++      buffer_putc(fd_out->w, '\n');
++
++      if(!s[l])
++        break;
++
++      buffer_putc(fd_out->w, '\t');
++      s += l + 1;
++    }
++  }
++
++  buffer_flush(fd_out->w);
++}
++
++/* the commands in an editor: text -> temp file -> editor -> *text again; exit status of the editor */
++static int
++fc_edit(char* argv[], stralloc* text, const char* editor) {
++  stralloc path = {0, 0, 0};
++  char pid[FMT_ULONG];
++  struct command cmd;
++  char* v[3];
++  int fd, ret;
++
++  stralloc_cats(&path, var_vdefault("TMPDIR", "/tmp", NULL));
++  stralloc_cats(&path, "/fc");
++  stralloc_catb(&path, pid, fmt_ulong(pid, (unsigned long)getpid()));
++  stralloc_nul(&path);
++
++  if((fd = open_excl(path.s)) == -1) {
++    builtin_error(argv, path.s);
++    stralloc_free(&path);
++    return 1;
++  }
++
++  ret = write(fd, text->s, text->len) == (ssize_t)text->len ? 0 : 1;
++  close(fd);
++
++  if(ret) {
++    builtin_error(argv, path.s);
++  } else {
++    v[0] = (char*)editor;
++    v[1] = path.s;
++    v[2] = NULL;
++    buffer_flush(fd_out->w);
++    cmd = exec_hash(v[0], 0);
++
++    if(cmd.ptr) {
++      ret = exec_command(&cmd, 2, v, 0);
++    } else {
++      builtin_errmsg(argv, v[0], "command not found");
++      ret = 127;
++    }
++
++    if(!ret) {
++      stralloc_zero(text);
++
++      if(openreadclose(path.s, text, 4096) < 0) {
++        builtin_error(argv, path.s);
++        ret = 1;
++      }
++    }
++  }
++
++  unlink(path.s);
++  stralloc_free(&path);
++  return ret;
++}
++
++/* list, or edit and re-execute, commands of the history (POSIX fc)
++ * ----------------------------------------------------------------------- */
++int
++builtin_fc(int argc, char* argv[]) {
++  int i, j, list = 0, nonum = 0, rev = 0, sub = 0;
++  const char *editor = NULL, *old = NULL, *nw = NULL, *first = NULL, *last = NULL;
++  size_t oldlen = 0;
++  struct fc_hist h;
++  stralloc text = {0, 0, 0};
++  int ncmd, self, lo, hi, clamp, ret = 0;
++
++  (void)argc;
++
++  for(i = 1; argv[i]; i++) {
++    const char* a = argv[i];
++
++    if(a[0] != '-' || !a[1] || (a[1] >= '0' && a[1] <= '9'))
++      break;
++
++    if(a[1] == '-' && !a[2]) {
++      i++;
++      break;
++    }
++
++    for(j = 1; a[j]; j++) {
++      switch(a[j]) {
++        case 'l': list = 1; break;
++        case 'n': nonum = 1; break;
++        case 'r': rev = 1; break;
++        case 's': sub = 1; break;
++        case 'e':
++          editor = a[j + 1] ? a + j + 1 : argv[++i];
++
++          if(!editor)
++            return builtin_invopt(argv);
++
++          if(!str_diff(editor, "-"))
++            sub = 1;
++
++          goto next;
++        default: return builtin_invopt(argv);
++      }
++    }
++  next:;
++  }
++
++  if(sub && list)
++  {
++    builtin_errmsg(argv, "-l", "cannot be combined with -s");
++    return 1;
++  }
++
++  /* -s old=new: the first operand with an '=' */
++  if(sub && argv[i] && str_chr(argv[i], '=') < str_len(argv[i])) {
++    old = argv[i];
++    oldlen = str_chr(old, '=');
++    nw = old + oldlen + 1;
++    i++;
++  }
++
++  first = argv[i];
++  last = first ? argv[i + 1] : NULL;
++
++  if(first && last && argv[i + 2])
++  {
++    builtin_errmsg(argv, argv[i + 2], "too many arguments");
++    return 1;
++  }
++
++  if(sub && last)
++  {
++    builtin_errmsg(argv, (char*)last, "too many arguments");
++    return 1;
++  }
++
++  if(fc_load(&h))
++  {
++    builtin_error(argv, "history");
++    return 1;
++  }
++
++  /* the newest entry is this very command line when typed interactively: it is not "previous" */
++  self = h.n > 0 && !str_diffn(h.cmd[h.n - 1], "fc", 2) && (!h.cmd[h.n - 1][2] || h.cmd[h.n - 1][2] == ' ' || h.cmd[h.n - 1][2] == '\t');
++  ncmd = h.n - self;
++
++  if(!ncmd) {
++    if(!list)
++    {
++      builtin_errmsg(argv, "history", "empty");
++      ret = 1;
++    }
++
++    goto done;
++  }
++
++  clamp = list || last;
++  lo = hi = ncmd - 1;
++
++  if(first) {
++    if((lo = fc_find(&h, ncmd, first, clamp)) < 0)
++      goto notfound;
++
++    hi = list ? ncmd - 1 : lo;
++  } else if(list && !sub) {
++    lo = ncmd > 16 ? ncmd - 16 : 0;
++  }
++
++  if(last && (hi = fc_find(&h, ncmd, last, clamp)) < 0) {
++    first = last;
++    lo = hi;
++    goto notfound;
++  }
++
++  if(lo > hi) {
++    int t = lo;
++
++    lo = hi;
++    hi = t;
++    rev = !rev;
++  }
++
++  if(list) {
++    fc_list(&h, lo, hi, rev, nonum);
++    goto done;
++  }
++
++  /* the commands, one per line; fc's own command line leaves the history */
++  for(i = rev ? hi : lo; rev ? i >= lo : i <= hi; i += rev ? -1 : 1) {
++    if(sub && old)
++      fc_subst(&text, h.cmd[i], old, oldlen, nw, str_len(nw));
++    else
++      stralloc_cats(&text, h.cmd[i]);
++
++    stralloc_catc(&text, '\n');
++  }
++
++  if(self)
++    history_pop();
++
++  if(!sub && (ret = fc_edit(argv, &text, editor ? editor : var_vdefault("FCEDIT", "", NULL)[0] ? var_vdefault("FCEDIT", "", NULL) : "ed")))
++    goto done;
++
++  while(text.len && text.s[text.len - 1] == '\n')
++    text.len--;
++
++  if(!text.len)
++    goto done;
++
++  history_add(text.s, text.len);
++  stralloc_0(&text);
++
++  {
++    char* ev[3] = {"eval", text.s, NULL};
++
++    ret = builtin_eval(2, ev);
++  }
++
++  goto done;
++
++notfound:
++  builtin_errmsg(argv, (char*)first, "no such command in the history");
++  ret = 1;
++
++done:
++  stralloc_free(&text);
++  stralloc_free(&h.text);
++  alloc_free(h.cmd);
++  return ret;
++}
++#endif /* BUILTIN_FC && BUILTIN_HISTORY */
+diff --git a/src/builtin/builtin_table.c b/src/builtin/builtin_table.c
+index fdd09f3b..fb3d1d06 100644
+--- a/src/builtin/builtin_table.c
++++ b/src/builtin/builtin_table.c
+@@ -371,6 +371,9 @@ struct builtin_cmd builtin_table[] = {
+ #if BUILTIN_FALSE
+     {"false", &builtin_false, B_DEFAULT, "", help_false},
+ #endif
++#if BUILTIN_FC && BUILTIN_HISTORY
++    {"fc", &builtin_fc, B_DEFAULT, "[-r] [-e editor] [first [last]] | -l [-nr] [first [last]] | -s [old=new] [first]", help_fc},
++#endif
+ #if BUILTIN_FDTABLE
+     {"fdtable", &builtin_fdtable, B_DEFAULT, "[-u FD]", help_fdtable},
+ #endif
+diff --git a/src/builtin/builtins.map b/src/builtin/builtins.map
+index 050fd942..1ffc7b0c 100644
+--- a/src/builtin/builtins.map
++++ b/src/builtin/builtins.map
+@@ -41,6 +41,7 @@ exit        builtin_exit.c                  m   -
+ export      builtin_export.c                m   -
+ expr        core/builtin_expr.c             m   ../../text/dfa/
+ false       core/builtin_false.c            d   -
++fc          builtin_fc.c                    m   -
+ fdtable     builtin_fdtable.c               d   -
+ find        extra/builtin_find.c            x   ../../text/dfa/
+ free        extra/builtin_free.c            x   -
+@@ -49,7 +50,7 @@ grep        filter/builtin_grep.c           x   ../../text/dfa/
+ hash        builtin_hash.c                  m   -
+ head        filter/builtin_head.c           x   -
+ help        builtin_help.c                  d   -
+-history     builtin_history.c               m   ../history/history_add.c,../history/history_clear.c,../history/history_decode.c,../history/history_encode.c,../history/history_file_entry.c,../history/history_file_next.c,../history/history_init.c,../history/history_next.c,../history/history_prev.c,../history/history_print.c,../history/history_session_resize.c,../history/history_show.c,../term/term_search.c
++history     builtin_history.c               m   ../history/history_add.c,../history/history_clear.c,../history/history_decode.c,../history/history_encode.c,../history/history_file_entry.c,../history/history_file_next.c,../history/history_init.c,../history/history_next.c,../history/history_pop.c,../history/history_prev.c,../history/history_print.c,../history/history_session_resize.c,../history/history_show.c,../term/term_search.c
+ hostname    extra/builtin_hostname.c        x   -
+ id          core/builtin_id.c               x   -
+ jobs        builtin_jobs.c                  m   -
+diff --git a/src/builtin_config.h.cmake b/src/builtin_config.h.cmake
+index 54163d60..b73ce2e7 100644
+--- a/src/builtin_config.h.cmake
++++ b/src/builtin_config.h.cmake
+@@ -12,6 +12,7 @@
+ #cmakedefine BUILTIN_EXPORT       @BUILD_BUILTIN_EXPORT@
+ #cmakedefine BUILTIN_EXPR         @BUILD_BUILTIN_EXPR@
+ #cmakedefine BUILTIN_FALSE        @BUILD_BUILTIN_FALSE@
++#cmakedefine BUILTIN_FC           @BUILD_BUILTIN_FC@
+ #cmakedefine BUILTIN_FDTABLE      @BUILD_BUILTIN_FDTABLE@
+ #cmakedefine BUILTIN_HASH         @BUILD_BUILTIN_HASH@
+ #cmakedefine BUILTIN_HELP         @BUILD_BUILTIN_HELP@
+diff --git a/src/history.h b/src/history.h
+index d8c37ce1..a46c9c3b 100644
+--- a/src/history.h
++++ b/src/history.h
+@@ -68,6 +68,7 @@ void history_shutdown(void);
+ void history_session_resize(void);
+ 
+ void history_add(const char* s, size_t len);
++void history_pop(void); /* drop the newest entry */
+ 
+ void history_clear(void);
+ void history_print(void);
+diff --git a/src/history/history_pop.c b/src/history/history_pop.c
+new file mode 100644
+index 00000000..57222465
+--- /dev/null
++++ b/src/history/history_pop.c
+@@ -0,0 +1,48 @@
++#include "../../lib/alloc.h"
++#include "../../lib/open.h"
++#include "../../lib/str.h"
++#include "../../lib/stralloc.h"
++#include "../../lib/windoze.h"
++#include "../history.h"
++#if !WINDOWS_NATIVE
++#include <sys/stat.h>
++#include <unistd.h>
++#endif
++
++/* forget the newest entry again, in the ring and (if it is still the last line there)
++ * in the file: `fc` takes its own command line back out of the history.
++ * ----------------------------------------------------------------------- */
++void
++history_pop(void) {
++  stralloc enc = {0, 0, 0};
++  unsigned int idx;
++
++  if(!history_session_count)
++    return;
++
++  idx = (history_session_head + history_session_count - 1) % history_session_cap;
++  history_encode(history_session[idx], str_len(history_session[idx]), &enc);
++  stralloc_catc(&enc, '\n');
++
++#if !WINDOWS_NATIVE
++  {
++    struct stat st;
++    char tail[512];
++    int fd = open_read(history_file_path);
++
++    if(fd != -1) {
++      if(enc.len <= sizeof(tail) && fstat(fd, &st) == 0 && (size_t)st.st_size >= enc.len &&
++         pread(fd, tail, enc.len, st.st_size - (off_t)enc.len) == (ssize_t)enc.len && !str_diffn(tail, enc.s, enc.len))
++        if(truncate(history_file_path, st.st_size - (off_t)enc.len) == -1)
++          ; /* the line stays in the file */
++
++      close(fd);
++    }
++  }
++#endif
++
++  alloc_free(history_session[idx]);
++  history_session[idx] = NULL;
++  history_session_count--;
++  stralloc_free(&enc);
++}
+diff --git a/tests/builtin-fc.sh b/tests/builtin-fc.sh
+new file mode 100644
+index 00000000..3095ae20
+--- /dev/null
++++ b/tests/builtin-fc.sh
+@@ -0,0 +1,26 @@
++DIR=$(dirname "${0}")
++. "$DIR/common.sh"
++
++## Testing the fc builtin: history only exists in an interactive shell, so each case feeds
++## commands to "shish -i" (HOME is a scratch directory with no history file).
++
++[ -n "$SHISH_SELF" ] && [ -x "$SHISH_SELF" ] || { summary; exit; }
++case $(type fc 2>/dev/null) in *builtin*) ;; *) summary; exit ;; esac
++
++H=$(mktemp -d)
++sess() { rm -f "$H/.history"; printf '%s\n' "$@" | HOME=$H "$SHISH_SELF" -i 2>&1 | sed 's/'"$(printf '\033')"'\[[?0-9;]*[a-zA-Z]//g'; }
++
++assert_equal "$(printf '1\techo a\n2\techo b')" "$(sess 'echo a' 'echo b' 'fc -l' | tail -n +3)" "fc -l lists the previous commands with numbers, not itself"
++assert_equal "$(printf '\techo b')" "$(sess 'echo a' 'echo b' 'fc -ln -1' | tail -n 1)" "fc -ln -1 lists the previous command without a number"
++assert_equal "$(printf '2\techo b\n1\techo a')" "$(sess 'echo a' 'echo b' 'fc -lr' | tail -n 2)" "fc -lr lists newest first"
++assert_equal "$(printf '2\techo b\n1\techo a')" "$(sess 'echo a' 'echo b' 'fc -l 2 1' | tail -n 2)" "fc -l 2 1 lists in reverse"
++assert_equal "$(printf '1\techo a\n2\techo b')" "$(sess 'echo a' 'echo b' 'fc -l 1 99' | tail -n 2)" "a last beyond the list is clamped"
++assert_equal "$(printf '2\techo b')" "$(sess 'echo a' 'echo b' 'fc -l ech' | tail -n 1)" "a string selects the newest command starting with it"
++assert_equal "1" "$(sess 'echo a' 'echo b' 'echo c' 'fc -s b=x -2' | grep -c '^x$')" "fc -s old=new runs the substituted command"
++assert_equal "x" "$(sess 'echo a' 'fc -s a=x' | tail -n 1)" "fc -s a=x replaces a in the previous command"
++assert_equal "$(printf '1\techo a\n2\techo x\n')" "$(sess 'echo a' 'fc -s a=x' 'fc -l' | tail -n 2)" "the re-executed command, not fc, is entered in the history"
++assert_equal "1" "$(sess 'echo a' 'fc -s zz; echo st=$?' | grep -c 'st=1')" "an unknown string is an error"
++assert_equal "1" "$(sess 'false' 'fc -s; echo st=$?' | grep -c 'st=1')" "fc -s returns the status of the command it ran"
++rm -rf "$H"
++
++summary

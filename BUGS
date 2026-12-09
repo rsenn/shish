@@ -160,18 +160,8 @@
   sh tests/run-tst.sh build/x86_64-linux-gnu/shish tests/posix grouping-p.tst
   ```
 
-- find-missing-primaries: `find` now knows `-exec` (`;` and `+`, run through the shell's own dispatch so
-  builtins and functions work), `-size`, `-mtime`/`-atime`/`-ctime`, `-mmin`/`-amin`/`-cmin`, `-perm`, `-empty`,
-  `-readable`/`-writable`/`-executable`, `-prune`, `-depth`, `-xdev`/`-mount`, `-delete`, `-print0`, `-quit`
-  and `-not`. Still missing from POSIX: `-user`, `-group`, `-nouser`, `-nogroup` and `-ok`. An unknown
-  primary is an error ("unknown predicate"). `-newer` compares whole seconds only. A command that is not
-  found makes the `-exec ... ;` test false but leaves the exit status 0, as GNU does.
-
-  **Repro:**
-  ```sh
-  find . -user root     # find: unknown predicate: -user
-  find . -ok rm {} \;
-  ```
+- find-newer-whole-seconds: `find -newer` compares whole seconds only. A command that is not found makes
+  the `-exec ... ;` test false but leaves the exit status 0, as GNU does.
 
 - wait-interrupted-by-trap-hangs: the `wait` builtin does not get
   interrupted by an arriving trapped signal the way POSIX requires --
@@ -247,14 +237,6 @@
   set -o vi; set -o | grep '^vi'   # "on", but the line editor is the same
   ```
 
-- fc-missing: `fc` (history listing, editing and re-execution) is a POSIX utility that
-  is not a builtin (`fc -l` fails with "No such file or directory", status 127).
-
-  **Repro:**
-  ```sh
-  fc -l; echo $?      # "No such file or directory"; 127
-  ```
-
 - fixed-sh-remaining-failures-after-sigchld-fix: `tests/fixed.sh` fails 5
   assertions (builds with every builtin), none reproducible standalone: each
   command works run alone and fails only at its position deep in the script, so
@@ -317,11 +299,3 @@
   ```sh
   wasmer run build/wasi/shish -- -c 'echo hi'   # Validate("legacy_exceptions feature required for try instruction ...")
   ```
-- sed-i-suffix-star-and-s: `sed -i` appends the suffix only; GNU's `*` in the suffix (`-i'bak/*'`),
-  `-s`/`--separate` and `--follow-symlinks` are not implemented
-  sed -i'bak_*' s/a/b/ f   # creates "fbak_*", GNU creates "bak_f"
-
-- stale-fdstack-filter-in-ready: `src/fdstack/filter_in_ready.c` is an old copy of `src/filter/filter_in_ready.c`
-  (without `keepempty`); the CMake glob compiles both, the autotools build only the right one.
-  Delete the stale file.
-

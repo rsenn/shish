@@ -6243,7 +6243,7 @@ assert_equal "cdef|ef|bcde|de/b c|a b|c" "$(echo "$PX" | tr '\n' '/' | sed 's|/$
 FD=$(mktemp -d); mkdir "$FD/sub"; : > "$FD/A.txt"; : > "$FD/sub/b.txt"
 PX=$("$SHISH_SELF" -c "find $FD -maxdepth 0; find $FD -name a.txt; find $FD -iname a.TXT -print; find $FD -name nomatch -print; find $FD -maxdepth 1 -name '*.txt'" | sed "s|$FD|D|" | tr '\n' ' ')
 assert_equal "D D/A.txt D/A.txt " "$PX" "find honors -maxdepth/-iname and does not run -print after a false -name"
-PX=$(timeout 5 "$SHISH_SELF" -c "find $FD -user nobody" 2>&1 | sed 's|.*find: ||')
+PX=$(timeout 5 "$SHISH_SELF" -c "find $FD -bogus" 2>&1 | sed 's|.*find: ||')
 have find && assert_match "$PX" "unknown predicate*" "find rejects an unknown primary instead of looping on it"
 rm -rf "$FD"
 
@@ -6990,6 +6990,40 @@ fi
 # fmt_location() overflowing its buffer (long script path in trace/AST positions) and the
 # no-HAVE_ALLOCA crash in eval_command() have no check here: the first needs the optional
 # shparse2ast or a DEBUG_OUTPUT build, the second a build without alloca (not the CMake default).
+
+## find -user/-group/-nouser/-nogroup/-ok, sed -i 'bak_*' / -s / --follow-symlinks
+if have find; then
+  FD=$(mktemp -d)
+  : >"$FD/f"
+  assert_equal "$FD/f" "$(find "$FD" -type f -user "$(id -u)")" "find -user ID matches the owner"
+  assert_equal "$FD/f" "$(find "$FD" -type f -group "$(id -g)")" "find -group ID matches the group"
+  assert_equal "" "$(find "$FD" -type f -user 4294967290)" "find -user of another id matches nothing"
+  assert_equal "" "$(find "$FD" -type f -nouser)" "find -nouser: the owner has a passwd entry"
+  assert_equal "$FD/f" "$(echo y | find "$FD" -type f -ok echo {} \; 2>/dev/null)" "find -ok runs the command after a y reply"
+  assert_equal "" "$(echo n | find "$FD" -type f -ok echo {} \; 2>/dev/null)" "find -ok skips the command after an n reply"
+  rm -rf "$FD"
+fi
+
+if have sed; then
+  FD=$(mktemp -d)
+  printf 'a\n' >"$FD/f"
+  printf 'a\n' >"$FD/g"
+  mkdir "$FD/bak"
+  sed -i"bak_*" s/a/b/ "$FD/f"
+  assert_equal "a" "$(cat "$FD/bak_f")" "sed -i'bak_*' names the backup bak_f"
+  sed -i"bak/*" s/a/b/ "$FD/g"
+  assert_equal "a" "$(cat "$FD/bak/g")" "sed -i'bak/*' puts the backup in bak/"
+  ln -s f "$FD/lnk"
+  sed -i --follow-symlinks s/b/Z/ "$FD/lnk"
+  assert_equal "Z" "$(cat "$FD/f")" "sed -i --follow-symlinks edits the link target"
+  assert_equal "f" "$(readlink "$FD/lnk")" "sed -i --follow-symlinks keeps the link"
+  assert_equal "2" "$(sed -s -n '$p' "$FD/f" "$FD/f" | wc -l)" "sed -s prints the last line of each file"
+  assert_equal "1" "$(sed -n '$p' "$FD/f" "$FD/f" | wc -l)" "sed without -s treats the files as one stream"
+  rm -rf "$FD"
+fi
+
+## fc is a builtin (tests/builtin-fc.sh drives it through an interactive shell)
+assert_equal "1" "$(type fc 2>/dev/null | grep -c builtin)" "fc is a shell builtin"
 
 ## Windows symlink(), readlink(), link() (lib/unix/{symlink,readlink,link}.c) are WINDOWS_NATIVE-only:
 ## no assertion can fail on Linux. Verified by building with cfg-mingw64; wine 9.0 stubs

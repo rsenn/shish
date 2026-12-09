@@ -41,6 +41,7 @@ exit        builtin_exit.c                  m   -
 export      builtin_export.c                m   -
 expr        core/builtin_expr.c             m   ../../text/dfa/
 false       core/builtin_false.c            d   -
+fc          builtin_fc.c                    m   -
 fdtable     builtin_fdtable.c               d   -
 find        extra/builtin_find.c            x   ../../text/dfa/
 free        extra/builtin_free.c            x   -
@@ -49,7 +50,7 @@ grep        filter/builtin_grep.c           x   ../../text/dfa/
 hash        builtin_hash.c                  m   -
 head        filter/builtin_head.c           x   -
 help        builtin_help.c                  d   -
-history     builtin_history.c               m   ../history/history_add.c,../history/history_clear.c,../history/history_decode.c,../history/history_encode.c,../history/history_file_entry.c,../history/history_file_next.c,../history/history_init.c,../history/history_next.c,../history/history_prev.c,../history/history_print.c,../history/history_session_resize.c,../history/history_show.c,../term/term_search.c
+history     builtin_history.c               m   ../history/history_add.c,../history/history_clear.c,../history/history_decode.c,../history/history_encode.c,../history/history_file_entry.c,../history/history_file_next.c,../history/history_init.c,../history/history_next.c,../history/history_pop.c,../history/history_prev.c,../history/history_print.c,../history/history_session_resize.c,../history/history_show.c,../term/term_search.c
 hostname    extra/builtin_hostname.c        x   -
 id          core/builtin_id.c               x   -
 jobs        builtin_jobs.c                  m   -

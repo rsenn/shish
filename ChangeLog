@@ -7,6 +7,13 @@
 
  2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+   * find: -user, -group, -nouser, -nogroup and -ok
+   * sed: -i suffix with '*', -s/--separate, --follow-symlinks
+   * removed the stale src/fdstack/filter_in_ready.c
+   * fc builtin (POSIX): -l -n -r, -e editor / $FCEDIT, -s old=new; history_pop()
+
+ 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
    * tcc build: lib/windoze.h no longer defines _FILE_OFFSET_BITS 64 under tcc,
      which made glibc's <glob.h> use __REDIRECT_NTHNL (unknown to tcc)
 

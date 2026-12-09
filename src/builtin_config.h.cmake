@@ -12,6 +12,7 @@
 #cmakedefine BUILTIN_EXPORT       @BUILD_BUILTIN_EXPORT@
 #cmakedefine BUILTIN_EXPR         @BUILD_BUILTIN_EXPR@
 #cmakedefine BUILTIN_FALSE        @BUILD_BUILTIN_FALSE@
+#cmakedefine BUILTIN_FC           @BUILD_BUILTIN_FC@
 #cmakedefine BUILTIN_FDTABLE      @BUILD_BUILTIN_FDTABLE@
 #cmakedefine BUILTIN_HASH         @BUILD_BUILTIN_HASH@
 #cmakedefine BUILTIN_HELP         @BUILD_BUILTIN_HELP@

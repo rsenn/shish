@@ -150,10 +150,10 @@ the named files, update the table above, remove the closed `BUGS` entry, add `fi
 
 ---
 
-### Next: `fc` (`BUGS: fc-missing`); `ls -C`/`-x` are done (`fixes/396`), and so are the `ls -l` column widths (`fixes/416`)
+### Next: the rest of `BUGS`; `fc` (`fixes/422`), `ls -C`/`-x` (`fixes/396`) and the `ls -l` column widths (`fixes/416`) are done
 
 **Next in line**, in the order they were weighed (see `BUGS` for the repro of each):
-`fc-missing`, then the rest of `BUGS` by repro.
+the rest of `BUGS` by repro.
 
 ---
 
