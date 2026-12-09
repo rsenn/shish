@@ -164,7 +164,7 @@ The host implements the union of what the three modules import, nothing more. Un
 | `poll_oneoff` | one call may mix an fd 0 read subscription and a clock timeout; both outcomes are reported correctly (qjs `poll()` with a timer, shish `select()`); clock-only subscriptions sleep in `Atomics.wait` (also for non-tty instances: `sleep`) |
 | `clock_time_get` | realtime and monotonic clocks; monotonic never goes backwards |
 | `proc_exit` | handled inside `start()`; the exit code is its return value |
-| persistence | postponed (IndexedDB or OPFS) [open] |
+| persistence | **built 2026-12-09**: `vfs.snapshot()`/`restore()`/`rev()`, `createHost({onPersist})` (called when the guest waits for input and on exit, if the tree changed), `web/wasi-host-idb.js` `idbStore(name)` on the main thread (the Worker only posts snapshots). Whole-tree snapshots, last writer wins across tabs. OPFS not used |
 | Shell API mapping | phalanx `fs.read/write/list/mount` map onto `vfs.readFile/writeFile/readdir/...`; `mount` is not designed [open: phalanx] |
 
 ## 3. Line discipline (host side)
@@ -392,6 +392,11 @@ tcgetattr(fd i32, ptr i32) -> errno     tcsetattr(fd i32, action i32, ptr i32) -
   `IEXTEN` 0x8000; `ICRNL` 0x100, `IXON` 0x400; `OPOST` 0x1, `ONLCR` 0x4.
 - `interrupted()`: returns 1 and clears the interrupt flag if it was set, else 0 (flag = `input.flag.take()` if
   the input provides one, otherwise a private variable).
+- **Ctrl-C while the guest is busy** [built 2026-12-09]: `ringPusher.push` raises the flag and does not queue the
+  0x03 byte when the Worker is not waiting for keys (like a tty driver with ISIG); a guest clock wait
+  (`poll_oneoff`, `sleep`) does not count as waiting for keys, so the push wakes it with EINTR. While the guest
+  waits for keys the byte is queued and the line discipline or the editor handles it. A Ctrl-C typed in the
+  few instructions between two reads of a raw-mode editor is taken as a signal.
 - **Resize report**: the bytes `ESC [ 8 ; ROWS ; COLS t` (decimal). The host queues one for fd 0 before the
   first read (from `size`), and `host.tty.resize(rows, cols)` queues another (and updates `size`). The queue is
   read before the `input`. With `ICANON` set the line discipline swallows a complete report found at the start

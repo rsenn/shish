@@ -33,6 +33,9 @@ sh_exit(int retcode) {
      (the outermost shell exiting), or the trap runs twice. */
   eval_exit(retcode);
 
+  /* a Ctrl-C that has left its last subshell goes back to the prompt */
+  eval_interrupt_land();
+
 #if BUILTIN_TRAP
   /* "exit N" inside the EXIT trap ends the process right here with N */
   if(trap_exit_running()) {

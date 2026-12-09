@@ -105,9 +105,32 @@ sh_loop(void) {
         /* directly under "." (E_SOURCE): break/continue may pass on to the caller's loop */
         int under_source = eval && (eval->flags & E_SOURCE);
 
+#ifdef WASI_TTY
+        int subshell = sh_subshell;
+        int outermost = !eval_interrupt_frame; /* a nested sh_loop() leaves the outer frame in place */
+#endif
+
         eval_push(&e, E_JCTL);
+#ifdef WASI_TTY
+        /* Ctrl-C from the web host unwinds to here, see eval_interrupt_poll() */
+        if(outermost) {
+          eval_interrupt_frame = &e;
+
+          if(setjmp(eval_interrupt_jmp)) {
+            sh_subshell = subshell;
+            e.exitcode = 130;
+            buffer_putnlflush(fd_err->w);
+            goto interrupted;
+          }
+        }
+#endif
         eval_tree(&e, list, E_ROOT | E_LIST | (under_source ? E_EVAL : 0));
 
+#ifdef WASI_TTY
+      interrupted:
+        if(outermost)
+          eval_interrupt_frame = NULL;
+#endif
         sh->exitcode = eval_pop(&e);
       }
 

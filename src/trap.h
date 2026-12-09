@@ -21,6 +21,7 @@ int trap_exit_pending(void);
 int trap_exit_set_here(void);
 int trap_return_status(void);
 int trap_signal_parent(int sig);
+int trap_interrupt(void); /* host Ctrl-C: 0 no trap, 1 trap will run, 2 trap '' INT */
 
 #else
 
@@ -37,6 +38,7 @@ int trap_signal_parent(int sig);
 #define trap_exit_set_here() 0
 #define trap_return_status() (-1)
 #define trap_signal_parent(sig) 0
+#define trap_interrupt() 0
 
 #endif
 

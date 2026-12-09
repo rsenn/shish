@@ -7,7 +7,7 @@
 #include "../var.h"
 #include "../term.h"
 #include <unistd.h>
-#ifdef HAVE_WINSIZE
+#if defined(HAVE_WINSIZE) && !defined(WINSIZE_FROM_REPORT)
 #include <sys/ioctl.h>
 #endif
 #include "../../lib/str.h"
@@ -78,7 +78,10 @@ builtin_help(int argc, char* argv[]) {
 
     cols = 80; /* no TIOCGWINSZ: assume a stock 80-column terminal */
 
-#ifdef HAVE_WINSIZE
+#ifdef WINSIZE_FROM_REPORT
+    if(term_size.ws_col)
+      cols = term_size.ws_col;
+#elif defined(HAVE_WINSIZE)
     {
       struct winsize sz;
 

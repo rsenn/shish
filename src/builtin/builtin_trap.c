@@ -297,6 +297,23 @@ trap_arm(int sig) {
 int trap_run_count, trap_run_sig;
 static int trap_scope_defer(int sig);
 
+/* a Ctrl-C from the web host: 0 no trap (the caller takes the default action),
+ * 1 a trap will run at the next trap_run_pending(), 2 "trap '' INT" drops it
+ * ----------------------------------------------------------------------- */
+int
+trap_interrupt(void) {
+  trap* tr = trap_find(SIGINT);
+
+  if(!tr)
+    return 0;
+
+  if(!tr->tree)
+    return 2;
+
+  trap_relay(SIGINT);
+  return 1;
+}
+
 void
 trap_run_pending(void) {
   int sig;

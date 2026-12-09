@@ -1454,8 +1454,13 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
     the six natively-passing scripts traced (no host bug: `dup2` is missing on wasi, see `BUGS`, and modes, hard links and `/bin/ln` do not
     exist). The 1000-line goal for the host (1.6k lines) is lifted. Task 2 done 2026-12-09: `-DWASI_TTY=ON` (`cfg-wasi-web`, `build/wasi-tty/shish-web.wasm`, `tcgetattr`/`tcsetattr` in
     `src/wasi/wasi_compat.h` call `wasi_tty.*`); only those 2 imports beyond preview1, default `shish.wasm` unchanged; interactive shish
-    (prompt, `read`, `cat`, exit status, Ctrl-D) runs under the host: `tests/wasi-host-tty.test.js`. Still open: `wasi_tty.interrupted`
-    and `ESC[8;R;Ct` (task 4), one `dev` for fd 0-2 in `fd_filestat_get`, then task 3 (`tests/web-tty.js`: editing, history, Tab, vi mode).
+    (prompt, `read`, `cat`, exit status, Ctrl-D) runs under the host: `tests/wasi-host-tty.test.js`. **Task 4 done 2026-12-09**: `wasi_tty.interrupted` polled at command and loop boundaries and in `sleep` (`src/eval/eval_interrupt.c`), Ctrl-C
+    unwinds through subshells, `$(...)`, pipelines and functions (via `eval_exit`'s sh_async_exit chain) to the prompt with status 130, `trap INT`
+    runs, `trap '' INT` ignores; the `ESC[8;R;Ct` report sets `term_size` (`$LINES`, `$COLUMNS`, `help`); `tests/wasi-host-tty.test.js` has 7 Worker
+    tests. **Detour done: VFS persistence in IndexedDB** (host `snapshot`/`restore`/`rev`, `onPersist`, `web/wasi-host-idb.js`; unit tests plus a
+    headless-Chrome save/relaunch/load check; the `rsenn` session was asked to wire it into `live.html`). Still open: a resize does not redraw or
+    reflow the line being edited, one `dev` for fd 0-2 in `fd_filestat_get`, then task 3 (`tests/web-tty.js`: editing, history, Tab, vi mode),
+    and a Ctrl-C while an external or background job runs (none exist on wasi).
   - **IN PROGRESS: WASIX spike (2026-11-24).** Question: does shish build with `wasixcc` (wasix-libc) and
     run interactively under `wasmer` / webassembly.sh (real tty via `tty_get`/`tty_set`, fork/exec)?
     Order: (1) install `wasixcc` via cargo + toolchain, (2) `cfg-wasix` helper, build, (3) run under wasmer,

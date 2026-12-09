@@ -88,8 +88,14 @@ builtin_sleep(int argc, char* argv[]) {
     return 1;
   }
 
+#ifdef WASI_TTY
+  /* an early return is the host's Ctrl-C, the evaluator handles it */
+  if(whole && sleep((unsigned int)whole))
+    return 130;
+#else
   if(whole)
     sleep((unsigned int)whole);
+#endif
 
   if(usec)
     usleep(usec);

@@ -346,6 +346,14 @@ struct wasi_tty_attr {
 __attribute__((import_module("wasi_tty"), import_name("tcgetattr"))) int wasi_tty_tcgetattr(int fd, struct wasi_tty_attr* a);
 __attribute__((import_module("wasi_tty"), import_name("tcsetattr"))) int wasi_tty_tcsetattr(int fd, int act, const struct wasi_tty_attr* a);
 
+/* 1 and clears the flag when Ctrl-C arrived while the shell was busy */
+__attribute__((import_module("wasi_tty"), import_name("interrupted"))) int wasi_tty_interrupted(void);
+
+/* the size comes from the host's ESC [ 8 ; ROWS ; COLS t report, not from an ioctl */
+struct winsize {
+  unsigned short ws_row, ws_col, ws_xpixel, ws_ypixel;
+};
+
 static inline int
 tcgetattr(int fd, struct termios* t) {
   struct wasi_tty_attr a;

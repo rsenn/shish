@@ -53,6 +53,8 @@ eval_loop(struct eval* e, struct nloop* nloop) {
   e->flags &= ~E_EXIT;
 
   for(;;) {
+    eval_interrupt_poll();
+
     /* the controlling list of a while/until is exempt from "set -e"
        in its entirety -- see errexit_suppress's own comment (eval.h). */
     errexit_suppress++;

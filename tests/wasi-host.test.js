@@ -187,6 +187,51 @@ test("/dev/zero and /dev/urandom generate data, writes are discarded", async () 
   expect(writeFd(inst, w.fd, "x")).toEqual({ e: 0, n: 1 });
 });
 
+test("snapshot and restore round-trip, devices left out", async () => {
+  const { vfs } = await mk({ init: { "/a/b": "hello", "/a/c/d": new Uint8Array([0, 1, 255]), "/e": "x" } });
+  vfs.symlink("/a/b", "/lnk");
+  const snap = vfs.snapshot();
+  expect(snap.v).toBe(1);
+  expect(snap.nodes.some(n => n.p.startsWith("/dev/"))).toBe(false);
+  expect(snap.nodes.find(n => n.p === "/lnk")).toMatchObject({ t: "symlink", l: "/a/b" });
+  const copy = createVfs();
+  copy.restore(structuredClone(snap));
+  expect(copy.readdir("/a")).toEqual(["b", "c"]);
+  expect(Array.from(copy.readFile("/a/c/d"))).toEqual([0, 1, 255]);
+  expect(str(copy.readFile("/lnk"))).toBe("hello");
+  expect(copy.stat("/a/b").mtimeMs).toBe(vfs.stat("/a/b").mtimeMs);
+  expect(copy.readFile("/dev/null").length).toBe(0); // the skeleton is still there
+});
+
+test("rev changes with every mutation and only then", async () => {
+  const { vfs, inst } = await mk();
+  const r0 = vfs.rev();
+  vfs.readFile("/dev/null");
+  expect(vfs.rev()).toBe(r0);
+  vfs.writeFile("/f", "x");
+  const r1 = vfs.rev();
+  expect(r1).not.toBe(r0);
+  vfs.rename("/f", "/g");
+  expect(vfs.rev()).not.toBe(r1);
+  const r2 = vfs.rev();
+  vfs.unlink("/g");
+  expect(vfs.rev()).not.toBe(r2);
+});
+
+test("onPersist: called when the guest waits for input and when it ends, only if changed", async () => {
+  const snaps = [];
+  const vfs = createVfs();
+  const host = createHost({ vfs, input: scriptedInput(["x\n"]), onPersist: s => snaps.push(s) });
+  const inst = await host.spawn(null, { tty: true });
+  expect(snaps.length).toBe(0);
+  vfs.writeFile("/note", "kept");
+  readFd(inst, 0, 16); // reads the line: the guest waited for input, tree changed
+  expect(snaps.length).toBe(1);
+  expect(snaps[0].nodes.find(n => n.p === "/note")).toBeTruthy();
+  readFd(inst, 0, 16); // waits again, no change
+  expect(snaps.length).toBe(1);
+});
+
 test("preopen", async () => {
   const { inst } = await mk();
   const { d, m } = mem(inst);

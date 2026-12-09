@@ -47,6 +47,7 @@ eval_cmdlist(struct eval* e, struct ngrp* grp) {
        recorded by trap_relay(); dispatch it here so a trap fires
        between two commands of the same list, not just at the line
        boundaries sh_loop()/term_read()/job_wait() cover. */
+    eval_interrupt_poll();
     trap_run_pending();
 
     if(ex && cmd->next == NULL)

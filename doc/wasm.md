@@ -249,7 +249,7 @@ wasmer run NAMESPACE/shish -- -c 'echo hi'
 
 Goal: a static page with a fully interactive shish: prompt, line editing (emacs and vi mode), history, tab
 completion, `read`, `trap`, `sleep`, Ctrl-C and Ctrl-D, a resizable terminal, a writable in-memory file system.
-No server, no external commands (there is no `fork`), no job control. Status: **host core built** (`web/wasi-host.js`, 79 Bun tests), `-DWASI_TTY=ON` flavour built (`cfg-wasi-web`), interrupt, resize and the page not started; the
+No server, no external commands (there is no `fork`), no job control. Status: **host core built** (`web/wasi-host.js`, 79 Bun tests), `-DWASI_TTY=ON` flavour built (`cfg-wasi-web`) with interrupt and resize, the page is built by the `rsenn` session; the
 tasks are in `TODO.md` section 22 ("Web demo"). `web/index.html` today is the Emscripten playground: `-c`
 scripts only, no terminal.
 
@@ -307,8 +307,9 @@ Without them shish falls back to plain line input (what webassembly.sh gives, se
    the WASI file imports (`path_open`, `fd_read/write/seek/readdir`, `path_create_directory`,
    `path_unlink_file`, `path_rename`, `fd_filestat_get`, `path_filestat_get`, `fd_prestat_*`, clock, random),
    one preopen `/`. `cd` needs a preopen to resolve against (the reactor already does `cd /tmp` that way);
-   `HOME`, `PWD`, `COLUMNS`, `LINES` come in through `environ`. Persistence (IndexedDB or OPFS) is
-   postponed.
+   `HOME`, `PWD`, `COLUMNS`, `LINES` come in through `environ`. Persistence is built (2026-12-09):
+   the host takes whole-tree snapshots when the guest waits for input and on exit, the page saves them in IndexedDB
+   (`web/wasi-host-idb.js`), OPFS is not used.
 
 ### Common host design (agreed 2026-12-09 with the quickjs and phalanx sessions)
 

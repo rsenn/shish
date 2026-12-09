@@ -74,6 +74,7 @@ eval_for(struct eval* e, struct nfor* nfor) {
     TRACE(TRACE_EVAL, "for.iter", trace_str("var", nfor->varn), trace_strn("value", v[i], str_len(v[i])));
 
     /* evaluate loop body */
+    eval_interrupt_poll();
     eval_tree(e, nfor->cmds, E_LIST);
     ran = 1;
   }

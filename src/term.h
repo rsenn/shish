@@ -23,6 +23,12 @@ __attribute__((packed)) struct termios {
 #include <termios.h>
 #endif
 
+/* the WASI_TTY flavour keeps term_size too, filled from the host's size report */
+#if defined(WASI_TTY) && !defined(HAVE_WINSIZE)
+#define HAVE_WINSIZE 1
+#define WINSIZE_FROM_REPORT 1
+#endif
+
 struct fd;
 
 extern stralloc term_cmdline;

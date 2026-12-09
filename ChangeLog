@@ -9,6 +9,12 @@
    * wasi_compat.h, cmake/Checks.cmake, CMakeLists.txt, cfg-cmake.sh: -DWASI_TTY=ON (cfg-wasi-web) builds
      shish-web.wasm whose tcgetattr/tcsetattr are wasi_tty imports; tests/wasi-host-tty.test.js
    * doc/wasm.md, doc/wasi-host.md, TODO.md: the 1000-line limit for web/wasi-host.js is lifted
+   * web/wasi-host.js, web/wasi-host-idb.js: VFS persistence: vfs.snapshot/restore/rev, createHost onPersist,
+     idbStore(name) for IndexedDB (checked in headless Chrome, save then load after a relaunch)
+   * task 4: WASI_TTY flavour polls wasi_tty.interrupted() (eval_interrupt.c, called from eval_cmdlist, loops,
+     sleep): Ctrl-C unwinds through subshells, command substitutions, pipelines and functions to the prompt with
+     status 130, trap INT runs, trap '' INT ignores; the ESC [ 8 ; ROWS ; COLS t report sets term_size (term_ansi.c,
+     $LINES, $COLUMNS, help); host ring: Ctrl-C while busy is a signal, not a byte; 7 Worker tests
    * scripts/wasi-host-sync.sh: check or sync a copy of web/wasi-host.js (quickjs, phalanx)
    * BUGS: wasi exec N<file needs N = lowest free fd (no dup2)
    * doc/wasi-host.md, doc/wasm.md: status built, test plan and task table updated, section 7 marked historical

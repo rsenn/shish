@@ -112,6 +112,12 @@ const stamp = () => {
   const n = nowNs();
   return { atim: n, mtim: n, ctim: n };
 };
+/* bumped by every VFS mutation, so a host can tell when a snapshot is worth taking */
+let REV = 0;
+const touch = n => {
+  n.mtim = nowNs();
+  REV++;
+};
 const filetype = n => (!n ? 0 : n.type === "dir" ? 3 : n.type === "file" ? 4 : n.type === "symlink" ? 7 : n.type === "char" ? 2 : 0);
 
 function chk(m, ptr, len) {
@@ -148,7 +154,7 @@ function setSize(n, size) {
   reserve(n, size);
   if(size > n.size) n.data.fill(0, n.size, size);
   n.size = size;
-  n.mtim = nowNs();
+  touch(n);
 }
 
 function writeAt(n, bytes, off) {
@@ -157,7 +163,7 @@ function writeAt(n, bytes, off) {
   if(off > n.size) n.data.fill(0, n.size, off);
   n.data.set(bytes, off);
   if(off + bytes.length > n.size) n.size = off + bytes.length;
-  n.mtim = nowNs();
+  touch(n);
 }
 
 function splitPath(p) {
@@ -241,7 +247,7 @@ function openNode(t, dir, path, create, excl, trunc, wantDir, follow) {
     } else {
       node = mkFile(t);
       parent.entries.set(name, node);
-      parent.mtim = nowNs();
+      touch(parent);
     }
   } else {
     if(!node) throw err(E.ENOENT);
@@ -277,7 +283,8 @@ function renameNode(t, od, op, nd, np) {
   a.parent.entries.delete(a.name);
   b.parent.entries.set(b.name, src);
   if(src.type === "dir") src.parent = b.parent;
-  a.parent.mtim = b.parent.mtim = nowNs();
+  touch(a.parent);
+  b.parent.mtim = a.parent.mtim;
 }
 
 function writeFilestat(d, ptr, n, dev) {
@@ -352,7 +359,7 @@ export function createVfs(init) {
           if(!rec && !last) throw err(E.ENOENT);
           n = mkDir(t, cur);
           cur.entries.set(name, n);
-          cur.mtim = nowNs();
+          touch(cur);
         } else if(n.type !== "dir") {
           throw err(last ? E.EEXIST : E.ENOTDIR);
         } else if(!rec && last) throw err(E.EEXIST);
@@ -366,7 +373,7 @@ export function createVfs(init) {
       if(!n) throw err(E.ENOENT);
       if(n.type === "dir") throw err(E.EISDIR);
       parent.entries.delete(name);
-      parent.mtim = nowNs();
+      touch(parent);
     },
 
     rmdir(p) {
@@ -376,7 +383,7 @@ export function createVfs(init) {
       if(n.type !== "dir") throw err(E.ENOTDIR);
       if(n.entries.size) throw err(E.ENOTEMPTY);
       parent.entries.delete(name);
-      parent.mtim = nowNs();
+      touch(parent);
     },
 
     rename(a, b) {
@@ -387,7 +394,7 @@ export function createVfs(init) {
       const { parent, name } = parentOf(t, R, p);
       if(parent.entries.has(name)) throw err(E.EEXIST);
       parent.entries.set(name, mkLink(t, target));
-      parent.mtim = nowNs();
+      touch(parent);
     },
 
     exists(p) {
@@ -397,6 +404,49 @@ export function createVfs(init) {
       } catch(e) {
         if(e instanceof VfsError) return false;
         throw e;
+      }
+    },
+
+    /* the revision changes with every mutation, equal revisions mean equal trees */
+    rev: () => REV,
+
+    /* structured-clonable copy of the tree, devices left out:
+     * { v: 1, nodes: [{ p: "/a/b", t: "file", d: Uint8Array, m: mtimeMs }, ...] }
+     * t is file, dir or symlink, a symlink carries l (target) instead of d. */
+    snapshot() {
+      const nodes = [];
+      const walk = (dir, base) => {
+        for(const [name, n] of [...dir.entries].sort()) {
+          const p = base + "/" + name;
+          if(n.gen || n.sink) continue;
+          const m = Number(n.mtim / 1000000n);
+          if(n.type === "dir") {
+            nodes.push({ p, t: "dir", m });
+            walk(n, p);
+          } else if(n.type === "symlink") nodes.push({ p, t: "symlink", l: n.target, m });
+          else nodes.push({ p, t: "file", d: n.data.slice(0, n.size), m });
+        }
+      };
+      walk(t.root, "");
+      return { v: 1, nodes };
+    },
+
+    /* add the nodes of a snapshot, an existing node is replaced */
+    restore(snap) {
+      if(!snap || snap.v !== 1) throw err(E.EINVAL);
+      for(const x of snap.nodes) {
+        if(x.t === "dir") vfs.mkdir(x.p, { recursive: true });
+        else if(x.t === "symlink") {
+          const { parent, name } = parentOf(t, R, x.p);
+          parent.entries.delete(name);
+          vfs.symlink(x.l, x.p);
+        } else {
+          const i = x.p.lastIndexOf("/");
+          if(i > 0) vfs.mkdir(x.p.slice(0, i), { recursive: true });
+          vfs.writeFile(x.p, x.d);
+        }
+        const n = resolve(t, R, x.p, false);
+        n.mtim = BigInt(x.m) * 1000000n;
       }
     },
   };
@@ -490,14 +540,16 @@ export function ringInput(sab) {
     return out;
   }
 
-  function waitHead(ms) {
+  /* inputWait: the guest waits for keys, so a pushed Ctrl-C stays a byte.
+   * a clock wait leaves WAITING at 0, a pushed Ctrl-C then raises the flag. */
+  function waitHead(ms, inputWait = true) {
     const observed = Atomics.load(h, HEAD);
     if(used() > 0 || Atomics.load(h, CLOSED)) return;
-    Atomics.store(h, WAITING, 1);
+    if(inputWait) Atomics.store(h, WAITING, 1);
     try {
       Atomics.wait(h, HEAD, observed, ms < 0 ? Infinity : ms);
     } finally {
-      Atomics.store(h, WAITING, 0);
+      if(inputWait) Atomics.store(h, WAITING, 0);
     }
   }
 
@@ -530,7 +582,7 @@ export function ringInput(sab) {
         if(Atomics.load(h, INTR)) return true;
         const left = end - nowMs();
         if(left <= 0) return false;
-        waitHead(left);
+        waitHead(left, false);
       }
     },
 
@@ -572,7 +624,12 @@ export function ringOutput(sab) {
 export function ringPusher(sab) {
   const { h, d } = ringViews(sab);
   function push(bytes) {
-    const b = typeof bytes === "string" ? enc.encode(bytes) : bytes;
+    let b = typeof bytes === "string" ? enc.encode(bytes) : bytes;
+    /* the guest is busy: Ctrl-C is a signal, not a byte (cooked ISIG, like a tty driver) */
+    if(b.includes(3) && Atomics.load(h, WAITING) === 0) {
+      Atomics.store(h, INTR, 1);
+      b = b.filter(x => x !== 3);
+    }
     const head = Atomics.load(h, HEAD),
       tail = Atomics.load(h, TAIL);
     const free = RING_DATA - ((head - tail) | 0);
@@ -581,13 +638,6 @@ export function ringPusher(sab) {
       ringCopyIn(d, head, b.subarray(0, n));
       Atomics.add(h, HEAD, n);
     }
-    let intr = false;
-    for(let i = 0; i < b.length; i++)
-      if(b[i] === 3) {
-        intr = true;
-        break;
-      }
-    if(intr && Atomics.load(h, WAITING) === 0) Atomics.store(h, INTR, 1);
     Atomics.notify(h, HEAD);
   }
 
@@ -725,7 +775,7 @@ function matchReport(b) {
   return m ? { rows: +m[1], cols: +m[2], len: m[0].length } : null;
 }
 
-function makeTty(input, size, onStdout) {
+function makeTty(input, size, onStdout, onIdle) {
   const cc = new Uint8Array(32);
   cc[VINTR] = 3;
   cc[1] = 28;
@@ -848,6 +898,7 @@ function makeTty(input, size, onStdout) {
     for(;;) {
       if(t.inpos < t.inbuf.length) return true;
       if(t.eof) return false;
+      if(ms !== 0 && onIdle) onIdle();
       const chunk = input.read(4096, ms);
       if(chunk === null) {
         t.eof = true;
@@ -1000,7 +1051,14 @@ export function createHost(opts = {}) {
   const sleepMs = makeSleeper();
   let lastMono = 0n;
   /* one tty per host (termios, discipline), shared by tty:true instances */
-  const tty = makeTty(input, size, onStdout);
+  /* onPersist(snapshot) runs when the guest waits for input and when it ends, if the tree changed */
+  let persisted = vfs.rev();
+  const persist = () => {
+    if(!opts.onPersist || vfs.rev() === persisted) return;
+    persisted = vfs.rev();
+    opts.onPersist(vfs.snapshot());
+  };
+  const tty = makeTty(input, size, onStdout, persist);
   tty.reports.push(report(size.rows, size.cols));
 
   function monoNs() {
@@ -1365,6 +1423,7 @@ export function createHost(opts = {}) {
         if(fstFlags & 4) n.mtim = mtim;
         if(fstFlags & 8) n.mtim = now;
         n.ctim = now;
+        REV++;
         return 0;
       },
 
@@ -1372,7 +1431,7 @@ export function createHost(opts = {}) {
         const { parent, name } = parentOf(tree, dirNode(dirfd), str(pathPtr, pathLen));
         if(parent.entries.has(name)) return E.EEXIST;
         parent.entries.set(name, mkDir(tree, parent));
-        parent.mtim = nowNs();
+        touch(parent);
         return 0;
       },
 
@@ -1383,7 +1442,7 @@ export function createHost(opts = {}) {
         if(n.type !== "dir") return E.ENOTDIR;
         if(n.entries.size) return E.ENOTEMPTY;
         parent.entries.delete(name);
-        parent.mtim = nowNs();
+        touch(parent);
         return 0;
       },
 
@@ -1393,7 +1452,7 @@ export function createHost(opts = {}) {
         if(!n) return E.ENOENT;
         if(n.type === "dir") return E.EISDIR;
         parent.entries.delete(name);
-        parent.mtim = nowNs();
+        touch(parent);
         return 0;
       },
 
@@ -1407,7 +1466,7 @@ export function createHost(opts = {}) {
         const { parent, name } = parentOf(tree, dirNode(dirfd), str(newPtr, newLen));
         if(parent.entries.has(name)) return E.EEXIST;
         parent.entries.set(name, mkLink(tree, target));
-        parent.mtim = nowNs();
+        touch(parent);
         return 0;
       },
 
@@ -1548,6 +1607,8 @@ export function createHost(opts = {}) {
       } catch(e) {
         if(e instanceof ExitSignal) return e.code;
         throw e;
+      } finally {
+        persist();
       }
     }
 
