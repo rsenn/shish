@@ -2,6 +2,7 @@
 
    * cfg-cmake.sh: merged from quickjs/cfg.sh: cfg-emscripten (-sUSE_PTHREADS=0,
      BUILD_SHARED_LIBS=OFF), new cfg-wasienv, cfg-cosmo, cfg-rpi4
+   * cfg-wasi, cfg-wasix: pass -D_WASI_EMULATED_SIGNAL
 
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 

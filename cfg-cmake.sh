@@ -409,6 +409,7 @@ cfg-wasi() {
   builddir=build/wasi
   TYPE=${TYPE:-MinSizeRel}
   export CC="${WASI_SDK_PREFIX}/bin/clang" CXX="${WASI_SDK_PREFIX}/bin/clang++"
+  CFLAGS="${CFLAGS:+$CFLAGS }-D_WASI_EMULATED_SIGNAL" \
   cfg \
     -DCMAKE_TOOLCHAIN_FILE="${WASI_SDK_PREFIX}/share/cmake/wasi-sdk-p1.cmake" \
     -DENABLE_SHARED=OFF \
@@ -424,6 +425,7 @@ cfg-wasix() {
   TYPE=${TYPE:-MinSizeRel}
   # no wasm EH: fork() is only declared in the asyncify (non-EH) sysroot
   export WASIXCC_WASM_EXCEPTIONS=no
+  CFLAGS="${CFLAGS:+$CFLAGS }-D_WASI_EMULATED_SIGNAL" \
   cfg \
     -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/toolchain-wasix.cmake" \
     -DHAVE_MMAP_FUNC=1 -DHAVE_MUNMAP=1 \
