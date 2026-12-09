@@ -1443,7 +1443,9 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
     9. **Share the host with phalanx**: `phalanx/lib/wasm-bridge.js` has fds 0-2 only; switch it to
        `wasi-host.js` and update `phalanx/doc/phalanx/JS-API.md` 8.6.
     Postponed: persistence (IndexedDB or OPFS), a no-SharedArrayBuffer fallback (asyncify or JSPI), Ctrl-Z, the
-    xterm-pty route (fallback if task 1-3 grow). Open: confirm the WASI-plus-own-host route (`doc/wasm.md`, decision 1).
+    No Emscripten and no xterm-pty: clang/wasi-sdk to WASI plus our own lean JS host (decided 2026-12-09,
+    `doc/wasm.md` decision 1); keep `wasi-host.js` small (target well under 1000 lines, no run-time npm dependency,
+    only the imports the module uses). Next step: task 1 (needs a `build/wasi` first: `cfg-wasi`, slim flavour).
   - **IN PROGRESS: WASIX spike (2026-11-24).** Question: does shish build with `wasixcc` (wasix-libc) and
     run interactively under `wasmer` / webassembly.sh (real tty via `tty_get`/`tty_set`, fork/exec)?
     Order: (1) install `wasixcc` via cargo + toolchain, (2) `cfg-wasix` helper, build, (3) run under wasmer,

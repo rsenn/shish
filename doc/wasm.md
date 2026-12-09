@@ -270,12 +270,17 @@ Without them shish falls back to plain line input (what webassembly.sh gives, se
 
 ### Decisions
 
-1. **WASI module plus a hand-written JS host**, not Emscripten. Reason: `shish.wasm` is the artifact phalanx
-   and the Wasmer package share, and the host work (file system, terminal) is the same one phalanx needs for
-   `quickjs.wasm` (`phalanx/doc/phalanx/JS-API.md`, section 8.6). Fallback if the host takes too long: the
-   Emscripten build with [xterm-pty](https://github.com/mame/xterm-pty), which already does termios, `poll`
-   and `TIOCGWINSZ` for Emscripten programs in a Worker (build with `-sPROXY_TO_PTHREAD` or `-sASYNCIFY`
-   and `--js-library=emscripten-pty.js`); it costs a second, threaded Emscripten binary. Open: confirm.
+1. **Emscripten-less: clang to WASI, plus a JS host we write ourselves.** The module is `shish.wasm` built by
+   clang (wasi-sdk, `cfg-wasi`); no Emscripten compiler, no `shish.js` glue, no xterm-pty. The host is lean on
+   purpose:
+   - plain ESM, no DOM, no build step, no npm dependency at run time (xterm.js is the only third-party
+     file, and only on the page);
+   - goal: well under 1000 lines for `wasi-host.js` including VFS and line discipline, small enough to read in
+     one sitting; it implements only the imports the module really uses (28 today, plus `shish_tty.*`);
+   - the host work is the same one phalanx needs for `quickjs.wasm` (`phalanx/doc/phalanx/JS-API.md`, 8.6),
+     so it carries no shish specifics outside `shish_tty`.
+   Decided 2026-12-09. The Emscripten + xterm-pty route is dropped, not kept as a fallback: if a task below
+   grows, it is cut down, not replaced.
 2. **A separate build flavour for the terminal imports** (`-DWASI_TTY=ON`, output `shish-web.wasm`). The
    terminal needs imports that plain WASI does not have; a wasm import cannot be optional, so the default
    `shish.wasm` keeps its "preview1 only, 28 imports" property and runs on wasmtime, Node and Wasmer unchanged.

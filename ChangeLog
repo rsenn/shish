@@ -9,6 +9,8 @@
 
    * doc/wasm.md, TODO.md: plan for an interactive web demo (xterm.js, WASI module in a Worker,
      host-side line discipline and VFS, -DWASI_TTY flavour); tasks 1-9 in section 22
+   * doc/wasm.md, TODO.md: web demo is Emscripten-less (clang/wasi-sdk to WASI plus our own lean JS
+     host); xterm-pty fallback dropped
 
    * phalanx reactor (BUILD_PHALANX_REACTOR, WASI): phalanx_run(), phalanx_getenv(),
      phalanx_cwd(); shell state persists between calls, `exit` and a syntax error end
