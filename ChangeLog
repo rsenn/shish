@@ -12,6 +12,8 @@
    * doc/wasm.md, TODO.md: web demo is Emscripten-less (clang/wasi-sdk to WASI plus our own lean JS
      host); xterm-pty fallback dropped
    * doc/wasm.md, TODO.md: web demo tests (tests/wasi-host.js, tests/web-tty.js) run under Bun, not Node.js
+   * doc/refactor-no-setjmp.md: task list for removing setjmp/longjmp from the evaluator
+     (doc/proposal-no-setjmp.md, option C)
 
    * phalanx reactor (BUILD_PHALANX_REACTOR, WASI): phalanx_run(), phalanx_getenv(),
      phalanx_cwd(); shell state persists between calls, `exit` and a syntax error end
