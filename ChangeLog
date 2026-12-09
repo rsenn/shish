@@ -1,3 +1,8 @@
+2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+   * find -newer compares st_mtim with nanosecond resolution (whole
+     seconds on Windows)
+
  2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
    * builtins stop at the first failed write: fd_write_failed() ends the

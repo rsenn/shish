@@ -7041,4 +7041,16 @@ find "$PD" -type f >/dev/full 2>/dev/null
 assert_equal "1" "$?" "find > /dev/full returns 1"
 rm -rf "$PD"
 
+## find -newer compares sub-second mtimes
+if have find && [ -x /usr/bin/touch ]; then
+  ND=$(mktemp -d)
+  /usr/bin/touch -d "2020-01-01 00:00:00.100" "$ND/a" 2>/dev/null &&
+    /usr/bin/touch -d "2020-01-01 00:00:00.200" "$ND/b" 2>/dev/null
+  if [ -f "$ND/b" ]; then
+    assert_equal "$ND/b" "$(find "$ND/b" -newer "$ND/a")" "find -newer: b is 100 ms newer than a"
+    assert_equal "" "$(find "$ND/a" -newer "$ND/b")" "find -newer: a is not newer than b"
+  fi
+  rm -rf "$ND"
+fi
+
 summary

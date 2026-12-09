@@ -160,9 +160,6 @@
   sh tests/run-tst.sh build/x86_64-linux-gnu/shish tests/posix grouping-p.tst
   ```
 
-- find-newer-whole-seconds: `find -newer` compares whole seconds only. A command that is not found makes
-  the `-exec ... ;` test false but leaves the exit status 0, as GNU does.
-
 - wait-interrupted-by-trap-hangs: the `wait` builtin does not get
   interrupted by an arriving trapped signal the way POSIX requires --
   it should re-check/return so the trap body's effect (e.g. setting a
