@@ -345,3 +345,13 @@
 - stale-fdstack-filter-in-ready: `src/fdstack/filter_in_ready.c` is an old copy of `src/filter/filter_in_ready.c`
   (without `keepempty`); the CMake glob compiles both, the autotools build only the right one.
   Delete the stale file.
+
+- readonly-invalid-name-status: `readonly` reports an invalid name but neither exits a non-interactive shell
+  (it is a special builtin) nor returns non-zero, unlike `export`.
+
+  **Repro:**
+  ```sh
+  shish -c 'readonly 9a=1; echo after'      # "not a valid identifier", then "after"; export 9a=1 exits with 1
+  shish -c 'readonly 9a=1' ; echo $?        # 0
+  ```
+

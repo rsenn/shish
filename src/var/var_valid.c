@@ -1,6 +1,6 @@
 #include "../parse.h"
 
-/* check if it is a valid variable name
+/* check if it is a valid variable name: a non-empty name, "=value" may follow
  * ----------------------------------------------------------------------- */
 int
 var_valid(const char* v) {
@@ -17,5 +17,5 @@ var_valid(const char* v) {
       return 0;
   }
 
-  return 1;
+  return i > 0;
 }

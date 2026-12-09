@@ -1,5 +1,10 @@
  2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+   * var_valid(): an empty name ("=x") is no longer a valid identifier, so
+     export =x, read =q and local =z are rejected like export 9a=1
+
+ 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
    * ls builtin: -RL no longer follows a symlink back to a directory already
      on the path (reports "not listing already-listed directory"); ls -l pads
      the links and size columns to the widest entry of the listing

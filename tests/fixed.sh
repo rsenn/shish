@@ -6970,4 +6970,14 @@ if help ls >/dev/null 2>&1; then
   rm -rf "$LD"
 fi
 
+## var_valid(): an empty name ("=x") is not a valid identifier
+if [ -n "$SHISH_SELF" ] && [ -x "$SHISH_SELF" ]; then
+  "$SHISH_SELF" -c 'export =x' >/dev/null 2>&1
+  assert_equal "1" "$?" "export =x is rejected as an invalid identifier"
+  "$SHISH_SELF" -c 'read =q' </dev/null >/dev/null 2>&1
+  assert_equal "1" "$?" "read =q is rejected as an invalid identifier"
+  "$SHISH_SELF" -c 'export ok_1=v' >/dev/null 2>&1
+  assert_equal "0" "$?" "export of a valid name still works"
+fi
+
 summary
