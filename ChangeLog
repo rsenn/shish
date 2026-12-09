@@ -1,5 +1,22 @@
  2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+   * cosmo build: zstd without its amd64 .S file, libb2 with _GNU_SOURCE, zlib
+     static only, libarchive without its tools
+   * native Windows (mingw) build: chown, chgrp, ps, skill, snice and uptime are
+     left out; help, stat, sed, date and the walk library no longer need
+     ioctl/st_atim/fchmod/setenv/S_ISLNK
+   * MSYS build: liblzma single-threaded, zlib's static library is zlibstatic
+
+ 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+   * fmt_location() callers (location2str, trace_loc) size the buffer for the
+     whole file name instead of FMT_LOC (stack smash on a long script path)
+   * readonly: an invalid name sets status 1 (and exits a non-interactive shell)
+   * eval_command(): a redirected compound command in a build without alloca
+     uses the fd redir_eval() allocated instead of a NULL pointer (segfault)
+
+ 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
    * var_valid(): an empty name ("=x") is no longer a valid identifier, so
      export =x, read =q and local =z are rejected like export 9a=1
 

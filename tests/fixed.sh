@@ -3336,7 +3336,8 @@ OUT155_SHIFT=$( (shift 999 2>/dev/null; echo "not reached") 2>&1; echo "parent a
 assert_equal "parent alive" "$OUT155_SHIFT" "a special builtin's error ends the subshell it happened in, not the parent"
 
 OUT155_READONLY=$( (readonly 123invalid 2>/dev/null; echo "reached") 2>&1)
-assert_equal "reached" "$OUT155_READONLY" "readonly error in subshell must not kill parent"
+assert_equal "" "$OUT155_READONLY" "readonly with an invalid name ends the subshell it happened in (special builtin), not the parent"
+assert_equal "parent alive" "$( (readonly 123invalid 2>/dev/null); echo parent alive)" "readonly error in subshell must not kill parent"
 
 # Assignment errors on special builtins should cause subshell to exit
 OUT155_ASSIGN=$( (readonly x=1; x=2 :) 2>/dev/null )
@@ -6979,5 +6980,15 @@ if [ -n "$SHISH_SELF" ] && [ -x "$SHISH_SELF" ]; then
   "$SHISH_SELF" -c 'export ok_1=v' >/dev/null 2>&1
   assert_equal "0" "$?" "export of a valid name still works"
 fi
+
+## readonly with an invalid name: special builtin error, status 1, non-interactive shell exits
+if [ -n "$SHISH_SELF" ] && [ -x "$SHISH_SELF" ]; then
+  assert_equal "1" "$("$SHISH_SELF" -c 'readonly 9a=1; echo after; echo $?' 2>/dev/null; echo $?)" "readonly 9a=1 exits the shell with status 1 before the next command"
+  assert_equal "0" "$("$SHISH_SELF" -c 'readonly ok_r=1; echo $?' 2>/dev/null)" "readonly of a valid name still returns 0"
+fi
+
+# fmt_location() overflowing its buffer (long script path in trace/AST positions) and the
+# no-HAVE_ALLOCA crash in eval_command() have no check here: the first needs the optional
+# shparse2ast or a DEBUG_OUTPUT build, the second a build without alloca (not the CMake default).
 
 summary

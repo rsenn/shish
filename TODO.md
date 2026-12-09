@@ -74,8 +74,7 @@ Checked 2026-10-17 against `v0.10.0` (36 commits, 531 files); the procedure is t
 - `lib/path` rewrite: `path_resolve`, `PATH`/`CDPATH` list functions (empty element is the current directory; `;`
   separates on every host), `cp`/`ln` use `path_basename` (`doc/path-lib.md`);
 - Windows `glob()` is wide and returns UTF-8; `lib/utf8` gains `u8tou16`;
-- AST serializer to JSON, JSON5 and NDJSON (`src/ast/`, `doc/ast-serialization.md`); `BUGS: fmt-location-overflows-its-buffer`
-  (stack smash on a long file name) is open in it;
+- AST serializer to JSON, JSON5 and NDJSON (`src/ast/`, `doc/ast-serialization.md`);
 - `local` with no operand prints the function's locals; `src/debug*` is gone (`SHISH_TRACE` only).
 
 ---

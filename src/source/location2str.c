@@ -21,8 +21,11 @@ fmt_location(char* buf, const struct location loc) {
 
 const char*
 location2str(const struct location loc) {
-  char buf[FMT_LOC];
-  size_t len = fmt_location(buf, loc);
-  buf[len] = '\0';
-  return str_dup(buf);
+  const char* name = fdtable[-1]->name;
+  char* buf = alloc((name ? str_len(name) : 0) + FMT_LOC + 2);
+
+  if(buf)
+    fmt_location(buf, loc);
+
+  return buf;
 }
