@@ -333,6 +333,60 @@ struct termios {
 #define TCSADRAIN 1
 #define TCSAFLUSH 2
 
+#ifdef WASI_TTY
+/* the web host (web/wasi-host.js) implements the terminal.
+ *
+ * wire struct, 48 bytes little endian: iflag, oflag, cflag, lflag, cc[32].
+ * the import returns a WASI errno, wasi-libc uses the same numbers. */
+struct wasi_tty_attr {
+  unsigned iflag, oflag, cflag, lflag;
+  unsigned char cc[NCCS];
+};
+
+__attribute__((import_module("wasi_tty"), import_name("tcgetattr"))) int wasi_tty_tcgetattr(int fd, struct wasi_tty_attr* a);
+__attribute__((import_module("wasi_tty"), import_name("tcsetattr"))) int wasi_tty_tcsetattr(int fd, int act, const struct wasi_tty_attr* a);
+
+static inline int
+tcgetattr(int fd, struct termios* t) {
+  struct wasi_tty_attr a;
+  int e = wasi_tty_tcgetattr(fd, &a);
+  unsigned i;
+
+  if(e) {
+    errno = e;
+    return -1;
+  }
+
+  t->c_iflag = a.iflag;
+  t->c_oflag = a.oflag;
+  t->c_cflag = a.cflag;
+  t->c_lflag = a.lflag;
+  t->c_line = 0;
+  for(i = 0; i < NCCS; ++i)
+    t->c_cc[i] = a.cc[i];
+  return 0;
+}
+
+static inline int
+tcsetattr(int fd, int act, const struct termios* t) {
+  struct wasi_tty_attr a;
+  int e;
+  unsigned i;
+
+  a.iflag = t->c_iflag;
+  a.oflag = t->c_oflag;
+  a.cflag = t->c_cflag;
+  a.lflag = t->c_lflag;
+  for(i = 0; i < NCCS; ++i)
+    a.cc[i] = t->c_cc[i];
+
+  if((e = wasi_tty_tcsetattr(fd, act, &a))) {
+    errno = e;
+    return -1;
+  }
+  return 0;
+}
+#else
 static inline int
 tcgetattr(int fd, struct termios* t) {
   (void)fd, (void)t;
@@ -346,6 +400,7 @@ tcsetattr(int fd, int act, const struct termios* t) {
   errno = ENOTTY;
   return -1;
 }
+#endif
 
 static inline pid_t
 tcgetpgrp(int fd) {

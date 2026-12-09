@@ -1445,8 +1445,17 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
        `wasi-host.js` and update `phalanx/doc/phalanx/JS-API.md` 8.6.
     Postponed: persistence (IndexedDB or OPFS), a no-SharedArrayBuffer fallback (asyncify or JSPI), Ctrl-Z, the
     No Emscripten and no xterm-pty: clang/wasi-sdk to WASI plus our own lean JS host (decided 2026-12-09,
-    `doc/wasm.md` decision 1); keep `wasi-host.js` small (target well under 1000 lines, no run-time npm dependency,
-    only the imports the module uses). Next step: task 1 (needs a `build/wasi` first: `cfg-wasi`, slim flavour).
+    `doc/wasm.md` decision 1); keep `wasi-host.js` free of a run-time npm dependency (the 1000-line goal was lifted 2026-12-09,
+    only the imports the module uses). Task 1 host core: built 2026-12-09 (`web/wasi-host.js`, `tests/wasi-host.test.js`, 18 headless tests pass under Bun; picked from four candidate
+    implementations, decisions in `doc/wasi-host.md`); `tests/wasi-host-shish.test.js` (18 `-c` cases) and `tests/wasi-host-suite.test.js` (43 of 72 `tests/*.sh` pass on `build/wasi/shish.wasm`
+    under the host; the rest need hard links, `kill`, file modes, `/proc/$$/exe`, a real `/bin/date` or the repo tree; triage: `param`,
+    `builtin-read`, `builtin-sed`, `builtin-cp`, `builtin-rm`, `builtin-ls -RL` pass natively but not on wasi); done 2026-12-09: comments in `web/wasi-host.js` rewritten (block comments only, `comment-style`), blank line after every function
+    body, `/dev/zero` and `/dev/urandom`, `scripts/wasi-host-sync.sh check|sync COPY [SHISH_DIR]` for the quickjs and phalanx copies,
+    the six natively-passing scripts traced (no host bug: `dup2` is missing on wasi, see `BUGS`, and modes, hard links and `/bin/ln` do not
+    exist). The 1000-line goal for the host (1.6k lines) is lifted. Task 2 done 2026-12-09: `-DWASI_TTY=ON` (`cfg-wasi-web`, `build/wasi-tty/shish-web.wasm`, `tcgetattr`/`tcsetattr` in
+    `src/wasi/wasi_compat.h` call `wasi_tty.*`); only those 2 imports beyond preview1, default `shish.wasm` unchanged; interactive shish
+    (prompt, `read`, `cat`, exit status, Ctrl-D) runs under the host: `tests/wasi-host-tty.test.js`. Still open: `wasi_tty.interrupted`
+    and `ESC[8;R;Ct` (task 4), one `dev` for fd 0-2 in `fd_filestat_get`, then task 3 (`tests/web-tty.js`: editing, history, Tab, vi mode).
   - **IN PROGRESS: WASIX spike (2026-11-24).** Question: does shish build with `wasixcc` (wasix-libc) and
     run interactively under `wasmer` / webassembly.sh (real tty via `tty_get`/`tty_set`, fork/exec)?
     Order: (1) install `wasixcc` via cargo + toolchain, (2) `cfg-wasix` helper, build, (3) run under wasmer,

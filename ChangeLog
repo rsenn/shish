@@ -1,5 +1,20 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+   * web/wasi-host.js, tests/wasi-host.test.js: browser WASI host (VFS, wasi_tty, line discipline, SAB rings)
+     and 18 headless Bun tests; doc/wasi-host.md, TODO.md: decisions recorded
+   * web/wasi-host.js: createVfs() creates /tmp and a discarding /dev/null; rename(a, a) is a no-op
+   * tests/wasi-host-shish.test.js, tests/wasi-host-suite.test.js: run build/wasi/shish.wasm under the host
+   * BUGS: wasi exec 3>file fails (fd 3 is the preopen)
+   * web/wasi-host.js: /dev/zero and /dev/urandom, block comments only, blank line after function bodies
+   * wasi_compat.h, cmake/Checks.cmake, CMakeLists.txt, cfg-cmake.sh: -DWASI_TTY=ON (cfg-wasi-web) builds
+     shish-web.wasm whose tcgetattr/tcsetattr are wasi_tty imports; tests/wasi-host-tty.test.js
+   * doc/wasm.md, doc/wasi-host.md, TODO.md: the 1000-line limit for web/wasi-host.js is lifted
+   * scripts/wasi-host-sync.sh: check or sync a copy of web/wasi-host.js (quickjs, phalanx)
+   * BUGS: wasi exec N<file needs N = lowest free fd (no dup2)
+   * doc/wasi-host.md, doc/wasm.md: status built, test plan and task table updated, section 7 marked historical
+
+2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
    * cfg-cmake.sh: merged from quickjs/cfg.sh: cfg-emscripten (-sUSE_PTHREADS=0,
      BUILD_SHARED_LIBS=OFF), new cfg-cosmo, cfg-rpi4
    * cfg-wasi, cfg-wasix: pass -D_WASI_EMULATED_SIGNAL

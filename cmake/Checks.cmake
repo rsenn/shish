@@ -781,6 +781,12 @@ macro(check_emscripten)
     add_compile_options(-mllvm -wasm-enable-sjlj -mexception-handling)
     add_link_options(-mllvm -wasm-enable-sjlj -lsetjmp)
     add_compile_definitions(_WASI_EMULATED_SIGNAL _WASI_EMULATED_GETPID _WASI_EMULATED_PROCESS_CLOCKS _WASI_EMULATED_MMAN)
+
+    # terminal imports for the browser host (web/wasi-host.js): shish-web.wasm
+    option(WASI_TTY "WASI: tcgetattr/tcsetattr are wasi_tty imports (shish-web.wasm)" OFF)
+    if(WASI_TTY)
+      add_compile_definitions(WASI_TTY=1)
+    endif()
     add_link_options(-lwasi-emulated-signal -lwasi-emulated-getpid -lwasi-emulated-process-clocks -lwasi-emulated-mman)
   endif()
 endmacro()

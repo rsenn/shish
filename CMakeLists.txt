@@ -200,6 +200,9 @@ add_executable(shish ${SHISH_SOURCES})
 # a WASI or WASIX module is shish.wasm
 if(CMAKE_SYSTEM_NAME STREQUAL "WASI" OR WASIX)
   set_target_properties(shish PROPERTIES SUFFIX ".wasm")
+  if(WASI_TTY)
+    set_target_properties(shish PROPERTIES OUTPUT_NAME "shish-web")
+  endif()
 endif()
 target_link_libraries(shish PRIVATE libshell ${LIBOWFAT_LIBRARY} ${MATH_LIBRARY} ${ELECTRICFENCE_LIBRARY})
 

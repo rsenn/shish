@@ -249,7 +249,7 @@ wasmer run NAMESPACE/shish -- -c 'echo hi'
 
 Goal: a static page with a fully interactive shish: prompt, line editing (emacs and vi mode), history, tab
 completion, `read`, `trap`, `sleep`, Ctrl-C and Ctrl-D, a resizable terminal, a writable in-memory file system.
-No server, no external commands (there is no `fork`), no job control. Status: **designed, not built**; the
+No server, no external commands (there is no `fork`), no job control. Status: **host core built** (`web/wasi-host.js`, 79 Bun tests), `-DWASI_TTY=ON` flavour built (`cfg-wasi-web`), interrupt, resize and the page not started; the
 tasks are in `TODO.md` section 22 ("Web demo"). `web/index.html` today is the Emscripten playground: `-c`
 scripts only, no terminal.
 
@@ -275,8 +275,7 @@ Without them shish falls back to plain line input (what webassembly.sh gives, se
    purpose:
    - plain ESM, no DOM, no build step, no npm dependency at run time (xterm.js is the only third-party
      file, and only on the page);
-   - goal: well under 1000 lines for `wasi-host.js` including VFS and line discipline, small enough to read in
-     one sitting; it implements only the imports the module really uses (28 today, plus `wasi_tty.*`);
+   - no line limit (lifted 2026-12-09, the host is about 1600 lines); it implements only the imports the module really uses (28 today, plus `wasi_tty.*`);
    - the host work is the same one phalanx needs for `quickjs.wasm` (`phalanx/doc/phalanx/JS-API.md`, 8.6),
      so it carries no shish specifics outside `wasi_tty`.
    Decided 2026-12-09. The Emscripten + xterm-pty route is dropped, not kept as a fallback: if a task below
@@ -313,7 +312,8 @@ Without them shish falls back to plain line input (what webassembly.sh gives, se
 
 ### Common host design (agreed 2026-12-09 with the quickjs and phalanx sessions)
 
-One `wasi-host.js` serves shish, QuickJS and phalanx. Status: **designed, not built**.
+One `wasi-host.js` serves shish, QuickJS and phalanx. Status: **host core built 2026-12-09** (picked from four
+candidates; decisions in [wasi-host.md](wasi-host.md)); `wasi_tty` build flavour, page, copies in quickjs and phalanx open.
 Full requirements, import list, line discipline, test plan and tasks: [wasi-host.md](wasi-host.md).
 
 - **Owner**: this repo, `web/wasi-host.js`. quickjs and phalanx keep a copy (POSIX sh sync script) plus a check

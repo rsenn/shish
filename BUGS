@@ -174,3 +174,8 @@
   cmake --build build/x86_64-w64-mingw32     # date_test.c:26: undefined reference to `setenv'
   ```
 
+
+- wasi: `exec N<file` and `exec N>file` fail with "Not supported" unless N is the lowest free fd (4). fdtable
+  places the descriptor with dup2(), wasi-libc has none and preview1 has no dup (only fd_renumber, which
+  moves). fd 3 is the preopen. Repro (web host or wasmtime): shish.wasm -c 'exec 9</etc/passwd'.
+  A real fix needs a dup import in the wasi_tty flavour or an fd_renumber path for the open-then-move case.

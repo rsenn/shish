@@ -420,6 +420,11 @@ cfg-wasi() {
     "$@")
 }
 
+# browser flavour: tcgetattr/tcsetattr are wasi_tty imports, output build/wasi-tty/shish-web.wasm
+cfg-wasi-web() {
+  builddir=${builddir:-build/wasi-tty} cfg-wasi -DWASI_TTY=ON "$@"
+}
+
 cfg-wasix() {
  (builddir=build/wasix
   TYPE=${TYPE:-MinSizeRel}
