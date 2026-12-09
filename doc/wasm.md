@@ -314,6 +314,7 @@ Without them shish falls back to plain line input (what webassembly.sh gives, se
 ### Common host design (agreed 2026-12-09 with the quickjs and phalanx sessions)
 
 One `wasi-host.js` serves shish, QuickJS and phalanx. Status: **designed, not built**.
+Full requirements, import list, line discipline, test plan and tasks: [wasi-host.md](wasi-host.md).
 
 - **Owner**: this repo, `web/wasi-host.js`. quickjs and phalanx keep a copy (POSIX sh sync script) plus a check
   test that diffs it against this file. Final owner call is the user's.

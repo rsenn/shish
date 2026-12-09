@@ -17,6 +17,8 @@
      (doc/proposal-no-setjmp.md, option C)
    * doc/wasm.md, TODO.md: common wasi-host.js design agreed with quickjs and phalanx (one wasi_tty
      import module, 48-byte termios wire struct, in-band resize, interrupt rule, host API)
+   * doc/wasi-host.md: requirements, import list, line discipline, test plan and tasks of the shared
+     wasi-host.js; linked from doc/wasm.md and TODO.md; section 7 is a self-contained implementer brief
 
    * phalanx reactor (BUILD_PHALANX_REACTOR, WASI): phalanx_run(), phalanx_getenv(),
      phalanx_cwd(); shell state persists between calls, `exit` and a syntax error end

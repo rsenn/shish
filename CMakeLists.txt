@@ -157,6 +157,11 @@ list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(sh_fmt\\.c|sh_parse2ast\\.c|sh_init
 
 option(BUILD_AST_HARNESS "Build the shish --ast-harness mode (parse, block, confirm on stdin, run; see doc/ast-harness.md)" OFF)
 
+# the WASM/WASI library targets call the harness scan
+if(BUILD_SHUTIL_WASM OR BUILD_PHALANX_REACTOR)
+  set(BUILD_AST_HARNESS ON CACHE BOOL "Build the shish --ast-harness mode" FORCE)
+endif()
+
 if(NOT BUILD_AST_HARNESS)
   list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(sh_harness[a-z_]*|sh_splice|sh_format|sh_parse)\\.c")
 endif()
@@ -270,10 +275,6 @@ if(BUILD_SHUTIL_WASM)
     message(FATAL_ERROR "BUILD_SHUTIL_WASM requires an Emscripten toolchain")
   endif()
 
-  if(NOT BUILD_AST_HARNESS)
-    message(FATAL_ERROR "BUILD_SHUTIL_WASM requires -DBUILD_AST_HARNESS=ON (shutil_check uses the harness scan)")
-  endif()
-
   file(GLOB SHUTIL_SOURCES src/*.h src/debug/*.c src/ast/*.c src/sh/sh_util_wasm.c src/sh/shutil_*.c)
   list(FILTER SHUTIL_SOURCES EXCLUDE REGEX "dump")
   set_add(ALL_SOURCES ${SHUTIL_SOURCES})
@@ -303,10 +304,6 @@ option(BUILD_PHALANX_REACTOR "Build shish-reactor, a WASI preview1 reactor (no m
 if(BUILD_PHALANX_REACTOR)
   if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
     message(FATAL_ERROR "BUILD_PHALANX_REACTOR requires the WASI toolchain (cfg-wasi)")
-  endif()
-
-  if(NOT BUILD_AST_HARNESS)
-    message(FATAL_ERROR "BUILD_PHALANX_REACTOR requires -DBUILD_AST_HARNESS=ON (phalanx_run uses the harness scan)")
   endif()
 
   file(GLOB REACTOR_SOURCES src/*.h src/debug/*.c src/ast/*.c src/sh/sh_util_wasm.c src/sh/shutil_*.c src/sh/phalanx_*.c src/sh/sh_init.c)

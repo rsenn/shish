@@ -1420,7 +1420,8 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
   - **Web demo: a fully interactive shish on a page with xterm.js (designed 2026-12-09, not started).** Design, the
     decisions and the open points are in `doc/wasm.md`, "Interactive web demo (xterm.js): plan". Why webassembly.sh
     cannot do it: every stdin read there is a browser `prompt()`, one line at a time, no editing. Tasks in order,
-    each ends with a test and a `ChangeLog` entry:
+    each ends with a test and a `ChangeLog` entry (host requirements, imports, line discipline, tests, shared
+    task list with quickjs and phalanx: `doc/wasi-host.md`):
     1. **Host core** `web/wasi-host.js` (ESM, no DOM): in-memory VFS, the WASI file imports, preopen `/`, clock,
        random, `poll_oneoff`, args/environ. Test `tests/wasi-host.js` under **Bun** (not Node.js; first check that Bun's JSC loads the module's EH form): `-c` scripts with redirects, `cd`,
        `ls`, `mkdir`, `cat`; the same host must serve phalanx (`JS-API.md` 8.6), keep it free of shish specifics.
