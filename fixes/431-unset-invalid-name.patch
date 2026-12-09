@@ -1,0 +1,17 @@
+diff --git a/src/builtin/builtin_unset.c b/src/builtin/builtin_unset.c
+index a1f28055..c7343d87 100644
+--- a/src/builtin/builtin_unset.c
++++ b/src/builtin/builtin_unset.c
+@@ -103,6 +103,12 @@ builtin_unset(int argc, char* argv[]) {
+ 
+         continue;
+       }
++
++      /* neither a variable nor a function can have this name */
++      if(!fun && !var_valid(*argp)) {
++        builtin_errmsg(argv, *argp, "not a valid variable name");
++        ret = 1;
++      }
+     }
+   }
+ 

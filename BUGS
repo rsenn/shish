@@ -47,8 +47,6 @@
   - `:430` an alias that expands to `()` after a function name
     (`alias f='f ' p='()'; f p`): the `name (` test in
     `parse_command.c` looks at the raw next character, not at aliases.
-  - `:548` an alias whose text ends in `\` does not continue onto the
-    newline behind it (same reason).
   - `:576` a command substitution is parsed when it is expanded, not when
     the enclosing function is defined, so an alias set in the function
     body is not seen by `$(...)` parsed earlier.
@@ -93,27 +91,6 @@
   cd build/x86_64-linux-gnu
   ctest -R 'posix/sigttin3-p\.tst$' --timeout 90
   # hits the 60s tests/pty-run alarm every time
-  ```
-
-- term-complete-quoted-word: tab-completion splits the word under the
-  cursor at the previous blank only, with no quote or backslash
-  awareness, so a name containing a blank (or typed inside quotes) never
-  completes and inserted names are never escaped. Checked 2026-09-20.
-
-  **Repro** (interactive `shish -i`, directory holding a file `my file`):
-  ```sh
-  ls "my fi<TAB>      # nothing happens, should complete to "my file"
-  ls my\ fi<TAB>      # nothing happens, should complete to my\ file
-  ```
-  (a pty script: `python3` + `pty.fork()`, see `tests/term-complete.sh`)
-
-- unset-invalid-name-accepted: plain `unset 1x` (no `-v`) is accepted silently with
-  status 0. bash does the same, so this is low priority. (`unset -v 1x` reports the name
-  and returns 1; as a special builtin it exits a non-interactive shell, like dash.)
-
-  **Repro:**
-  ```sh
-  unset 1x; echo $?     # 0, no diagnostic
   ```
 
 - set-o-nolog-vi-has-no-effect: `set -o nolog` and `vi` are accepted and shown by `set -o`, but only store a bit:

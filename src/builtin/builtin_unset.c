@@ -103,6 +103,12 @@ builtin_unset(int argc, char* argv[]) {
 
         continue;
       }
+
+      /* neither a variable nor a function can have this name */
+      if(!fun && !var_valid(*argp)) {
+        builtin_errmsg(argv, *argp, "not a valid variable name");
+        ret = 1;
+      }
     }
   }
 

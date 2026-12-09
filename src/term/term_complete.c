@@ -196,6 +196,75 @@ term_complete_list(char** names, unsigned int nmatch) {
   term_complete_redraw();
 }
 
+/* finds the start of the word ending at the cursor, honouring quotes and
+ * backslashes, and appends the unquoted text to 'cooked'.
+ *
+ *   "ls my\ fi|"  -> cooked "my fi", *quote 0
+ *   "ls \"my fi|" -> cooked "my fi", *quote '"'
+ *   unsigned long*  start   index of the word's first character
+ *   stralloc*       cooked  word with quotes and escapes removed
+ *   char*           quote   open quote at the cursor: 0, '\'' or '"'
+ * ----------------------------------------------------------------------- */
+static void
+term_complete_word(unsigned long* start, stralloc* cooked, char* quote) {
+  const char* s = term_cmdline.s;
+  unsigned long i;
+  char q = 0;
+
+  *start = 0;
+
+  for(i = 0; i < term_pos; i++) {
+    char c = s[i];
+
+    if(q == '\'') {
+      if(c == '\'')
+        q = 0;
+      else
+        stralloc_catc(cooked, c);
+    } else if(c == '\\' && i + 1 < term_pos && (q == 0 || str_chr("\"$\\`", s[i + 1]) < 4)) {
+      stralloc_catc(cooked, s[++i]);
+    } else if(c == '\'' || c == '"') {
+      if(q == 0)
+        q = c;
+      else if(q == c)
+        q = 0;
+      else
+        stralloc_catc(cooked, c);
+    } else if(q == 0 && term_complete_is_delim(c)) {
+      *start = i + 1;
+      cooked->len = 0;
+    } else {
+      stralloc_catc(cooked, c);
+    }
+  }
+
+  *quote = q;
+}
+
+/* inserts one completed character, escaped for the quote state at the cursor:
+ *
+ *   unquoted  my file  ->  my\ file
+ *   "..."     a"b      ->  a\"b
+ *   '...'     a'b      ->  a'\''b
+ * ----------------------------------------------------------------------- */
+static void
+term_complete_put(char c, char quote) {
+  if(quote == '\'') {
+    if(c == '\'') {
+      term_insertc('\'');
+      term_insertc('\\');
+      term_insertc('\'');
+    }
+  } else {
+    const char* set = quote ? "\"$\\`" : " \t;&|()<>$`\"'\\*?[]#!{}";
+
+    if(set[str_chr(set, c)])
+      term_insertc('\\');
+  }
+
+  term_insertc(c);
+}
+
 /* minimal filename tab-completion; in command position (first word of a
  * simple command) also completes reserved words, builtins and functions.
  *
@@ -216,7 +285,8 @@ void
 term_complete(void) {
   unsigned long start, wlen, dlen, blen, i;
   const char *word, *slash, *bstart;
-  stralloc dir, base, common, realdir;
+  char quote;
+  stralloc cooked, dir, base, common, realdir;
   arena names_a;
   struct dirlist dl;
   const char* rec;
@@ -225,13 +295,12 @@ term_complete(void) {
   unsigned int nalloc = 0;
   unsigned int nfile;
 
-  start = term_pos;
+  stralloc_init(&cooked);
+  term_complete_word(&start, &cooked, &quote);
+  stralloc_nul(&cooked);
 
-  while(start > 0 && !term_complete_is_delim(term_cmdline.s[start - 1]))
-    start--;
-
-  word = &term_cmdline.s[start];
-  wlen = term_pos - start;
+  word = cooked.s;
+  wlen = cooked.len;
 
   slash = NULL;
 
@@ -313,7 +382,7 @@ term_complete(void) {
 
   if(nmatch && common.len > base.len)
     for(i = base.len; i < common.len; i++)
-      term_insertc(common.s[i]);
+      term_complete_put(common.s[i], quote);
 
   if(nmatch == 1 && !nfile) {
     term_insertc(' ');
@@ -339,8 +408,12 @@ term_complete(void) {
 
     if(stat(full.s, &st) == 0 && S_ISDIR(st.st_mode))
       term_insertc('/');
-    else
+    else {
+      if(quote)
+        term_insertc(quote);
+
       term_insertc(' ');
+    }
 
     stralloc_free(&full);
   } else if(nmatch > 1) {
@@ -350,6 +423,7 @@ term_complete(void) {
   alloc_free(names);
   arena_free(&names_a);
 
+  stralloc_free(&cooked);
   stralloc_free(&dir);
   stralloc_free(&base);
   stralloc_free(&common);

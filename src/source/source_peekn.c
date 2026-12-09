@@ -17,8 +17,26 @@ source_peekn(char* c, unsigned n) {
 
   /* used-up alias text: carry on with whatever follows the alias name */
 #if BUILTIN_ALIAS
-  while((source->mode & SOURCE_ALIAS) && source->parent && buffer_LEN(source->b) <= 0)
+  while((source->mode & SOURCE_ALIAS) && source->parent) {
+    buffer* ab = source->b;
+    struct source* par = source->parent;
+
+    /* alias text that is only a backslash, with a newline behind it:
+       the pair is a line continuation and vanishes */
+    if(buffer_LEN(ab) == 1 && !source_bs && ab->x[ab->p] == '\\' && (buffer_LEN(par->b) > 0 || buffer_prefetch(par->b, 1) > 0) && buffer_PEEK(par->b)[0] == '\n') {
+      ab->p++;
+      source_alias_pop();
+      par->b->p++;
+      source_verbose('\n');
+      source_newline();
+      continue;
+    }
+
+    if(buffer_LEN(ab) > 0)
+      break;
+
     source_alias_pop();
+  }
 #endif
 
   b = source->b;

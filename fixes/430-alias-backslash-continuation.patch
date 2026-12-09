@@ -1,0 +1,56 @@
+diff --git a/src/source/source_peekn.c b/src/source/source_peekn.c
+index 9749c547..94ee3d87 100644
+--- a/src/source/source_peekn.c
++++ b/src/source/source_peekn.c
+@@ -17,8 +17,26 @@ source_peekn(char* c, unsigned n) {
+ 
+   /* used-up alias text: carry on with whatever follows the alias name */
+ #if BUILTIN_ALIAS
+-  while((source->mode & SOURCE_ALIAS) && source->parent && buffer_LEN(source->b) <= 0)
++  while((source->mode & SOURCE_ALIAS) && source->parent) {
++    buffer* ab = source->b;
++    struct source* par = source->parent;
++
++    /* alias text that is only a backslash, with a newline behind it:
++       the pair is a line continuation and vanishes */
++    if(buffer_LEN(ab) == 1 && !source_bs && ab->x[ab->p] == '\\' && (buffer_LEN(par->b) > 0 || buffer_prefetch(par->b, 1) > 0) && buffer_PEEK(par->b)[0] == '\n') {
++      ab->p++;
++      source_alias_pop();
++      par->b->p++;
++      source_verbose('\n');
++      source_newline();
++      continue;
++    }
++
++    if(buffer_LEN(ab) > 0)
++      break;
++
+     source_alias_pop();
++  }
+ #endif
+ 
+   b = source->b;
+diff --git a/tests/fixed.sh b/tests/fixed.sh
+index 76d1a68a..369b0c13 100755
+--- a/tests/fixed.sh
++++ b/tests/fixed.sh
+@@ -7076,10 +7076,19 @@ rc=138 late=0" "$WT" "wait returns as soon as a trap has run"
+ AQ=$("$SHISH_SELF" -c "alias echo=')'; f() { echo \"\$(echo x)\"; }; unalias echo; f" 2>&1)
+ assert_equal "x" "$AQ" "no alias substitution inside \"\$(...)\""
+ 
++## an alias whose text is a lone backslash continues onto the next line (no empty word)
++AB=$("$SHISH_SELF" -c "alias e='echo ' bs='\\'
++e bs
++ foo" 2>&1)
++assert_equal "foo" "$AB" "alias text '\\' plus newline is a line continuation"
++
+ # set -b: needs a controlling terminal (a finished background job is reported while
+ # a foreground job still runs); checked by hand with tests/pty-run, see fixes/427.
+ 
+ # lib/buffer/buffer_tosa.c, buffer_frombuf.c: callback signatures now match buffer_op_proto
+ # exactly (UBSan -fsanitize=function); nothing to assert at run time.
+ 
++# tab-completion of quoted / escaped words (src/term/term_complete.c) needs a pty:
++# the regression cases are in tests/term-complete.sh (see fixes/429).
++
+ summary

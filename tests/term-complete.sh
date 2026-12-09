@@ -20,6 +20,8 @@ cd "$TESTDIR" || exit 1
 : > cf_beta
 : > .cf_hidden
 : > cfx1
+: > 'qw file'
+: > "qs'file"
 : > cfx2
 mkdir cf_dir
 : > cf_dir/inner_file
@@ -110,6 +112,18 @@ assert_match "$OUT" "*echo .cf_hidden *" "dotfiles are offered once a leading do
 OUT=$(complete 'echo .' '\t' '\x03')
 assert_match "$OUT" "*.cf_hidden*" "a bare dot lists the dotfiles"
 assert_match "$OUT" "* .. *" "and .. (which readdir would give)"
+
+OUT=$(complete 'echo "qw fi' '\t' '\n')
+assert_match "$OUT" '*echo "qw file" *qw file*' "a word inside double quotes completes and closes the quote"
+
+OUT=$(complete 'echo qw\\ fi' '\t' '\n')
+assert_match "$OUT" '*echo qw\\ file *qw file*' "a backslash-escaped blank completes"
+
+OUT=$(complete 'echo qw' '\t' '\n')
+assert_match "$OUT" '*echo qw\\ file *qw file*' "inserted blanks are backslash-escaped"
+
+OUT=$(complete "echo 'qs" '\t' '\n')
+assert_match "$OUT" "*echo 'qs'\\\\''file' *qs'file*" "a quote inside single quotes is written as '\\''"
 
 cd / && rm -rf "$TESTDIR"
 

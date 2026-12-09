@@ -35,6 +35,18 @@ not a target. Do not add `+=`, not even as an opt-in flag, unless that changes.
 
 ---
 
+## Work queue (session 2026-12-09)
+
+Taken in this order; each ends with BUGS entry removed, `fixes/NN`, a `tests/fixed.sh` case, ChangeLog.
+
+1. DONE `BUGS: term-complete-quoted-word` - code in `src/term/term_complete.c`
+   (`term_complete_word`, `term_complete_put`) and pty tests in `tests/term-complete.sh` are done and
+   green; `fixes/429`, ChangeLog written.
+2. IN PROGRESS `BUGS: alias-substitution-remaining-cases`: :548 done (`fixes/430`); open: :430 `()` from an
+   alias after a function name (needs alias lookahead in `parse_command.c`'s `name (` test),
+   :576 `$(...)` parsed at definition time (needs a parse-time command substitution).
+3. DONE `BUGS: unset-invalid-name-accepted` (`fixes/431`).
+
 ## 0. Next release (0.11): what gates it
 
 Checked 2026-10-17 against `v0.10.0` (36 commits, 531 files); the procedure is the `release-management` skill.
@@ -113,7 +125,7 @@ the named files, update the table above, remove the closed `BUGS` entry, add `fi
 
 ### Phase 3 [Stage 2: builtins/utilities]
 
-1. `alias` (62/65) - the 3 left are in `BUGS: alias-substitution-remaining-cases`.
+1. `alias` (63/65) - the 2 left are in `BUGS: alias-substitution-remaining-cases`.
 2. **`set`** - `-b` is accepted and shown in `$-` but has no effect (`BUGS: set-notify-no-effect`);
    `-v` echoes every line read, also from `.` and eval (`fixes/400`); `nolog`, `vi` are accepted
    but do nothing (`BUGS: set-o-nolog-vi-has-no-effect`, `set-histexpand-unimplemented`); `ignoreeof` works (`fixes/397`).
@@ -1080,9 +1092,7 @@ here. Tests: one assertion per word, plus `for x i<TAB>` → `in`.
 - First TAB inserts the common prefix; only if nothing was inserted (or on a
   second TAB) print the list, like bash; more than `COMPLETION_QUERY_ITEMS`
   (default 100) candidates asks "Display all N possibilities? (y or n)".
-- Fixes `BUGS: term-complete-quoted-word` (the `ls "my fi|` and
-  `ls my\ fi|` rows above both silently do nothing today); remove the entry
-  and add a `tests/fixed.sh` case with the fix.
+- Done (`fixes/429`): quote- and escape-aware word, escaped insertion, closing quote.
 
 ### Phase 3 — context and sources (what to complete where)
 

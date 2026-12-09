@@ -1,5 +1,19 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+   * unset NAME reports a name that is neither a variable nor a function
+
+2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+   * alias text that is a lone backslash joins the next line (alias-p.tst:548)
+
+2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+   * tab-completion honours quotes and backslashes in the word under the
+     cursor, escapes inserted blanks/metacharacters and closes an open quote
+     after a unique file match
+
+2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
    * set -b reports a finished background job while a foreground job runs;
      no aliases inside "$(...)" in double quotes; break/continue out of a
      sourced file keeps eval consistent (Debug assertion); leaks fixed in

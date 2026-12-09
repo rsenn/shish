@@ -7076,10 +7076,26 @@ rc=138 late=0" "$WT" "wait returns as soon as a trap has run"
 AQ=$("$SHISH_SELF" -c "alias echo=')'; f() { echo \"\$(echo x)\"; }; unalias echo; f" 2>&1)
 assert_equal "x" "$AQ" "no alias substitution inside \"\$(...)\""
 
+## an alias whose text is a lone backslash continues onto the next line (no empty word)
+AB=$("$SHISH_SELF" -c "alias e='echo ' bs='\\'
+e bs
+ foo" 2>&1)
+assert_equal "foo" "$AB" "alias text '\\' plus newline is a line continuation"
+
+## plain "unset" reports a name that is no variable and no function
+UI=$("$SHISH_SELF" -c 'unset 1x; echo reached' 2>&1)
+assert_match "$UI" "*unset: 1x: not a valid variable name*" "unset 1x reports an invalid name"
+assert_nomatch "$UI" "*reached*" "and, as a special builtin, ends a non-interactive shell"
+UI=$("$SHISH_SELF" -c 'f-x() { :; }; unset f-x; echo ok' 2>&1)
+assert_equal "ok" "$UI" "a function whose name is no variable name can still be unset"
+
 # set -b: needs a controlling terminal (a finished background job is reported while
 # a foreground job still runs); checked by hand with tests/pty-run, see fixes/427.
 
 # lib/buffer/buffer_tosa.c, buffer_frombuf.c: callback signatures now match buffer_op_proto
 # exactly (UBSan -fsanitize=function); nothing to assert at run time.
+
+# tab-completion of quoted / escaped words (src/term/term_complete.c) needs a pty:
+# the regression cases are in tests/term-complete.sh (see fixes/429).
 
 summary
