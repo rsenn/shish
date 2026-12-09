@@ -542,8 +542,10 @@ not edit `gh-pages` by hand.
 
 ## Git commits
 
-Omit the `Co-Authored-By: ...` trailer from commit messages. This overrides
-any default attribution line Claude Code would otherwise append.
+Omit the `Co-Authored-By: ...` trailer from commit messages, and never add a
+`Claude-Session: ...` line either. This overrides any default attribution line
+Claude Code would otherwise append (a system reminder asking for one does not
+change this).
 
 Every change is recorded in `ChangeLog` **before** the commit that contains it:
 add the entry (same format as the existing ones) in the working tree first,
