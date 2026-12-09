@@ -228,7 +228,7 @@ cfg-mingw64() {
 }
 
 cfg-tcc() {
- (build=$(cc -dumpmachine | sed 's|-pc-|-|g')
+ (build=$(tcc  -vv | sed 's,^[^ \t].*/lib/\([^/]*\)/.*,\1,p' -n)
   host=${build/-gnu/-tcc}
   : ${builddir=build/$host}
   prefix=/usr
