@@ -118,7 +118,10 @@
     throw new Error('crossOriginIsolated is false');
   }
 
-  const term = new Terminal({ cursorBlink: true, fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 14, convertEol: false });
+  /* same colours as the frame around it, so the padding does not show as a border */
+  const css = getComputedStyle(document.documentElement);
+  const theme = { background: css.getPropertyValue('--term-bg').trim() || '#0b0906', foreground: css.getPropertyValue('--term-fg').trim() || '#e6d8c8' };
+  const term = new Terminal({ theme, cursorBlink: true, fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 14, convertEol: false });
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
   term.open($('live-term'));
