@@ -40,10 +40,11 @@
   <div class="playcol playfull">
     <label for="live-term">terminal</label>
     <div id="live-term" class="liveterm"></div>
-    <div class="playbar">
-      <button id="live-restart" class="btn" hidden>restart</button>
-      <button id="live-reset" class="btn">Reset files</button>
-      <span id="live-status" class="examples">starting…</span>
+    <div class="livebar">
+      <span id="live-status" class="livestat" data-state="loading"><i class="led"></i><span id="live-status-text">starting…</span></span>
+      <span class="livespacer"></span>
+      <button id="live-restart" class="livebtn go" hidden><b>&#x21bb;</b> restart</button>
+      <button id="live-reset" class="livebtn warn" title="delete the saved files and start over"><b>&#x2715;</b> reset files</button>
     </div>
     <div id="live-iso" class="liveiso" hidden>
       <b>Cross-origin isolation is missing.</b>
@@ -75,8 +76,28 @@
 </div>
 
 <style>
-  .liveterm { background: #000; border-radius: var(--radius); padding: 0.6rem; height: 26rem; overflow: hidden; }
+  .liveterm { background: var(--term-bg); border: 1px solid var(--line-strong); border-bottom: 0; border-radius: var(--radius); padding: 0.6rem; height: 26rem; overflow: hidden; }
   .liveterm .xterm-viewport { background: transparent !important; }
+  /* control strip glued to the terminal, like its status line */
+  .livebar { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; padding: 0.45rem 0.6rem; background: var(--term-bg); border: 1px solid var(--line-strong); border-top: 1px dashed #4a3a28; }
+  .livespacer { flex: 1; }
+  .livestat { display: inline-flex; align-items: center; gap: 0.55rem; font: 400 1.15rem/1 var(--crt); color: var(--term-fg); opacity: 0.85; }
+  .livestat .led { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: #e0a030; box-shadow: 0 0 6px #e0a03088; }
+  .livestat[data-state="running"] .led { background: #6fd36f; box-shadow: 0 0 7px #6fd36faa; animation: ledpulse 2.4s ease-in-out infinite; }
+  .livestat[data-state="exited"] .led { background: #9a8f84; box-shadow: none; }
+  .livestat[data-state="error"] .led { background: #e5534b; box-shadow: 0 0 7px #e5534baa; }
+  @keyframes ledpulse { 50% { opacity: 0.45; } }
+  .livebtn { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.22rem 0.85rem 0.28rem; font: 400 1.2rem/1.2 var(--crt); letter-spacing: 0.02em; color: var(--term-fg); background: transparent; border: 1px solid #5a4630; border-radius: 0; cursor: pointer; transition: background 0.12s, color 0.12s, border-color 0.12s, transform 0.08s; }
+  .livebtn b { font-weight: 400; opacity: 0.75; }
+  .livebtn:hover, .livebtn:focus-visible { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); outline: none; }
+  .livebtn:hover b, .livebtn:focus-visible b { opacity: 1; }
+  .livebtn:active { transform: translateY(1px); }
+  .livebtn.go { border-color: var(--accent); color: var(--accent); animation: gopulse 1.6s ease-in-out infinite; }
+  .livebtn.go:hover { animation: none; color: var(--accent-fg); }
+  .livebtn.warn.armed { background: #b5312a; border-color: #e5534b; color: #fff; }
+  .livebtn[hidden] { display: none; }
+  @keyframes gopulse { 50% { box-shadow: 0 0 0 3px var(--accent-soft); } }
+  @media (prefers-reduced-motion: reduce) { .livestat .led, .livebtn.go { animation: none; } }
   .liveiso { margin-top: 0.8rem; padding: 0.8rem 1rem; border: 1px solid var(--bad); border-radius: var(--radius); }
 </style>
 
@@ -87,11 +108,13 @@
   import { idbStore } from './assets/wasi-host-idb.js';
 
   const $ = id => document.getElementById(id);
-  const status = $('live-status'), restart = $('live-restart');
+  const statusBox = $('live-status'), statusText = $('live-status-text'), restart = $('live-restart');
+  /* one place for the status line: text + LED state (loading, running, exited, error) */
+  const status = { set textContent(t) { statusText.textContent = t; }, set state(v) { statusBox.dataset.state = v; } };
 
   if(!self.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
     $('live-iso').hidden = false;
-    status.textContent = 'not cross-origin isolated';
+    status.textContent = 'not cross-origin isolated'; status.state = 'error';
     throw new Error('crossOriginIsolated is false');
   }
 
@@ -115,7 +138,7 @@
     term.reset();
     fit.fit();
     restart.hidden = true;
-    status.textContent = 'loading shish-web.wasm…';
+    status.textContent = 'loading shish-web.wasm…'; status.state = 'loading';
     let snap = null;
     try {
       if(store) {
@@ -132,7 +155,7 @@
       if(w !== worker) return; /* a replaced worker must not write the store */
       const m = ev.data;
       if(m.type === 'persist') { if(store) store.save(m.snap).catch(() => {}); return; }
-      if(m.type === 'ready') status.textContent = 'running';
+      if(m.type === 'ready') { status.textContent = 'running'; status.state = 'running'; }
       else if(m.type === 'exit') finish('[exit ' + m.code + ']');
       else if(m.type === 'error') finish('[error] ' + m.message.split('\n')[0]);
     };
@@ -145,7 +168,7 @@
     /* let the last output through before the banner */
     setTimeout(() => {
       term.write('\r\n\x1b[2m' + text + '\x1b[0m\r\n');
-      status.textContent = text;
+      status.textContent = text; status.state = /^\[exit/.test(text) ? 'exited' : 'error';
       restart.hidden = false;
       restart.focus();
     }, 50);
@@ -156,7 +179,21 @@
   term.onResize(({ rows, cols }) => { if(running) pusher.resize(rows, cols); });
   addEventListener('resize', () => fit.fit());
   restart.onclick = () => { start(); term.focus(); };
-  $('live-reset').onclick = () => { start(true); term.focus(); };
+  /* two clicks: the first arms the button, the second (within 3 s) deletes the files */
+  const reset = $('live-reset');
+  let armTimer = 0;
+  const disarm = () => { clearTimeout(armTimer); reset.classList.remove('armed'); reset.innerHTML = '<b>&#x2715;</b> reset files'; };
+  reset.onclick = () => {
+    if(!reset.classList.contains('armed')) {
+      reset.classList.add('armed');
+      reset.innerHTML = '<b>!</b> really delete?';
+      armTimer = setTimeout(disarm, 3000);
+      return;
+    }
+    disarm();
+    start(true);
+    term.focus();
+  };
 
   start();
   term.focus();
