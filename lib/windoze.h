@@ -23,7 +23,10 @@
 #define MINGW 1
 #endif
 
+/* tcc lacks the __REDIRECT_NTHNL glibc's <glob.h> needs under 64-bit file offsets */
+#ifndef __TINYC__
 #define _FILE_OFFSET_BITS 64
+#endif
 
 #if !WINDOWS_NATIVE
 #define WINDOWS_NATIVE 0

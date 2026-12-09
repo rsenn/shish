@@ -1,5 +1,10 @@
  2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+   * tcc build: lib/windoze.h no longer defines _FILE_OFFSET_BITS 64 under tcc,
+     which made glibc's <glob.h> use __REDIRECT_NTHNL (unknown to tcc)
+
+ 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
    * cosmo build: zstd without its amd64 .S file, libb2 with _GNU_SOURCE, zlib
      static only, libarchive without its tools
    * native Windows (mingw) build: chown, chgrp, ps, skill, snice and uptime are
