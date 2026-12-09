@@ -151,10 +151,10 @@ the named files, update the table above, remove the closed `BUGS` entry, add `fi
 
 ---
 
-### Next: `fc` (`BUGS: fc-missing`); `ls -C`/`-x` are done (`fixes/396`), `ls -l` column widths are not (`BUGS: ls-missing-options`)
+### Next: `fc` (`BUGS: fc-missing`); `ls -C`/`-x` are done (`fixes/396`), and so are the `ls -l` column widths (`fixes/416`)
 
 **Next in line**, in the order they were weighed (see `BUGS` for the repro of each):
-`fc-missing`, `ls-missing-options` (column widths), then the rest of `BUGS` by repro.
+`fc-missing`, then the rest of `BUGS` by repro.
 
 ---
 
@@ -436,9 +436,6 @@ the API and the safety rules are in `doc/directory-walk.md`; what each migration
    volume serial plus file index, `\\?\` paths beyond `MAX_PATH` in `dirlist` (not handled yet), `unlink`/`rmdir` of
    read-only entries in `rm`, and the unit test running under wine. Check `rm`, `chmod -R`, `cp -R`, `find`, `ls` under
    wine afterwards (only `shish.exe -c` and `ls` of a missing path have been run there).
-5. **Two `ls -R` defects** (`BUGS`: `ls-recursive-link-loop-and-unreadable`): `ls -RL` follows a symlink loop until the path
-   is too long; an unreadable subdirectory prints a blank line but no `path:` header. Fix: keep the `(st_dev, st_ino)` of the
-   directories being listed (a small array, only for `-L`) and print the header before the error.
 6. **`cp -R` stats what the walker already knows.** The walker moved `cp -R` from 207622 to 207781 bytes because files still go
    through `cpmv_one()`, which `lstat`s again. Split `cpmv_one()` into the stat part and `cpmv_node(o, src, dst, st)`, and give
    the walker's cached stat (`walk_stat()`) to it: one syscall less per file and the size back below the old figure.

@@ -6950,4 +6950,24 @@ f" "$LO" "ls -R prints no header for an unreadable subdirectory"
   rm -rf "$LD"
 fi
 
+## ls -RL: a symlink back to a directory on the walk is reported, not entered
+## ls a b: no blank line before the first header; ls -l: columns as wide as the widest entry
+if help ls >/dev/null 2>&1; then
+  LD=$(mktemp -d)
+  mkdir "$LD/lp" "$LD/a" "$LD/b"
+  : >"$LD/lp/f"
+  ln -s . "$LD/lp/self"
+  : >"$LD/a/f"
+  : >"$LD/b/g"
+  : >"$LD/s"
+  head -c 1234567 /dev/zero >"$LD/big"
+  (cd "$LD" && ls -RL lp >out.txt 2>err.txt)
+  assert_equal "3" "$(wc -l <"$LD/out.txt" | tr -d ' ')" "ls -RL stops at a symlink back to a parent directory"
+  assert_match "$(cat "$LD/err.txt")" "*not listing already-listed directory*" "ls -RL reports the directory it does not list again"
+  assert_equal "a:" "$(cd "$LD" && ls a b | sed -n 1p)" "ls with two directory operands starts with the first header"
+  assert_match "$(cd "$LD" && ls -l s big | grep ' s$')" "*       0 *" "ls -l pads the size column to the widest entry"
+  assert_equal "1 0" "$(cd "$LD" && ls -l s | sed 's/^[^ ]* \([0-9]*\) [^ ]* [^ ]* \([0-9]*\) .*/\1 \2/')" "ls -l of one empty file has 1-wide link and size columns"
+  rm -rf "$LD"
+fi
+
 summary

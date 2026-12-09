@@ -1,0 +1,130 @@
+diff --git a/src/builtin/core/builtin_ls.c b/src/builtin/core/builtin_ls.c
+index 3c651fa1..e5cf9e84 100644
+--- a/src/builtin/core/builtin_ls.c
++++ b/src/builtin/core/builtin_ls.c
+@@ -74,6 +74,7 @@ struct ls_ent {
+ };
+ 
+ static struct ls_opts ls_o;
++static int ls_wlink, ls_wsize;
+ 
+ /* names, paths, entries: everything of a run; a directory's share is rewound when it is done */
+ static arena ls_a;
+@@ -326,7 +327,7 @@ ls_put(const struct ls_ent* e) {
+   if(ls_o.long_fmt) {
+     ls_put_mode(fd_out->w, st->st_mode);
+     buffer_putspace(fd_out->w);
+-    buffer_putulong0(fd_out->w, st->st_nlink, 3);
++    buffer_putulong0(fd_out->w, st->st_nlink, ls_wlink);
+     buffer_putspace(fd_out->w);
+ 
+     if(!ls_o.noowner) {
+@@ -347,7 +348,7 @@ ls_put(const struct ls_ent* e) {
+       buffer_putspace(fd_out->w);
+     }
+ 
+-    ls_put_size(fd_out->w, (uint64)st->st_size, 6);
++    ls_put_size(fd_out->w, (uint64)st->st_size, ls_wsize);
+     buffer_putspace(fd_out->w);
+     ls_put_time(fd_out->w, ls_time(st));
+     buffer_putspace(fd_out->w);
+@@ -473,6 +474,22 @@ static void
+ ls_show(struct ls_ent* v, unsigned int n, int in_dir) {
+   unsigned int i;
+ 
++  if(ls_o.long_fmt) {
++    ls_wlink = 1;
++    ls_wsize = 1;
++
++    for(i = 0; i < n; i++) {
++      char buf[FMT_ULONG];
++      int w;
++
++      if((w = (int)fmt_ulonglong(buf, v[i].st.st_nlink)) > ls_wlink)
++        ls_wlink = w;
++
++      if((w = (int)fmt_ulonglong(buf, v[i].st.st_size)) > ls_wsize)
++        ls_wsize = w;
++    }
++  }
++
+   if(!ls_o.unsorted)
+     qsort(v, n, sizeof(*v), ls_cmp);
+ 
+@@ -581,16 +598,42 @@ ls_entry(char* argv[], struct ls_ent* e, const char* dir, const char* rec) {
+   return 1;
+ }
+ 
++/* the already-listed directories of a -R walk: -L must not list one of them again */
++struct ls_anc {
++  const struct ls_anc* up;
++  dev_t dev;
++  ino_t ino;
++};
++
+ /* lists one directory; with -R then descends into each subdirectory, headed "path:" */
+ static int
+-ls_dir(char* argv[], const char* path, int header, int sep) {
++ls_dir(char* argv[], const char* path, int header, int sep, const struct ls_anc* up) {
+   arena_pos pos = arena_tell(&ls_a);
+   struct dirlist d = dirlist_read(&ls_a, path, ls_o.all ? DIRLIST_DOTS : ls_o.almost ? 0 : DIRLIST_NOHIDDEN);
+   struct ls_ent* v;
+   const char* p;
++  const struct ls_anc* a;
++  struct ls_anc self;
+   unsigned int n = 0, i;
+   int ret = 0;
+ 
++  if(ls_o.recurse) {
++    struct stat st;
++
++    if(stat(path, &st) == 0) {
++      for(a = up; a; a = a->up)
++        if(a->dev == st.st_dev && a->ino == st.st_ino) {
++          builtin_errmsg(argv, (char*)path, "not listing already-listed directory");
++          return 1;
++        }
++
++      self.up = up;
++      self.dev = st.st_dev;
++      self.ino = st.st_ino;
++      up = &self;
++    }
++  }
++
+   if(!d.s)
+     return builtin_error(argv, (char*)path);
+ 
+@@ -599,9 +642,9 @@ ls_dir(char* argv[], const char* path, int header, int sep) {
+     return builtin_error(argv, (char*)path);
+   }
+ 
+-  if(sep)
+-    buffer_putnlflush(fd_out->w);
+   if(header) {
++    if(sep)
++      buffer_putnlflush(fd_out->w);
+     buffer_puts(fd_out->w, path);
+     buffer_putc(fd_out->w, ':');
+     buffer_putnlflush(fd_out->w);
+@@ -619,7 +662,7 @@ ls_dir(char* argv[], const char* path, int header, int sep) {
+   if(ls_o.recurse)
+     for(i = 0; i < n; i++)
+       if(v[i].dir && str_diff(v[i].name, ".") && str_diff(v[i].name, ".."))
+-        if(ls_dir(argv, v[i].path, 1, 1))
++        if(ls_dir(argv, v[i].path, 1, 1, up))
+           ret = 1;
+ 
+   arena_rewind(&ls_a, pos);
+@@ -754,10 +797,7 @@ builtin_ls(int argc, char* argv[]) {
+     qsort(dirs, ndirs, sizeof(*dirs), ls_cmp);
+ 
+   for(j = 0; j < ndirs; j++) {
+-    if(nfiles || j)
+-      buffer_putnlflush(fd_out->w);
+-
+-    if(ls_dir(argv, dirs[j].path, nargs > 1 || ls_o.recurse, 0))
++    if(ls_dir(argv, dirs[j].path, nargs > 1 || ls_o.recurse, nfiles || j, NULL))
+       ret = 1;
+   }
+ 
