@@ -157,6 +157,12 @@ macro(build_libarchive SOURCE BINARY SUFFIX PIC)
          "-DENABLE_LIBXML2:BOOL=OFF" "-DENABLE_ICONV:BOOL=OFF" "-DENABLE_PCREPOSIX:BOOL=OFF")
   endif()
 
+  # cosmocc has no readpassphrase(), which bsdtar needs; only the library is wanted
+  if(CMAKE_C_COMPILER MATCHES "cosmo")
+    list(APPEND LIBARCHIVE_DEP_ARGS_${SUFFIX} "-DENABLE_TAR:BOOL=OFF" "-DENABLE_CPIO:BOOL=OFF"
+         "-DENABLE_CAT:BOOL=OFF" "-DENABLE_UNZIP:BOOL=OFF")
+  endif()
+
   # emscripten, like WASI, has no ACLs, extended attributes or host crypto, and no tools are built
   if(EMSCRIPTEN)
     list(APPEND LIBARCHIVE_DEP_ARGS_${SUFFIX} "-DENABLE_ACL:BOOL=OFF" "-DENABLE_XATTR:BOOL=OFF" "-DENABLE_NETTLE:BOOL=OFF"

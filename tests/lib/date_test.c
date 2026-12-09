@@ -23,7 +23,11 @@ t(const char* s, long want, int valid) {
 
 int
 main(void) {
+#if defined(_WIN32) && !defined(__CYGWIN__)
+  _putenv("TZ=UTC");
+#else
   setenv("TZ", "UTC", 1);
+#endif
   tzset();
 
   t("@0", 0, 1);

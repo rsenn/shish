@@ -308,7 +308,9 @@ sed_each(void* ctx, const char* src) {
     goto fail;
   }
 
+#if !WINDOWS_NATIVE
   fchmod(fd, st.st_mode & 07777);
+#endif
 
   if(c->suffix && *c->suffix) {
     stralloc_cats(&bak, src);

@@ -12,6 +12,10 @@
 #endif
 
 #ifndef HAVE_TIMEGM
+#if defined(_WIN32) && !defined(__CYGWIN__)
+/* the CRT has no timegm() and no setenv(), but a UTC mktime() */
+#define timegm _mkgmtime
+#else
 /* Portable timegm implementation for systems lacking it (e.g., Emscripten/WASI).
  * Converts a UTC broken-down time to time_t. */
 #include <stdlib.h>
@@ -32,6 +36,7 @@ date_timegm(struct tm* tm) {
   return t;
 }
 #define timegm date_timegm
+#endif
 #endif
 
 /* "NN" at s, exactly two digits; -1 if not */

@@ -131,6 +131,12 @@ macro(configure_shish_builtins)
       isin_var(WANT_BUILTIN ${BUILTIN} DEFAULT_BUILTINS)
     endif()
 
+    # POSIX-only: ownership, process table and utmp have no native Windows counterpart
+    if(WANT_BUILTIN AND WINDOWS_NATIVE AND "${BUILTIN}" MATCHES "^(chown|chgrp|ps|skill|snice|uptime)$")
+      message(STATUS "Excluding ${BUILTIN} builtin for native Windows")
+      set(WANT_BUILTIN OFF)
+    endif()
+
     # the answer, for this configure only (shadows the cache entry)
     if(WANT_BUILTIN)
       set(BUILTIN_${NAME} ON)

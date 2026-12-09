@@ -7,7 +7,9 @@
 #include "../var.h"
 #include "../term.h"
 #include <unistd.h>
+#ifdef HAVE_WINSIZE
 #include <sys/ioctl.h>
+#endif
 #include "../../lib/str.h"
 #include "../../lib/scan.h"
 

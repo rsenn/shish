@@ -1,6 +1,7 @@
 #include "walk_internal.h"
 #include "../byte.h"
 #include "../str.h"
+#include "../unix.h"
 #include <errno.h>
 
 static int
