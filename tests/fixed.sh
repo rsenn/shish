@@ -6915,4 +6915,20 @@ EMPTY=$(mktemp)
 assert_equal "0" "$(head -c 5 "$EMPTY" | wc -c | tr -d ' ')" "head -c of an empty regular file gives nothing"
 rm -f "$EMPTY"
 
+## grep: -c / -L on an empty operand, -NUM, and -m keeping its trailing context
+if help grep >/dev/null 2>&1; then
+  GE=$(mktemp)
+  : >"$GE"
+  assert_equal "0" "$(grep -c y "$GE")" "grep -c prints 0 for an empty file"
+  assert_equal "0" "$(grep -c y </dev/null)" "grep -c prints 0 for an empty stdin"
+  assert_equal "$GE:0" "$(grep -c y "$GE" "$GE" | sed -n 1p)" "grep -c names an empty file among several operands"
+  assert_equal "$GE" "$(grep -L y "$GE")" "grep -L lists an empty file"
+  rm -f "$GE"
+  assert_equal "5 6" "$(seq 1 9 | grep -m1 -A1 5 | tr '\n' ' ' | sed 's/ $//')" "grep -m N -A M prints the trailing context"
+  assert_equal "3 4 5 6 7 8" "$(seq 1 9 | grep -m2 -A3 '[35]' | tr '\n' ' ' | sed 's/ $//')" "grep -m stops its trailing context at the next selected line"
+  assert_equal "5" "$(printf '5\n5\nx\n' | grep -m1 -A3 5)" "grep -m does not print a selected line as context"
+  assert_equal "4 5 6" "$(seq 1 9 | grep -1 5 | tr '\n' ' ' | sed 's/ $//')" "grep -NUM is -C NUM"
+  assert_equal "25" "$(seq 1 30 | grep -12 15 | wc -l | tr -d ' ')" "grep -NUM takes several digits"
+fi
+
 summary

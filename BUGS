@@ -322,15 +322,6 @@
   sh tests/run-tst.sh "$PWD/build/x86_64-linux-gnu/shish" tests/posix simple-p.tst
   ```
 
-- grep-count-empty-file-prints-nothing: `grep -c` prints no count for an empty file operand or an empty stdin
-  (the shared input layer skips a source with nothing in it, as `head`/`tail` did before `filter_in.keepempty`);
-  with several operands the empty file's `name:0` line is missing too. POSIX and GNU print `0` / `name:0`.
-
-  **Repro:**
-  ```sh
-  : >e; grep -c y e; echo rc=$?     # prints only rc=1; should print 0 first
-  ```
-
 - process-substitution-unsupported: `<(cmd)` and `>(cmd)` (bash, ksh, zsh; not POSIX) are a syntax error,
   so scripts that use them, like `diff <(a) <(b)`, do not run.
 
@@ -355,11 +346,6 @@
   ```sh
   wasmer run build/wasi/shish -- -c 'echo hi'   # Validate("legacy_exceptions feature required for try instruction ...")
   ```
-- grep-max-count-cuts-trailing-context: `grep -m N -A M` stops reading the file right after the Nth
-  selected line, so its trailing context is lost (GNU still prints it)
-  seq 1 9 | grep -m1 -A1 5   # prints "5"; GNU prints "5" and "6"
-- grep-no-numeric-context-option: `grep -NUM` (same as `-C NUM`) is not accepted
-  seq 1 9 | grep -1 5   # "invalid option"; GNU prints 4 5 6
 - sed-i-suffix-star-and-s: `sed -i` appends the suffix only; GNU's `*` in the suffix (`-i'bak/*'`),
   `-s`/`--separate` and `--follow-symlinks` are not implemented
   sed -i'bak_*' s/a/b/ f   # creates "fbak_*", GNU creates "bak_f"

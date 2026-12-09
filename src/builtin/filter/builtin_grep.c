@@ -42,6 +42,7 @@ const char help_grep[] = "    Search files for patterns.\n"
                          "    -A num          print num lines of trailing context after each match\n"
                          "    -B num          print num lines of leading context before each match\n"
                          "    -C num          print num lines of context before and after each match\n"
+                         "    -NUM            same as -C NUM\n"
                          "    -r              search directories recursively (symlinks only on the command line)\n"
                          "    -R              like -r, but follow every symlink\n"
                          "    pattern         regular expression pattern\n"
@@ -82,7 +83,8 @@ struct grep {
   unsigned long after_n, before_n, ctx_n; /* -A, -B, -C: wanted lines */
   unsigned long after, nbefore, lastout;  /* context still owed, queued lines, last line number printed */
   stralloc before;                        /* the queued leading-context lines, formatted */
-  unsigned hasa : 1, hasb : 1, hasc : 1, ctxon : 1, printed : 1, newgrp : 1; /* -A/-B/-C given; context active; "--" owed */
+  unsigned hasa : 1, hasb : 1, hasc : 1, ctxon : 1, printed : 1, newgrp : 1, /* -A/-B/-C given; context active; "--" owed */
+      lastdig : 1; /* the last option character was a digit: -NUM */
   stralloc names;        /* -r: the expanded file names, NUL-separated */
   char** paths;          /* -r: pointers into names, NULL-terminated */
   unsigned dirs : 1, dflt : 1; /* -r: an operand was a directory; no operand, "." implied */
@@ -360,6 +362,17 @@ grep_ctx_skip(struct grep* g, const char* line, size_t len) {
   return 0;
 }
 
+/* filter_in_line(), but an operand without a byte is reported as -2 (keepempty) */
+static ssize_t
+grep_line(struct grep* g, const char** line, int* had_nl) {
+  const char* p;
+
+  if(filter_in_peek(&g->in, &p) == 0 && g->in.empty)
+    return -2;
+
+  return filter_in_line(&g->in, line, had_nl);
+}
+
 /* pulls lines (across operands) until one is selected and hands it out, with the
  * "file:"/"N:" prefixes when asked for. A bare line that ends in a newline inside
  * the input buffer goes out in place, newline included. -c yields one count per
@@ -372,14 +385,15 @@ grep_step(void* arg, const char** sp, size_t* np) {
   int had_nl;
   ssize_t r;
 
-  /* -m reached its limit on the line handed out last time: on to the next file */
-  if(g->closing) {
+  /* -m reached its limit on the line handed out last time: on to the next file,
+   * unless trailing context is still owed */
+  if(g->closing && !(g->ctxon && g->after)) {
     g->closing = 0;
     filter_in_close(&g->in);
   }
 
-  while(!g->done && (r = filter_in_line(&g->in, &line, &had_nl)) >= 0) {
-    size_t len = (size_t)r, full = len;
+  while(!g->done && (r = grep_line(g, &line, &had_nl)) != -1) {
+    size_t len = r < 0 ? 0 : (size_t)r, full = len;
     int due = 0, sel;
 
     if(g->in.newfile) {
@@ -399,10 +413,30 @@ grep_step(void* arg, const char** sp, size_t* np) {
       g->pending = 1;
     }
 
+    /* an empty operand has no line: it only owes its count / name */
+    if(r == -2) {
+      filter_in_close(&g->in);
+
+      if(due) {
+        *sp = g->out.s;
+        *np = g->out.len;
+        return 1;
+      }
+
+      continue;
+    }
+
     if(len > 0 && line[len - 1] == '\r')
       len--;
 
     g->lineno++;
+
+    /* -m reached: the next selected line, or the end of the context, ends the file */
+    if(g->closing && (grep_select(g, line, len) || !g->after)) {
+      g->closing = 0;
+      filter_in_close(&g->in);
+      continue;
+    }
 
     if((sel = grep_select(g, line, len))) {
       g->had_match = 1;
@@ -624,6 +658,9 @@ static int
 grep_option(void* ctx, int c) {
   struct grep* g = ctx;
 
+  if(c < '0' || c > '9')
+    g->lastdig = 0;
+
   switch(c) {
     case 'E': g->extended = 1; return 0;
     case 'F': g->fixed = 1; return 0;
@@ -659,6 +696,20 @@ grep_option(void* ctx, int c) {
     }
 
     case 'h': g->nofile = 1; return 0;
+
+    case '0':
+    case '1':
+    case '2':
+    case '3':
+    case '4':
+    case '5':
+    case '6':
+    case '7':
+    case '8':
+    case '9':
+      g->ctx_n = (g->lastdig && shell_optofs > 1 ? g->ctx_n * 10 : 0) + (unsigned long)(c - '0');
+      g->hasc = g->lastdig = 1;
+      return 0;
 
     case 'A':
     case 'B':
@@ -724,6 +775,7 @@ grep_setup(void* ctx) {
   struct grep* g = ctx;
   const char* pattern;
 
+  g->in.keepempty = 1; /* an empty operand still owes its -c count / -L name */
   g->in.silent = g->nomsg; /* filter_in_init() cleared it after option() */
   g->done = g->hasmax && !g->maxsel; /* -m 0 selects nothing */
 
@@ -844,7 +896,7 @@ grep_finish(void* ctx) {
 }
 
 const struct filter_ops grep_ops = {
-    .opts = "EFe:f:hilLm:osvwxnqcrRA:B:C:",
+    .opts = "EFe:f:hilLm:osvwxnqcrRA:B:C:0123456789",
     .longopts = "ignore-case=i invert-match=v count=c line-number=n files-with-matches=l files-without-match=L quiet=q silent=q extended-regexp=E fixed-strings=F regexp:=e file:=f word-regexp=w line-regexp=x no-filename=h only-matching=o no-messages=s max-count:=m recursive=r dereference-recursive=R after-context:=A before-context:=B context:=C",
     .size = sizeof(struct grep),
     .option = grep_option,
