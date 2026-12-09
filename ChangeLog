@@ -1,8 +1,9 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
    * cfg-cmake.sh: merged from quickjs/cfg.sh: cfg-emscripten (-sUSE_PTHREADS=0,
-     BUILD_SHARED_LIBS=OFF), new cfg-wasienv, cfg-cosmo, cfg-rpi4
+     BUILD_SHARED_LIBS=OFF), new cfg-cosmo, cfg-rpi4
    * cfg-wasi, cfg-wasix: pass -D_WASI_EMULATED_SIGNAL
+   * wasi_compat.h: sigfillset() casts to sigset_t (unsigned char in wasi-libc), no -Wconstant-conversion
 
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 

@@ -406,7 +406,7 @@ cfg-wasm() {
 
 cfg-wasi() {
  (: ${WASI_SDK_PREFIX:=/opt/wasi-sdk}
-  builddir=build/wasi
+  : ${builddir=build/wasi}
   TYPE=${TYPE:-MinSizeRel}
   export CC="${WASI_SDK_PREFIX}/bin/clang" CXX="${WASI_SDK_PREFIX}/bin/clang++"
   CFLAGS="${CFLAGS:+$CFLAGS }-D_WASI_EMULATED_SIGNAL" \
@@ -435,19 +435,6 @@ cfg-wasix() {
     -DBUILD_AST_HARNESS=ON \
     -DBUILD_SHFORMAT=OFF \
     -DDO_CONFORMANCE_TESTS=OFF \
-    "$@")
-}
-
-cfg-wasienv() {
- (builddir=build/wasm32-unknown-wasienv
-  prefix=/opt/wasienv
-  libdir=$prefix/lib
-  bindir=$prefix/bin
-  export TOOLCHAIN=${TOOLCHAIN:-/opt/cmake-toolchains/wasienv.cmake}
-  CFLAGS="-w -D_WASI_EMULATED_SIGNAL" \
-  cfg \
-    -DCMAKE_INSTALL_PREFIX="$prefix" \
-    -DENABLE_SHARED=OFF \
     "$@")
 }
 

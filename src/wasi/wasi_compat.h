@@ -177,7 +177,7 @@ sigemptyset(sigset_t* s) {
 
 static inline int
 sigfillset(sigset_t* s) {
-  *s = ~0UL;
+  *s = (sigset_t)~0UL;
   return 0;
 }
 
