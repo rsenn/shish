@@ -66,7 +66,7 @@ parse_bquoted(struct parser* p) {
         if(c == '(')
           return parse_arith(p);*/
 
-    parse_init(&subp, P_DEFAULT);
+    parse_init(&subp, p->quot == Q_DQUOTED ? P_NOALIAS : P_DEFAULT); /* "$(echo x)": no aliases */
 
     /* here-documents opened inside "$( )" take their bodies from the lines inside it; the
        ones already pending outside wait for the newline after the closing parenthesis */
@@ -97,7 +97,7 @@ parse_bquoted(struct parser* p) {
     }
 
     source_buffer(&src, &fd, raw.s, raw.len);
-    parse_init(&subp, P_DEFAULT);
+    parse_init(&subp, p->quot == Q_DQUOTED ? P_NOALIAS : P_DEFAULT); /* "$(echo x)": no aliases */
 
     cmds = parse_compound_list(&subp, T_EOF);
     stralloc_free(&subp.sa);

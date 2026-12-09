@@ -50,7 +50,10 @@ path_canon(char* out, size_t cap, const char* p, size_t n) {
       if(w > ro)
         out[w++] = PATHSEP_C;
 
-      byte_copy(out + w, c, p + r);
+      /* in place (out == p) the ranges can overlap: copy forward byte by byte */
+      for(size_t k = 0; k < c; k++)
+        out[w + k] = p[r + k];
+
       w += c;
     }
 

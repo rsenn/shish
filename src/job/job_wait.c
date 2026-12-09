@@ -13,6 +13,9 @@
 #include "../term.h"
 #include "../../lib/wait.h"
 #include <signal.h>
+#include <errno.h>
+#include <sys/select.h>
+#include <sys/time.h>
 #include "../../lib/sig.h"
 #include "builtin_config.h"
 
@@ -148,6 +151,47 @@ job_wait(struct job* j, pid_t pid, int* status) {
          against the matching job regardless of which job_wait() call
          happened to reap it, so this is safe even with other
          background jobs concurrently outstanding. */
+#if !WINDOWS_NATIVE
+      /* set -b: a SIGCHLD restarts the blocking wait, so sleep on the self-pipe instead and
+         report a finished background job at once, not before the next prompt */
+      if(sh->opts.notify && sh->opts.monitor && sh_interactive && job_sigfd[0] >= 0) {
+        fd_set rfds;
+        struct timeval tv = {0, 100000};
+        char drain[64];
+        pid_t pid;
+
+        FD_ZERO(&rfds);
+        FD_SET(job_sigfd[0], &rfds);
+
+        if(select(job_sigfd[0] + 1, &rfds, 0, 0, &tv) > 0)
+          while(read(job_sigfd[0], drain, sizeof(drain)) > 0)
+            ;
+
+        /* SIGCHLD can be blocked here: reap what has ended, ours or not */
+        ret = 0;
+
+        while((pid = wait_nohang_untraced(&s)) > 0) {
+          if(job_bypid(pid) == j) {
+            ret = pid;
+            break;
+          }
+
+          job_signal(pid, s);
+        }
+
+        if(job_signaled) {
+          struct job* prev = job_waiting;
+
+          job_waiting = j;
+          job_update();
+          job_waiting = prev;
+          buffer_flush(fd_err->w);
+        }
+
+        if(ret <= 0)
+          continue;
+      } else
+#endif
       ret = (sh->opts.monitor ? wait_pid_untraced : wait_pid)(j->pgrp ? -j->pgrp : -1, &s);
 
       if(ret > 0) {

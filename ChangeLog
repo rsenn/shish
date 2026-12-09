@@ -1,5 +1,18 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+   * set -b reports a finished background job while a foreground job runs;
+     no aliases inside "$(...)" in double quotes; break/continue out of a
+     sourced file keeps eval consistent (Debug assertion); leaks fixed in
+     read and case; path_canon no longer memcpy()s overlapping ranges;
+     buffer_tosa/buffer_frombuf callbacks match buffer_op_proto
+
+2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+   * doc/wasm.md: build/wasi/shish runs under wasmer 7.5.0 with --v8
+     (the default compilers reject the legacy exception opcodes)
+
+2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
    * find -newer compares st_mtim with nanosecond resolution (whole
      seconds on Windows)
 

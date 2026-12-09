@@ -49,6 +49,7 @@ extern int job_terminal, job_pgrp;
 /* set by "wait": job_wait() returns as soon as a trap has run, with job_wait_sig = its signal */
 extern int job_wait_interruptible, job_wait_sig;
 extern volatile bool job_signaled;
+extern struct job* job_waiting; /* the job job_wait() is blocked on: job_clean() must not free it */
 
 /* set while a signal sent by timeout kills a foreground command: no "signaled" report */
 extern volatile int job_quiet;

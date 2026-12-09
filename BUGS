@@ -1,16 +1,3 @@
-- fixed-sh-fails-under-non-mmap-build: `tests/fixed.sh` through a build without
-  `HAVE_MMAP` stops early with a parse error and prints no summary: the script
-  is then read through a real fd, and an earlier test in the file disturbs it
-  (a comment line is parsed as code). Any prefix of the file parses fine on its
-  own, so it depends on the descriptor state the earlier tests leave behind.
-
-  **Repro:**
-  ```sh
-  cmake -S . -B /tmp/nm -DCMAKE_BUILD_TYPE=Debug -DHAVE_MMAP=OFF && cmake --build /tmp/nm -j
-  /tmp/nm/shish tests/fixed.sh | tail -2   # tests/fixed.sh:1493:38: unexpected token (
-  head -n 1500 tests/fixed.sh > /tmp/p.sh; /tmp/nm/shish /tmp/p.sh   # parses fine
-  ```
-
 - yash-suite-other-hangs: of the 119 `tests/yash/*.tst` files, only
   `while-y.tst` still hangs (killed by the per-file timeout, 20s here); the rest
   finish, several slowly: `typeset-y` ~19s, `redir-y` ~8s, `cmdprint-y` ~5s,
@@ -21,18 +8,6 @@
   **Repro:**
   ```sh
   timeout 20 sh tests/run-tst.sh "$PWD/build/x86_64-linux-gnu/shish" tests/yash while-y.tst; echo $?   # 124
-  ```
-
-- set-notify-no-effect: POSIX `-b` is accepted (`set -b`, `set -o notify`,
-  shown in `$-`) but changes nothing: a finished background job is still
-  reported only just before the next prompt. Needs a real "OK to interrupt
-  terminal output" toggle in `src/job/job_clean.c`'s banner path, which
-  currently assumes deferral is always correct.
-
-  **Repro:**
-  ```sh
-  printf 'set -b\nsleep 0.1 &\nsleep 1\n' | shish -i 2>&1
-  # the "Done" banner should appear as soon as the job ends, not after sleep 1
   ```
 
 - set-histexpand-unimplemented: `struct shopt`'s `histexpand` bit
@@ -47,58 +22,6 @@
   echo 'set -H; echo $-' | shish
   # shish accepts -H and sets the bit, but ! expansion doesn't work
   # (no history expansion feature exists yet)
-  ```
-
-- ubsan-buffer-op-proto-function-type-mismatch: `lib/buffer.h`'s
-  `buffer_op_proto` is declared as `ssize_t(int, void*, size_t,
-  void*)`. `read`/`write` (external libc, `int(int,void*,size_t)`) are
-  cast to `buffer_op_proto*` throughout `src/fd/`, `src/fdtable/`,
-  `src/history/`, and `src/sh/` -- UB by the letter of the standard,
-  but `-fsanitize=function` never flags it: it embeds its type-
-  descriptor comparison only in functions the sanitizer itself
-  compiled, and libc's `read`/`write` weren't. Not planned to be
-  "fixed", since a fix here would mean wrapping two libc functions
-  everywhere they're used for a change with no observable effect
-  under any sanitizer or real ABI this project targets.
-
-  Two more real mismatches exist, in `lib/buffer/buffer_tosa.c`
-  (`strallocwrite`, `char*` where `buffer_op_proto` wants `void*`) and
-  `lib/buffer/buffer_frombuf.c` (`buffer_dummyreadbuf`, `fd_t` where
-  it wants `int` -- identical on every platform this project builds
-  for, but not the same declared type) -- both dead code from shish's
-  own perspective (`buffer_tosa()`/`buffer_frombuf()`, the functions
-  that would ever install them as a callback, are never called
-  anywhere under `src/`; they only exist because `lib/`'s whole-
-  directory glob build compiles every libowfat source file, used or
-  not). Left alone rather than "fixed" per this repo's own standing
-  preference for not touching unused `lib/` code unasked.
-
-  **Repro:**
-  ```sh
-  # This is a latent UB issue, not a runtime-visible bug.
-  # Build with -fsanitize=function and run any shish command:
-  cmake -B build/debug -DCMAKE_BUILD_TYPE=Debug \
-    -DCMAKE_C_FLAGS="-fsanitize=function,undefined"
-  cmake --build build/debug
-  ./build/debug/shish -c 'echo hello'
-  # No error reported (function sanitizer doesn't catch libc mismatches)
-  ```
-
-- asan-leak-residue-not-fully-triaged: ASan leak reports left under the
-  `-fsanitize=address,undefined` build:
-
-  - The installed function list (`eval_function.c`) and the last copy of
-    each variable's value live for the whole process. The value copy is
-    not marked `V_FREESTR`, because `var_setvsa()` reads that flag as "the
-    offset is the start of the value" and would corrupt it.
-
-  **Repro:**
-  ```sh
-  cmake -B build/asan -DCMAKE_BUILD_TYPE=Debug \
-    -DCMAKE_C_FLAGS="-fsanitize=address,undefined"
-  cmake --build build/asan
-  ASAN_OPTIONS=log_path=lk ./build/asan/shish tests/fixed.sh
-  cat lk.* | grep -A6 'leak of'
   ```
 
 - signal-tests-vary-with-machine-load: the `sig*-p` files are timing
@@ -130,18 +53,9 @@
     the enclosing function is defined, so an alias set in the function
     body is not seen by `$(...)` parsed earlier.
 
-- quote-backslash-escaping-broken: `quote-p.tst` is 34/35. Open:
-  `:431` an alias is expanded inside a command substitution in double
-  quotes (dash does the same; see `TODO.md` design decisions).
-
-  **Repro:**
-  ```sh
-  sh tests/run-tst.sh "$PWD/build/x86_64-linux-gnu/shish" tests/posix quote-p.tst
-  ```
-
-- input-not-read-line-wise: inside a command substitution the shell reads more
-  input than needed and consumes data meant for the commands after it
-  (`input-p.tst:89`, "shell input is line-wise (command substitution)"; 10/11).
+- input-not-read-line-wise: `$(...)` is parsed whole before it runs, so an alias defined
+  on one line of the substitution is not seen on the next (`input-p.tst:89`, 10/11;
+  dash does the same). Needs `$(...)` parsed line by line while it runs.
 
   **Repro:**
   ```sh
@@ -158,30 +72,6 @@
   ```sh
   # run several times; fails intermittently, not on every run
   sh tests/run-tst.sh build/x86_64-linux-gnu/shish tests/posix grouping-p.tst
-  ```
-
-- wait-interrupted-by-trap-hangs: the `wait` builtin does not get
-  interrupted by an arriving trapped signal the way POSIX requires --
-  it should re-check/return so the trap body's effect (e.g. setting a
-  flag the caller's loop condition reads) is actually observed, not
-  block until the waited-for job itself exits regardless. Found via
-  `tests/pty-run` + `tests/posix/wait-p.tst`, one of the 44 files
-  that need a controlling terminal (`DO_PTY_TESTS=ON`) -- the "trap interrupts wait" case hangs the full 60s
-  test timeout instead of completing.
-
-  **Repro:**
-  ```sh
-  cmake -S . -B build/x86_64-linux-gnu -DDO_PTY_TESTS=ON
-  cmake --build build/x86_64-linux-gnu -j
-  build/x86_64-linux-gnu/pty-run -t 10 -- \
-    build/x86_64-linux-gnu/shish -c '
-    interrupted=false
-    trap "interrupted=true" USR1
-    ( set +m; trap "exit" USR2; while kill -s USR1 $$; do sleep 1; done ) &
-    wait $!
-    echo "interrupted=$interrupted"
-  '
-  # never reaches the echo -- pty-run kills it at the 10s alarm instead
   ```
 
 - job-control-real-terminal-hangs-vs-kill-driven-ok: with a real pty
@@ -288,11 +178,3 @@
   cmake --build build/x86_64-w64-mingw32     # date_test.c:26: undefined reference to `setenv'
   ```
 
-- wasi-shish-rejected-by-wasmer: `build/wasi/shish` uses the legacy wasm exception opcodes (`-mexception-handling`
-  with `-mllvm -wasm-enable-sjlj`, `cmake/Checks.cmake`), which `wasmer` 7.5.0 refuses to compile, so only the WASIX
-  build runs there (`doc/wasm.md`).
-
-  **Repro:**
-  ```sh
-  wasmer run build/wasi/shish -- -c 'echo hi'   # Validate("legacy_exceptions feature required for try instruction ...")
-  ```

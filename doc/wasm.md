@@ -117,6 +117,13 @@ node --experimental-wasm-exnref run.mjs build/wasi/shish.wasm -c 'echo hello'   
 ```
 
 Node 24+, recent wasmtime and browsers that ship `exnref` need no flag.
+`wasmer` 7.5.0 rejects the legacy opcodes in its default compilers (singlepass,
+cranelift, llvm: `legacy_exceptions feature required for try instruction`); its V8
+backend accepts them:
+
+```sh
+wasmer run --v8 build/wasi/shish.wasm -- -c 'echo hi; (echo sub); echo a | cat'
+```
 Whether a given host supports it has to be checked per host: if it does
 not, instantiation fails before any shell code runs.
 

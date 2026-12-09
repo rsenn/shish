@@ -62,7 +62,7 @@ Checked 2026-10-17 against `v0.10.0` (36 commits, 531 files); the procedure is t
   `option-p`, `param-p`, `quote-p`, `simple-p` (a serial `ctest` takes about 25 minutes).
 - `tests/fixed.sh`: 5 assertions fail, the same count as at 0.10 (`bg` on a job never stopped; reprinting a nested and a plain
   backquote substitution; the job-start banner under `-m`; the redirection group).
-- Intentional: `simple-p:172`, `option-p:121`. Known: `alias-p` (3), `input-p:89`, `quote-p:431`, `async-p:27` (8/9 at
+- Intentional: `simple-p:172`, `option-p:121`. Known: `alias-p` (3), `input-p:89`, `async-p:27` (8/9 at
   v0.10.0 as well; the section 1 table does not list it), the `*3/*4/*7/*8` signal files and `kill4-p`/`bg-p` need a terminal.
 - Timing-dependent, not regressions: `param-p:452` and `grouping-p:34` fail in the Release dev build but pass in a
   `MinSizeRel` build and at v0.10.0; run them alone before judging.
@@ -90,7 +90,7 @@ v0.10.0 too; the full `ctest` run has 42 failing tests, see section 0). These co
 not re-run file by file; `param-p` and `grouping-p` pass in a `MinSizeRel` build (timing):
 
 ```
-3 alias-p  62/65    0 param-p 54/54    1 quote-p 34/35    0 case-p 52/52
+3 alias-p  62/65    0 param-p 54/54    0 quote-p 35/35    0 case-p 52/52
 1 input-p  10/11    1 option-p 74/75   1 simple-p 33/34
 ```
 
@@ -122,7 +122,6 @@ the named files, update the table above, remove the closed `BUGS` entry, add `fi
 
 ### Phase 4/5 [Stage 1: language] - what is left
 
-1. `quote-p` (34/35, only `:431` left) - `BUGS: quote-backslash-escaping-broken` (dash does the same).
 2. `input-p` (10/11) - the shell reads ahead inside a command substitution (`BUGS: input-not-read-line-wise`).
 3. `simple-p:172` and `option-p:121` fail on purpose (`BUGS: posix-suite-intentional-deviations`).
 
@@ -184,12 +183,6 @@ the rest of `BUGS` by repro.
   pass), and shish has no POSIX mode to switch it. Fixing the hang means adding that mode (or
   rejecting empty lists for `sh`/`set -o posix`); the suite also checks yash's exact messages.
 
-- `quote-p:431`: an alias is expanded inside `"$(...)"` in a function body. dash does the same
-  (`alias echo=')'; f() { printf '[%s]\n' "$(echo x)"; }; unalias echo; f` prints `[ x)]` in both);
-  only yash's suite expects it ignored. Left as is unless the yash behaviour is wanted.
-
-**Memory safety, not conformance** - under "Memory safety" below:
-`asan-leak-residue-not-fully-triaged`, `ubsan-buffer-op-proto-function-type-mismatch`.
 
 ---
 
@@ -205,16 +198,13 @@ cmake --build build/asan
 (cd build/asan && ASAN_OPTIONS=detect_leaks=0 ctest)    # ASan/UBSan abort = immediate hard failure
 ```
 
-Open under this build, from `BUGS`:
+Triaged (no longer in `BUGS`):
 
-1. `asan-leak-residue-not-fully-triaged` - the process-lifetime function and variable state (the
-   per-definition parse leak is fixed, `fixes/394`: the last closing keyword's node and the
-   redirections of compound commands were never freed).
-2. `ubsan-buffer-op-proto-function-type-mismatch` - `lib/buffer.h`'s `buffer_op_proto` cast onto
-   libc `read`/`write` is UB by the letter of the standard but not fixable without wrapping two
-   libc functions everywhere for no observable effect; not planned to change. The two real
-   mismatches in unused `lib/buffer/` glob-compiled dead code are left alone per this repo's
-   "don't touch unused `lib/` code unasked" standard.
+1. Leak reports at exit are the process-lifetime state: installed functions and their parse trees
+   (`eval_function`, `builtin_source`, `builtin_eval`), trap strings, the `$PATH` hash. They are held on
+   purpose; run `ctest` with `ASAN_OPTIONS=detect_leaks=0`. Real leaks found by the same run are fixed
+   (`read`'s line buffer, `case` word/pattern across `break`/`continue`/`return`).
+2. `buffer_op_proto` is matched exactly by the library wrappers; the two stragglers in `lib/buffer/` are fixed.
 3. **section 6 below**: the repeated per-scope saves are a corruption risk whenever a new
    in-process scope is added.
 
@@ -1446,7 +1436,7 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
     `wasix` got `src/wasix/` with `setpriority`, `fchdir`, `mknod`, `utmp.h`, a `WASIX` flag in the toolchain file, a
     static-only zlib, a libarchive branch and a `buffer_putnspace.c` include fix). The WASIX `shish` runs under `wasmer`
     7.5.0 with real `fork()` (asyncify): pipelines, subshells, `&`/`wait`, `sha256sum`, `xz`/`gzip` round trips.
-    The `wasi` binary does not: `wasmer` rejects its legacy `try` instructions (BUGS).
+    The `wasi` binary runs there only with `wasmer run --v8` (the default compilers reject its legacy `try` instructions).
     **Published:** `scripts/wasmer-package.sh` builds the `.webc`; `rsenn/shish` 0.10.0, 0.10.1 and 0.10.2 are on
     wasmer.io (0.10.2 has working README links and the homepage). Run it: `wasmer run rsenn/shish`.
     **Open:**
@@ -1455,7 +1445,6 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
       binaries natively and fails): needs a `wasmer run` wrapper in the test registration, plus a skip list;
     - the fixes of `wasm-package` have no `fixes/NN-*.patch` and no `tests/fixed.sh` case yet (a build-only fix has
       nothing to assert at run time; say so in `tests/fixed.sh`);
-    - `wasi` under `wasmer`: find the flag or rebuild with `exnref` (see the BUGS entry);
     - webassembly.sh cannot run the package: it pulls from wapm.io and runs plain WASI with Wasmer-JS 0.x, no
       `fork`; a newer in-browser runtime (wasmer.sh, Wasmer SDK) is untried;
     - the branch `wasm-package` is pushed (`origin/wasm-package`), not merged into `main`.

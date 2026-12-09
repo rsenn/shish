@@ -2,7 +2,7 @@
 #include "../stralloc.h"
 
 static ssize_t
-strallocwrite(fd_t fd, char* buf, size_t len, void* myself) {
+strallocwrite(int fd, void* buf, size_t len, void* myself) {
   buffer* b = myself;
   stralloc* sa = b->cookie;
   sa->len += len;
@@ -29,7 +29,7 @@ buffer_tosa(buffer* b, stralloc* sa) {
   b->n = 0;
   b->a = 1024;
   b->fd = 0;
-  b->op = (buffer_op_proto*)strallocwrite;
+  b->op = &strallocwrite;
   b->cookie = sa;
   b->deinit = 0;
   return 0;

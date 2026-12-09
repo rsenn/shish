@@ -6734,8 +6734,13 @@ touch "$FDIR/outside/precious"
 assert_equal "1" "$(find -H "$FDIR/tree/out" | grep -c precious)" "find -H follows a symlink operand"
 assert_equal "0" "$(find -H "$FDIR/tree" | grep -c precious)" "find -H does not follow a symlink below the operand"
 assert_equal "1" "$(find -L "$FDIR/tree" | grep -c precious)" "find -L follows symlinks below the operand"
-find "$FDIR/tree/out/" -delete 2>/dev/null
-assert_equal "0" "$(test -f "$FDIR/outside/precious"; echo $?)" "find LINK/ -delete does not delete what the link points at"
+# only the builtin: an external GNU find deletes through the link
+case $(type find) in
+  *builtin*)
+    find "$FDIR/tree/out/" -delete 2>/dev/null
+    assert_equal "0" "$(test -f "$FDIR/outside/precious"; echo $?)" "find LINK/ -delete does not delete what the link points at"
+    ;;
+esac
 find -L "$FDIR/tree" -delete 2>/dev/null
 assert_equal "1" "$?" "find -L ... -delete is refused"
 rm -rf "$FDIR"
@@ -7052,5 +7057,29 @@ if have find && [ -x /usr/bin/touch ]; then
   fi
   rm -rf "$ND"
 fi
+
+# wasi-shish-rejected-by-wasmer: documentation only (wasmer run --v8); no run-time assertion possible here.
+
+## wait is interrupted by a trapped signal: it returns at once (status 128+sig)
+## instead of blocking until the waited-for job exits (5s here).
+WT=$(
+  trap "echo trapped" USR1
+  ( trap "exit" USR2; n=0; while [ $n -lt 5 ] && kill -s USR1 $$; do sleep 1; n=$((n+1)); done ) &
+  t0=$(date +%s)
+  wait $!
+  echo "rc=$? late=$(( $(date +%s) - t0 > 2 ))"
+)
+assert_equal "trapped
+rc=138 late=0" "$WT" "wait returns as soon as a trap has run"
+
+## aliases are not expanded inside a double-quoted command substitution
+AQ=$("$SHISH_SELF" -c "alias echo=')'; f() { echo \"\$(echo x)\"; }; unalias echo; f" 2>&1)
+assert_equal "x" "$AQ" "no alias substitution inside \"\$(...)\""
+
+# set -b: needs a controlling terminal (a finished background job is reported while
+# a foreground job still runs); checked by hand with tests/pty-run, see fixes/427.
+
+# lib/buffer/buffer_tosa.c, buffer_frombuf.c: callback signatures now match buffer_op_proto
+# exactly (UBSan -fsanitize=function); nothing to assert at run time.
 
 summary

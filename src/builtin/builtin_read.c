@@ -266,6 +266,7 @@ builtin_read(int argc, char* argv[]) {
     if(!read_assign(&data, ifs, raw, argp, num_args))
       status = status ? status : 2;
 
+    stralloc_free(&data);
     return status;
   }
 }

@@ -73,6 +73,7 @@ eval_jump(int levels, int cont) {
   if(!j && sf) {
     sf->pending = levels;
     sf->pendcont = cont;
+    eval = sf; /* eval_pop() of the "." frame expects to be the innermost */
     longjmp(sf->jumpbuf, 1);
   }
 

@@ -75,8 +75,10 @@ eval_case(struct eval* e, struct ncase* ncase) {
          either). */
       if(path_fnmatch(pattern.s, pattern.len, word.s, word.len, 0) == 0) {
         TRACE(TRACE_EVAL, "case.match", trace_str("word", word.s), trace_str("pattern", pattern.s));
-        ret = eval_tree(e, node->ncasenode.cmds, E_LIST);
-        goto end;
+        /* free first: break/continue/return in the commands longjmp past this frame */
+        stralloc_free(&pattern);
+        stralloc_free(&word);
+        return eval_tree(e, node->ncasenode.cmds, E_LIST);
       }
 
       stralloc_zero(&pattern);
@@ -85,7 +87,6 @@ eval_case(struct eval* e, struct ncase* ncase) {
 
   TRACE(TRACE_EVAL, "case.nomatch", trace_str("word", word.s));
 
-end:
   stralloc_free(&pattern);
   stralloc_free(&word);
 

@@ -4,6 +4,8 @@
 #include "../term.h"
 #include "../trace.h"
 
+struct job* job_waiting;
+
 void
 job_clean(bool print) {
   struct job *j, *next;
@@ -11,6 +13,9 @@ job_clean(bool print) {
 
   for(j = job_list; j; j = next) {
     next = j->next;
+
+    if(j == job_waiting)
+      continue;
 
     if(job_done(j)) {
       /* the "Done"/"Stopped"/etc. banner job_print() -> job_banner()
