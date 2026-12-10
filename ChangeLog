@@ -1,3 +1,11 @@
+2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
+
+   * src/filter/filter_in_ready.c: an operand that ends while a line is being collected (last line without a
+     newline) was taken for an empty operand: filter_in_line() spun forever at 100% CPU, e.g.
+     printf abc >f; grep abc f. The operand now just ends the line, and the next operand opens on the next call
+     (the line is no longer attributed to the following file's name)
+   * tests/fixed.sh, fixes/432-grep-last-line-without-newline.patch: regression test and patch
+
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
    * cfg-cmake.sh: cfg-lock takes a flock on BUILDDIR.lock for the whole configure (cfg, cfg-wasi), so two sessions

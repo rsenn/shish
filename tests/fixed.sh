@@ -7098,4 +7098,15 @@ assert_equal "ok" "$UI" "a function whose name is no variable name can still be 
 # tab-completion of quoted / escaped words (src/term/term_complete.c) needs a pty:
 # the regression cases are in tests/term-complete.sh (see fixes/429).
 
+# grep: a last line without a newline used to spin forever at 100% CPU (the operand's EOF was
+# taken for an empty file while the line was still being collected); see fixes/432.
+GT=${TMPDIR:-/tmp}/fixed-grep-nonl.$$
+mkdir -p "$GT" && printf 'abc' >"$GT/nonl" && : >"$GT/empty"
+R=$(timeout 5 "$SHISH_SELF" -c "grep abc '$GT/nonl'" 2>&1)
+assert_equal "abc" "$R" "grep prints a match on a last line without a trailing newline (and ends)"
+R=$(timeout 5 "$SHISH_SELF" -c "grep -c abc '$GT/nonl' '$GT/empty'" 2>&1)
+assert_equal "nonl:1
+empty:0" "$(printf '%s\n' "$R" | sed "s|$GT/||")" "the unterminated last line of one operand keeps its own name before an empty operand"
+rm -rf "$GT"
+
 summary

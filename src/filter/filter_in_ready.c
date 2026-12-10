@@ -19,11 +19,14 @@ filter_in_ready(struct filter_in* in) {
 
     if(r < 0)
       in->had_error = 1;
-    else if(in->keepempty && in->newfile) {
+    else if(in->keepempty && in->newfile && !in->spilling) {
       in->empty = 1; /* a file without a byte: head/tail still give it a header */
       return 1;
     }
 
     filter_in_close(in);
+
+    if(in->spilling)
+      return 0; /* the operand ended mid-line: the line is complete, the next operand opens on the next call */
   }
 }
