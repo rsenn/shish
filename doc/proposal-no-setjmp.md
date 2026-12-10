@@ -14,17 +14,18 @@ the qjs-modules session (`qjs-modules/doc/wasm-runtime-evaluation.md`) and by us
 | Engine | legacy EH (what we emit) | final EH (`try_table`, exnref) | no EH |
 |---|---|---|---|
 | Bun / JavaScriptCore, Node 23, Chrome | runs (tested: Bun, Node 23) | runs (per docs, untested here) | runs |
-| wasm3, WAMR (the qjsm engines) | rejected | rejected | runs |
+| WAMR (qjsm, `WASM_BACKEND=wamr`) | runs (tested 2026-12-10, exception handling on) | rejected | runs |
+| wasm3 (qjsm default) | rejected (`unknown memory`) | rejected | runs |
 | Wasmer 7.5 | rejected | `--enable-exceptions` | runs |
 | Wasmtime | rejected | runs (docs, untested here) | runs |
 
 So the choice is between four things, cheapest first (section 8 recommends an order):
 
-- **A. Keep legacy EH.** Works where it works today (Bun, Node, Chrome).
+- **A. Keep legacy EH.** Works where it works today (Bun, Node, Chrome, and qjsm with the WAMR backend).
 - **B. Emit final EH (exnref)**: a compiler flag, no source change (section 7). Reaches Wasmtime
   and Wasmer, **not** wasm3/WAMR.
 - **C. Remove setjmp/longjmp from the evaluator** (this document). Runs everywhere, including
-  wasm3/WAMR, and removes EH from every target.
+  wasm3 (which rejects legacy EH), and removes EH from every target.
 - **D. Run the native binary as a subprocess** (what ollama-repl does for qjsm now).
 
 ## 2. Where setjmp/longjmp is used
@@ -249,7 +250,8 @@ Design metrics (see `CLAUDE.md`):
 **Suggested order**, cheapest first, stopping when the needed engines are covered:
 
 1. Check whether the exnref build (section 7) is enough for the engines that matter. A day or less.
-2. If wasm3/WAMR in-process is a real requirement, do C. Prototype `break`/`continue` in
+2. If wasm3 in-process (the qjsm default backend) is a real requirement, do C. WAMR already runs
+   the legacy-EH build, so qjsm users can pick `WASM_BACKEND=wamr` instead. Prototype `break`/`continue` in
    `eval_loop`/`eval_for` first (the smallest vertical slice: raise, two consumers,
    about 15 check sites), run the suites, then add `return`, then `exit`, then expansion and
    the parser, each behind the same tests.

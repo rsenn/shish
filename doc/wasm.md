@@ -124,6 +124,8 @@ backend accepts them:
 ```sh
 wasmer run --v8 build/wasi/shish.wasm -- -c 'echo hi; (echo sub); echo a | cat'
 ```
+qjsm built with `-DWASM_BACKEND=wamr` (qjs-modules, WAMR with `WAMR_BUILD_EXCE_HANDLING=1`, always
+set there) accepts the legacy opcodes; qjsm's default wasm3 backend fails on `_start` with `unknown memory`.
 Whether a given host supports it has to be checked per host: if it does
 not, instantiation fails before any shell code runs.
 
