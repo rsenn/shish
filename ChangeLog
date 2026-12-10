@@ -1,5 +1,11 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+   * web/wasi-host.js: pipe fds between two hosts. inst.addPipe({read, write}) gives a guest fds backed by rings
+     (fd_read/fd_write/fd_close, EAGAIN, EPIPE, unknown filetype, ESPIPE), poll_oneoff waits for several rings on
+     one bell (createHost({bell}), ringOutput/ringPusher take it), ringInput gets available() and close(),
+     ringOutput returns false on a closed ring and has close(). doc/wasi-host.md 7.12
+   * tests/wasi-host-pipe.test.js, tests/wasi-host-pipe-worker.js: pipes, EOF, EPIPE, poll_oneoff woken by a Worker
+
    * src/filter/filter_in_ready.c: an operand that ends while a line is being collected (last line without a
      newline) was taken for an empty operand: filter_in_line() spun forever at 100% CPU, e.g.
      printf abc >f; grep abc f. The operand now just ends the line, and the next operand opens on the next call

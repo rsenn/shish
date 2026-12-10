@@ -57,6 +57,7 @@ const E = {
   ENOTSUP: 58,
   ENOTTY: 59,
   EPERM: 63,
+  EPIPE: 64,
   ESPIPE: 70,
   EXDEV: 75,
 };
@@ -105,7 +106,8 @@ const APPEND = 1,
 const ALL_RIGHTS = 0x3fffffffn;
 const STDIO_RIGHTS = ALL_RIGHTS & ~((1n << 2n) | (1n << 5n)); /* no FD_SEEK/FD_TELL: isatty() */
 const DEV_TTY = 1n,
-  DEV_VFS = 2n;
+  DEV_VFS = 2n,
+  DEV_PIPE = 3n;
 
 const bytesOf = d => (typeof d === "string" ? enc.encode(d) : new Uint8Array(d));
 const stamp = () => {
@@ -487,6 +489,13 @@ const HEAD = 0,
   CLOSED = 6;
 const ringViews = sab => ({ h: new Int32Array(sab, 0, 8), d: new Uint8Array(sab, RING_OFF, RING_DATA) });
 const report = (rows, cols) => enc.encode("\x1b[8;" + rows + ";" + cols + "t");
+/* bell: one Int32Array(SharedArrayBuffer(4)) per host; every writer into a ring that host reads rings it,
+ * so poll_oneoff can wait for any of several rings on one address */
+const ringBell = bell => {
+  if(!bell) return;
+  Atomics.add(bell, 0, 1);
+  Atomics.notify(bell, 0);
+};
 
 function ringCopyOut(d, tail, n) {
   const out = new Uint8Array(n),
@@ -554,6 +563,15 @@ export function ringInput(sab) {
   }
 
   return {
+    /* bytes queued now */
+    available: used,
+
+    /* the reading end goes away: a blocked or later writer gets false */
+    close() {
+      Atomics.store(h, CLOSED, 1);
+      Atomics.notify(h, TAIL);
+    },
+
     read(max, timeoutMs) {
       const end = timeoutMs < 0 ? Infinity : nowMs() + timeoutMs;
       for(;;) {
@@ -597,13 +615,14 @@ export function ringInput(sab) {
   };
 }
 
-/** worker side: blocking write to the output ring */
-export function ringOutput(sab) {
+/** worker side: blocking write to the output ring; false when the reader closed it. write.close() is EOF */
+export function ringOutput(sab, bell) {
   const { h, d } = ringViews(sab);
-  return function write(bytes) {
+  function write(bytes) {
     const b = typeof bytes === "string" ? enc.encode(bytes) : bytes;
     let off = 0;
     while(off < b.length) {
+      if(Atomics.load(h, CLOSED)) return false;
       const head = Atomics.load(h, HEAD),
         tail = Atomics.load(h, TAIL);
       const free = RING_DATA - ((head - tail) | 0);
@@ -615,17 +634,27 @@ export function ringOutput(sab) {
       ringCopyIn(d, head, b.subarray(off, off + n));
       Atomics.add(h, HEAD, n);
       Atomics.notify(h, HEAD);
+      ringBell(bell);
       off += n;
     }
+    return true;
+  }
+
+  write.close = () => {
+    Atomics.store(h, CLOSED, 1);
+    Atomics.notify(h, HEAD);
+    ringBell(bell);
   };
+  return write;
 }
 
 /** main-thread side: push keys, resize, interrupt, close; an abort of signal is interrupt() */
-export function ringPusher(sab, signal) {
+export function ringPusher(sab, signal, bell) {
   const { h, d } = ringViews(sab);
   const interrupt = () => {
     Atomics.store(h, INTR, 1);
     Atomics.notify(h, HEAD);
+    ringBell(bell);
   };
   if(signal) signal.aborted ? interrupt() : signal.addEventListener("abort", interrupt, { once: true });
   function push(bytes) {
@@ -644,6 +673,7 @@ export function ringPusher(sab, signal) {
       Atomics.add(h, HEAD, n);
     }
     Atomics.notify(h, HEAD);
+    ringBell(bell);
   }
 
   return {
@@ -660,6 +690,7 @@ export function ringPusher(sab, signal) {
       Atomics.store(h, CLOSED, 1);
       Atomics.notify(h, HEAD);
       Atomics.notify(h, TAIL);
+      ringBell(bell);
     },
   };
 }
@@ -1051,6 +1082,7 @@ export function createHost(opts = {}) {
     onStderr = opts.onStderr;
   const size = { rows: (opts.size && opts.size.rows) || 24, cols: (opts.size && opts.size.cols) || 80 };
   const sleepMs = makeSleeper();
+  const bell = opts.bell || null;
   let lastMono = 0n;
   /* one tty per host (termios, discipline), shared by tty:true instances */
   /* onPersist(snapshot) runs when the guest waits for input and when it ends, if the tree changed */
@@ -1103,6 +1135,13 @@ export function createHost(opts = {}) {
       while(fds.has(n)) n++;
       fds.set(n, f);
       return n;
+    }
+
+    /* p = {read?: {read, ready, available, close?}, write?: (bytes) => bool with .close?}; returns the fd.
+     * a read end needs opts.bell, the host waits for it in poll_oneoff */
+    function addPipe(p) {
+      if(p.read && !bell) throw new Error("wasi-host: a pipe with a read end needs opts.bell");
+      return allocFd({ node: null, offset: 0, flags: 0, pipe: p });
     }
 
     function envList() {
@@ -1178,6 +1217,14 @@ export function createHost(opts = {}) {
           out.push({ s, error: E.EBADF, nbytes: 0n });
           continue;
         }
+        if(f.pipe) {
+          /* a write end is always ready: write() may wait for the reader when the ring is full */
+          const p = s.tag === 1 ? f.pipe.read : f.pipe.write;
+          if(!p) out.push({ s, error: E.EBADF, nbytes: 0n });
+          else if(s.tag === 2) out.push({ s, error: 0, nbytes: 0n });
+          else if(p.ready(0)) out.push({ s, error: 0, nbytes: BigInt(p.available()) });
+          continue;
+        }
         if(!f.node || f.node.type === "char") {
           out.push({ s, error: E.EBADF, nbytes: 0n });
           continue;
@@ -1235,7 +1282,11 @@ export function createHost(opts = {}) {
 
       fd_close(fd) {
         if(fd <= 3) return 0;
-        getFd(fd);
+        const f = getFd(fd);
+        if(f.pipe) {
+          if(f.pipe.read && f.pipe.read.close) f.pipe.read.close();
+          if(f.pipe.write && f.pipe.write.close) f.pipe.write.close();
+        }
         fds.delete(fd);
         return 0;
       },
@@ -1245,8 +1296,8 @@ export function createHost(opts = {}) {
           d = dv();
         chk(u8(), ptr, 24);
         u8().fill(0, ptr, ptr + 24);
-        const rights = fd <= 2 ? STDIO_RIGHTS : ALL_RIGHTS;
-        d.setUint8(ptr, fd <= 2 ? 2 : filetype(f.node));
+        const rights = fd <= 2 || f.pipe ? STDIO_RIGHTS : ALL_RIGHTS;
+        d.setUint8(ptr, fd <= 2 ? 2 : filetype(f.node)); /* a pipe has no node: unknown, so isatty() is false */
         d.setUint16(ptr + 2, f.flags & 0xffff, true);
         d.setBigUint64(ptr + 8, rights, true);
         d.setBigUint64(ptr + 16, rights, true);
@@ -1264,6 +1315,7 @@ export function createHost(opts = {}) {
         chk(u8(), ptr, 64);
         u8().fill(0, ptr, ptr + 64);
         if(fd <= 2) writeFilestat(dv(), ptr, { type: "char", ino: fd, size: 0, ...stamp() }, DEV_TTY);
+        else if(f.pipe) writeFilestat(dv(), ptr, { type: "pipe", ino: fd, size: 0, ...stamp() }, DEV_PIPE);
         else writeFilestat(dv(), ptr, f.node, DEV_VFS);
         return 0;
       },
@@ -1311,6 +1363,13 @@ export function createHost(opts = {}) {
             /* a pending interrupt with no data gives EINTR (POSIX) */
             if(data.length === 0 && tty.flag.peek()) return E.EINTR;
           }
+        } else if(f.pipe) {
+          if(!f.pipe.read) return E.EBADF;
+          const nb = (f.flags & NONBLOCK) !== 0;
+          /* null is EOF, an empty result on a non-blocking read is EAGAIN */
+          data = total === 0 ? EMPTY : f.pipe.read.read(total, nb ? 0 : -1);
+          if(data === null) data = EMPTY;
+          else if(data.length === 0 && nb && total > 0) return E.EAGAIN;
         } else {
           data = readRegular(f, total, f.offset);
           f.offset += data.length;
@@ -1324,7 +1383,7 @@ export function createHost(opts = {}) {
         const f = getFd(fd),
           d = dv(),
           m = u8();
-        if(fd <= 2) return E.ESPIPE;
+        if(fd <= 2 || f.pipe) return E.ESPIPE;
         const iov = iovList(d, m, iovs, iovsLen);
         let total = 0;
         for(const x of iov) total += x.len;
@@ -1345,6 +1404,9 @@ export function createHost(opts = {}) {
           else if(fd === 1 ? onStdout : onStderr) (fd === 1 ? onStdout : onStderr)(bytes);
         } else if(fd === 0) {
           return E.EBADF; /* stdin is not writable */
+        } else if(f.pipe) {
+          if(!f.pipe.write) return E.EBADF;
+          if(f.pipe.write(bytes) === false) return E.EPIPE;
         } else {
           if(!f.node) return E.EBADF;
           if(f.node.type === "dir") return E.EISDIR;
@@ -1359,7 +1421,7 @@ export function createHost(opts = {}) {
 
       fd_seek(fd, offset, whence, newoffsetPtr) {
         const f = getFd(fd);
-        if(fd <= 2) return E.ESPIPE;
+        if(fd <= 2 || f.pipe) return E.ESPIPE;
         if(whence > 2) return E.EINVAL;
         const end = f.node && f.node.type === "file" ? f.node.size : 0;
         const base = whence === 0 ? 0 : whence === 1 ? f.offset : end;
@@ -1507,7 +1569,10 @@ export function createHost(opts = {}) {
             subs.push({ userdata, tag, fd: d.getUint32(p + 16, true) });
           } else return E.EINVAL;
         }
+        const pipeWait = subs.some(s => s.tag === 1 && fds.get(s.fd) && fds.get(s.fd).pipe);
         for(;;) {
+          /* read before the check: a ring rung in between changes the cell, so the wait below returns at once */
+          const seen = bell ? Atomics.load(bell, 0) : 0;
           const ready = readyList(subs);
           if(ready.length) {
             chk(m, outPtr, ready.length * 32);
@@ -1529,7 +1594,14 @@ export function createHost(opts = {}) {
             if(s.tag === 0) ms = Math.min(ms, Number(s.deadline - clockNs(s.id)) / 1e6);
           }
           const fd0 = isTty && subs.some(s => s.tag === 1 && s.fd === 0);
-          if(fd0) {
+          if(pipeWait) {
+            /* pipes, and the tty ring too when it was given the same bell */
+            Atomics.wait(bell, 0, seen, ms === Infinity ? Infinity : Math.max(0, ms));
+            if(isTty && tty.flag.peek()) {
+              d.setUint32(neventsPtr, 0, true);
+              return E.EINTR;
+            }
+          } else if(fd0) {
             tty.ready(ms === Infinity ? -1 : Math.max(0, ms));
             if(tty.flag.peek()) {
               d.setUint32(neventsPtr, 0, true);
@@ -1598,7 +1670,7 @@ export function createHost(opts = {}) {
           },
         };
 
-    const inst = { instance: null, exports: null, memory: null, wasi, tty: ttyApi, start, initialize };
+    const inst = { instance: null, exports: null, memory: null, wasi, tty: ttyApi, start, initialize, addPipe };
     /* o.signal: an abort is a Ctrl-C (the interrupt flag), for as long as start() runs */
     const onAbort = () => tty.flag.raise();
     function start() {

@@ -256,11 +256,11 @@ shish sessions.
 
 ```
 createVfs(init?)                       -> Vfs
-createHost({vfs, input, onStdout, onStderr, size})  -> Host        size = {rows, cols}, default {rows:24, cols:80}
+createHost({vfs, input, onStdout, onStderr, size, bell})  -> Host   size = {rows, cols}, default {rows:24, cols:80}; bell: 7.12
 scriptedInput(items)                   -> Input      test helper, see 7.7
 ringInput(sab)                         -> Input      Worker side: reads the input ring
-ringOutput(sab)                        -> (bytes: Uint8Array) => void    Worker side: blocking write to the output ring
-ringPusher(sab, signal?)               -> {push(bytes), resize(rows, cols), interrupt(), close()}   main-thread side; an abort of signal is interrupt()
+ringOutput(sab, bell?)                 -> (bytes: Uint8Array) => boolean Worker side: blocking write to the output ring; false once the reader closed it; .close() is EOF
+ringPusher(sab, signal?, bell?)         -> {push(bytes), resize(rows, cols), interrupt(), close()}   main-thread side; an abort of signal is interrupt()
 ringDrain(sab, cb)                     -> {stop()}   main-thread side: calls cb(Uint8Array) for new output bytes
 ```
 
@@ -533,3 +533,31 @@ placeholders, no TODOs, then the list of assumptions. Do not change names, signa
 offsets or the ring layout. Mentally run every test of section 7.10 against your code before answering.
 SPECIFICATION:
 ```
+
+### 7.12 Pipe fds and the bell (host to host, e.g. quickjs.wasm reading a shish-web.wasm in another Worker)
+
+A guest can own more fds than fd 0 to 2 that are rings to another host. They are made after `spawn()` and before
+`start()`, and also later (from an import):
+
+```
+inst.addPipe({read?, write?}) -> fd      the next free fd, from 4 up
+  read   = ringInput(sab)                {read(max, timeoutMs), ready(timeoutMs), available(), close()}
+  write  = ringOutput(sab, bell?)        (bytes) => boolean, .close()
+createHost({bell})                       bell = Int32Array(new SharedArrayBuffer(4)), one per host
+```
+
+| call | on a pipe |
+|---|---|
+| `fd_read` | blocks for data; null from the ring is EOF (0 bytes); with `NONBLOCK`, no data is `EAGAIN` |
+| `fd_write` | blocks while the ring is full; a closed ring is `EPIPE` |
+| `fd_close` | closes both ends it holds: the reader of its write end sees EOF, the writer of its read end gets `EPIPE` |
+| `fd_fdstat_get` | filetype 0 (unknown) with the stdio rights (no seek): `isatty()` is false |
+| `fd_seek`, `fd_pread` | `ESPIPE` |
+| `poll_oneoff` | a read subscription is ready when data is queued or the ring is closed (`nbytes` = bytes queued, 0 at EOF); a write subscription is always ready |
+
+The bell is how `poll_oneoff` waits for several rings at once: every writer into a ring this host reads rings the same
+bell (`ringOutput(sab, bell)`, `ringPusher(sab, signal, bell)`), and the host waits on the bell value it read before
+checking the rings, so a ring written in between wakes it at once. A read end without `opts.bell` is refused. If the
+tty input ring is polled together with pipes, its pusher must get the same bell or the wait never ends. Not covered:
+a blocking `fd_read` on a pipe is not interrupted by the tty interrupt flag (poll first), a write subscription does
+not check free space, and a non-tty guest's fd 0 is still EOF (it cannot be a pipe yet).

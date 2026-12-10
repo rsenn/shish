@@ -1463,6 +1463,11 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
     character-device type, now tested), task 3 as `tests/web-tty.test.js` (13 screen tests with a small terminal model in
     `tests/wasi-host-tty-lib.js`; it found that the arrow keys did nothing on wasm32, fixed in `term_ansi`). Still open: a browser check of the
     whole page (`rsenn` session), Ctrl-C while an external or background job runs (none exist on wasi).
+  - **Pipe fds between two hosts done 2026-12-10** (`inst.addPipe({read, write})`, `createHost({bell})`, `poll_oneoff` over several rings;
+    `doc/wasi-host.md` 7.12, `tests/wasi-host-pipe.test.js`): the base for quickjs.wasm to spawn `shish-web.wasm` in a second Worker, plan in
+    `../qjs-modules/doc/wasm-runtime-bridge.md`. The copy is `../quickjs/web/wasi-host.js` (`sh web/sync-wasi-host.sh`); change this file first,
+    then sync. Open here: a non-tty guest's fd 0 as a pipe (needed for `spawn` with `stdin: 'pipe'`), a blocking pipe read is not interrupted by the
+    tty interrupt flag, write subscriptions do not check free space.
   - **IN PROGRESS: WASIX spike (2026-11-24).** Question: does shish build with `wasixcc` (wasix-libc) and
     run interactively under `wasmer` / webassembly.sh (real tty via `tty_get`/`tty_set`, fork/exec)?
     Order: (1) install `wasixcc` via cargo + toolchain, (2) `cfg-wasix` helper, build, (3) run under wasmer,
