@@ -13,6 +13,7 @@
 #include "../../../lib/str.h"
 #include "../../../lib/byte.h"
 #include "../../../lib/fmt.h"
+#include "../../../lib/alloc.h"
 
 #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
 #include <archive.h>
@@ -322,7 +323,7 @@ tar_each(void* ctxv, const char* src) {
     while(t->members && t->members[n])
       n++;
 
-    if(!(nm = realloc(t->members, (n + 2) * sizeof(char*)))) {
+    if(!(nm = alloc_re(t->members, (n + 2) * sizeof(char*)))) {
       tar_error(t, "tar: out of memory");
       return -1;
     }
@@ -419,7 +420,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
               t->status = 1;
             }
 
-            free(path);
+            alloc_free(path);
           }
         }
 
@@ -617,9 +618,9 @@ tar_finish(void* ctxv) {
   /* t->cwd points into shell_optarg (argv), do not free */
   if(t->members) {
     for(int i = 0; t->members[i]; i++)
-      free(t->members[i]);
+      alloc_free(t->members[i]);
 
-    free(t->members);
+    alloc_free(t->members);
   }
 }
 
