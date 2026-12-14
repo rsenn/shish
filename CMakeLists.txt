@@ -206,16 +206,25 @@ if(CMAKE_SYSTEM_NAME STREQUAL "WASI" OR WASIX)
 endif()
 target_link_libraries(shish PRIVATE libshell ${LIBOWFAT_LIBRARY} ${MATH_LIBRARY} ${ELECTRICFENCE_LIBRARY})
 
-if(BUILTIN_COMPRESS OR BUILTIN_UNCOMPRESS)
+if(BUILTIN_COMPRESS OR BUILTIN_UNCOMPRESS OR BUILTIN_TAR)
   include(cmake/LibArchive.cmake)
 
   configure_libarchive_builtin()
 
   # Link libarchive if the feature is enabled
   target_link_libraries(shish PRIVATE ${LIBARCHIVE_LIBRARIES})
-    
+  target_link_libraries(libshell PUBLIC ${LIBARCHIVE_LIBRARIES})
+
   # If you want to support optional compilation blocks in your source files:
   target_compile_definitions(shish PRIVATE HAVE_LIBARCHIVE=1)
+  # the builtins (src/builtin/**) are compiled into libshell, so it needs the
+  # same macro or their libarchive code is compiled out
+  target_compile_definitions(libshell PUBLIC HAVE_LIBARCHIVE=1)
+
+  # builtin_tar.c (compiled into libshell) includes the libarchive headers directly
+  if(LIBARCHIVE_INCLUDE_DIRS)
+    target_include_directories(libshell PUBLIC ${LIBARCHIVE_INCLUDE_DIRS})
+  endif()
 
   # libarchive has no process-spawning code without fork
   if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
@@ -319,7 +328,7 @@ if(BUILD_PHALANX_REACTOR)
   set_target_properties(shish-reactor PROPERTIES SUFFIX ".wasm")
 
   # same libarchive wiring as the shish target above
-  if(BUILTIN_COMPRESS OR BUILTIN_UNCOMPRESS)
+  if(BUILTIN_COMPRESS OR BUILTIN_UNCOMPRESS OR BUILTIN_TAR)
     target_link_libraries(shish-reactor PRIVATE ${LIBARCHIVE_LIBRARIES})
     target_compile_definitions(shish-reactor PRIVATE HAVE_LIBARCHIVE=1)
     target_sources(shish-reactor PRIVATE src/wasi/archive_fork.c)

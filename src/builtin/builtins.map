@@ -96,6 +96,7 @@ timeout     core/builtin_timeout.c          x   -
 times       builtin_times.c                 m   -
 touch       core/builtin_touch.c            x   -
 trap        builtin_trap.c                  m   -
+tar         extra/builtin_tar.c             x   -
 tr          filter/builtin_tr.c             x   -
 true        core/builtin_true.c             d   -
 type        builtin_type.c                  m   -

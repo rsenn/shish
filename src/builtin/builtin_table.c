@@ -284,6 +284,9 @@
 #ifndef BUILTIN_WHICH
 #define BUILTIN_WHICH 0
 #endif
+#ifndef BUILTIN_TAR
+#define BUILTIN_TAR 0
+#endif
 
 /* builtin lookup table
  * ----------------------------------------------------------------------- */
@@ -697,6 +700,9 @@ struct builtin_cmd builtin_table[] = {
 #endif
 #ifndef LIBARCHIVE_NO_LZO
     {"lzopcat", &builtin_uncompress, B_DEFAULT, "[file...]", help_uncompress, &uncompress_filter},
+#endif
+#if BUILTIN_TAR
+    {"tar", &builtin_tar, B_DEFAULT, "[-c|-x|-t] [-v] [-C dir] -f file [member...]", help_tar, &filter_tar},
 #endif
 #ifndef LIBARCHIVE_NO_GZIP
     {"gunzip", &builtin_uncompress, B_DEFAULT, "[-cdfhk] [file...]", help_uncompress, &compress_filter},

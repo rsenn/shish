@@ -1564,6 +1564,15 @@ be a filter, a category, and the source file it should share with its relatives:
   logname printenv`, about 250 lines), then `tac truncate mkfifo nice nohup cksum`, then the text filters (`expand
   unexpand fold comm base64 base32`), then `pathchk du df` (`du` on `lib/walk`), and `dd od pr join csplit stty`
   last. By the standard-container value, after the one-liners: `du df dd base64 mountpoint flock setsid`.
+- archives on libarchive (v3.7.7, already linked via `BUILTIN_LIBARCHIVE`/`ENABLE_ALL_BUILTINS`; the `compress`
+  and `uncompress` family switches reuse the same table). Entry-based builtins, not `filter_drain()` citizens:
+  `tar` (`archive_write_set_format_pax|u_star|gnutar|v7`), `cpio` (`newc|odc|binary`), `zip`, plus an autodetect
+  `extract`/`list` reader (`archive_read_set_format(NULL)` over the vendored readers). Credible first set:
+  tar, cpio, zip; read-only extras free since they already compile in: 7z, ar, shar, mtree, xar, iso9660, rpm,
+  cab, msdos. Constraints: `cmake/deps/BuildLibArchive.cmake` gates codecs only (`LIBARCHIVE_GZIP|BZIP2|LZ4|LZMA|ZSTD|LZO`
+  → `LIBARCHIVE_NO_*`), no per-format toggles; all writers compose with the filter table (`-z -j -Z` free);
+  zip writes traditional encryption only (check 3.7 notes before promising AES/zip64); 7z reads have no
+  encrypted-7z support; cfg-wasi builds force all codecs on, keep that invariant.
 - procps, Linux only: done `ps pgrep pkill skill snice free vmstat uptime`; left `pidwait pmap pwdx slabtop tload
   top w watch sysctl`. Gaps in what exists: `ps -x -a -C --sort` and `etime`; `stat` `Birth:`, `--printf`, `-t`,
   `-f`; `seq` floats and `-f`; `free -s -c` (the delay is not implemented); `vmstat -m -d -t`; `skill -i`

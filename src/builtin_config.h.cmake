@@ -28,6 +28,7 @@
 #cmakedefine BUILTIN_SET          @BUILD_BUILTIN_SET@
 #cmakedefine BUILTIN_SHIFT        @BUILD_BUILTIN_SHIFT@
 #cmakedefine BUILTIN_SOURCE       @BUILD_BUILTIN_SOURCE@
+#cmakedefine BUILTIN_TAR          @BUILD_BUILTIN_TAR@
 #cmakedefine BUILTIN_TEST         @BUILD_BUILTIN_TEST@
 #cmakedefine BUILTIN_TRUE         @BUILD_BUILTIN_TRUE@
 #cmakedefine BUILTIN_TYPE         @BUILD_BUILTIN_TYPE@
