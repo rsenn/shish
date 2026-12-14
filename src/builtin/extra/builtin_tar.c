@@ -12,20 +12,15 @@
 #include "../../../lib/shell.h"
 #include "../../../lib/str.h"
 #include "../../../lib/byte.h"
+#include "../../../lib/fmt.h"
 
 #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
 #include <archive.h>
 #include <archive_entry.h>
 #endif
 
-#include <unistd.h>
-#include <sys/stat.h>
-#include <fcntl.h>
-#include <stdio.h>
 #include <stdarg.h>
 #include <errno.h>
-#include <stdlib.h>
-#include <time.h>
 
 /* ------------------------------------------------------------------ */
 /* context carried through the filter */
@@ -82,13 +77,41 @@ const struct builtin_filter filter_tar = {&tar_ops};
 /* ------------------------------------------------------------------ */
 /* helpers */
 
+/* Minimal error printer. Every tar_error() call site uses %s only, so we
+ * handle just that conversion and emit via write(2, ...) — no stdio. */
 static void
 tar_error(struct tar_ctx* t, const char* fmt, ...) {
+  char buf[1024];
+  size_t pos = 0;
   va_list ap;
   va_start(ap, fmt);
-  vfprintf(stderr, fmt, ap);
+
+  for(const char* f = fmt; *f && pos < sizeof(buf) - 1; f++) {
+    if(*f == '%' && f[1] == 's') {
+      const char* s;
+
+      if(!(s = va_arg(ap, const char*)))
+        s = "(null)";
+
+      size_t slen = str_len(s), avail = sizeof(buf) - 1 - pos;
+
+      if(slen > avail)
+        slen = avail;
+
+      byte_copy(buf + pos, slen, s);
+      pos += slen;
+      f++; /* skip 's' */
+    } else {
+      buf[pos++] = *f;
+    }
+  }
+
   va_end(ap);
-  fputc('\n', stderr);
+
+  if(pos < sizeof(buf) - 1)
+    buf[pos++] = '\n';
+
+  write(STDERR_FILENO, buf, pos);
   t->status = 2;
 }
 
@@ -261,8 +284,10 @@ tar_option(void* ctxv, int ch) {
         tar_error(t, "tar: only one of -c, -x, -t allowed");
         return -1;
       }
+
       t->mode = ch;
       break;
+
     case 'v': t->verbose = 1; break;
     case 'C': t->cwd = shell_optarg; break;
     case 'f':
@@ -274,6 +299,7 @@ tar_option(void* ctxv, int ch) {
         t->fd = -3; /* file mode, path stored in archive_path */
       }
       break;
+
     case '0': t->null_input = 1; break;
     default: tar_error(t, "tar: usage: tar [-c|-x|-t] [-v] [-C dir] -f file [member...]"); return -1;
   }
@@ -352,10 +378,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
   const char* p;
   ssize_t n;
 
-#if !defined(HAVE_LIBARCHIVE) || !HAVE_LIBARCHIVE
-  return 0;
-#endif
-
+#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
   if(t->mode == 'c') {
     /* create mode: read file list from upstream, add files to archive */
     if(t->finished)
@@ -504,12 +527,69 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
         int64_t size = archive_entry_size(entry);
         time_t mtime = archive_entry_mtime(entry);
         struct tm* tm = localtime(&mtime);
-        char ts[32];
+        char line[1024], ts[32], *w = line, *end = line + sizeof(line) - 1;
+
         strftime(ts, sizeof(ts), "%b %d %H:%M", tm);
-        static char line[1024];
-        snprintf(line, sizeof(line), "%06o %lld %s %s\n", mode & 0777, (long long)size, ts, name);
+
+        /* permissions: 6-digit zero-padded octal */
+        {
+          char obuf[FMT_8LONG];
+          size_t olen = fmt_8long(obuf, (unsigned long)(mode & 0777));
+
+          for(size_t z = olen; z < 6 && w < end; z++)
+            *w++ = '0';
+
+          if((size_t)(end - w) >= olen) {
+            byte_copy(w, olen, obuf);
+            w += olen;
+          }
+        }
+
+        if(w < end)
+          *w++ = ' ';
+
+        /* size in decimal */
+        {
+          char sbuf[FMT_LONG];
+          size_t slen = fmt_longlong(sbuf, (int64)size);
+
+          if((size_t)(end - w) >= slen) {
+            byte_copy(w, slen, sbuf);
+            w += slen;
+          }
+        }
+
+        if(w < end)
+          *w++ = ' ';
+
+        /* mtime: "%b %d %H:%M" */
+        {
+          size_t tlen = str_len(ts);
+
+          if((size_t)(end - w) >= tlen) {
+            byte_copy(w, tlen, ts);
+            w += tlen;
+          }
+        }
+
+        if(w < end)
+          *w++ = ' ';
+
+        /* name */
+        {
+          size_t nlen = str_len(name);
+          size_t avail = (size_t)(end - w);
+          if(nlen > avail)
+            nlen = avail;
+          byte_copy(w, nlen, name);
+          w += nlen;
+        }
+
+        if(w < end)
+          *w++ = '\n';
+
         *unit = line;
-        *len = str_len(line);
+        *len = (size_t)(w - line);
         return 1;
       } else {
         *unit = name;
@@ -521,6 +601,9 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
     archive_read_data_skip(t->ar);
     return 1; /* continue to next entry */
   }
+#endif
+
+  return 0;
 }
 
 /* ------------------------------------------------------------------ */
