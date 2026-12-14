@@ -10,13 +10,14 @@
 #include "../../fdtable.h"
 #include "../../../lib/open.h"
 #include "../../../lib/shell.h"
+#include "../../../lib/str.h"
+#include "../../../lib/byte.h"
 
 #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
 #include <archive.h>
 #include <archive_entry.h>
 #endif
 
-#include <string.h>
 #include <unistd.h>
 #include <sys/stat.h>
 #include <fcntl.h>
@@ -26,28 +27,28 @@
 #include <stdlib.h>
 #include <time.h>
 
-/* ────────────────────────────────────────────────────────────────── */
+/* ------------------------------------------------------------------ */
 /* context carried through the filter */
 
 struct tar_ctx {
-  struct filter_in in;      /* MUST BE FIRST: filter input state */
-  struct archive* ar;       /* libarchive handle */
-  int mode;                 /* 'c' create, 'x' extract, 't' list */
-  int verbose;              /* -v */
-  int fd;                   /* archive fd: -1=stdio, -3=file (path in archive_path), >=0=open fd */
-  char* cwd;                /* -C directory (or NULL), points into argv - do not free */
-  char* archive_path;       /* archive file path for -f file (points into argv) */
-  char* old_cwd;            /* saved cwd for -C restore (must free) */
-  char** members;           /* member operands (for -x/-t), NULL-terminated */
-  int null_input;           /* -0 / --null : NUL-delimited file list only */
-  int status;               /* final exit status */
-  int create_done;          /* create: archive finalised and emitted */
-  int started;              /* create: started writing */
-  int finished;             /* extract/list: finished reading */
-  int had_error;            /* error flag */
+  struct filter_in in; /* MUST BE FIRST: filter input state */
+  struct archive* ar;  /* libarchive handle */
+  int mode;            /* 'c' create, 'x' extract, 't' list */
+  int verbose;         /* -v */
+  int fd;              /* archive fd: -1=stdio, -3=file (path in archive_path), >=0=open fd */
+  char* cwd;           /* -C directory (or NULL), points into argv - do not free */
+  char* archive_path;  /* archive file path for -f file (points into argv) */
+  char* old_cwd;       /* saved cwd for -C restore (must free) */
+  char** members;      /* member operands (for -x/-t), NULL-terminated */
+  int null_input;      /* -0 / --null : NUL-delimited file list only */
+  int status;          /* final exit status */
+  int create_done;     /* create: archive finalised and emitted */
+  int started;         /* create: started writing */
+  int finished;        /* extract/list: finished reading */
+  int had_error;       /* error flag */
 };
 
-/* ────────────────────────────────────────────────────────────────── */
+/* ------------------------------------------------------------------ */
 /* forward */
 
 static int tar_setup(void* ctxv);
@@ -60,7 +61,7 @@ static int tar_each(void* ctxv, const char* src);
 static int tar_add_file_to_archive(struct tar_ctx* t, const char* path);
 #endif
 
-/* ────────────────────────────────────────────────────────────────── */
+/* ------------------------------------------------------------------ */
 /* filter_ops table */
 
 const struct filter_ops tar_ops = {
@@ -78,7 +79,7 @@ const struct filter_ops tar_ops = {
 FILTER_BUILTIN(tar)
 const struct builtin_filter filter_tar = {&tar_ops};
 
-/* ────────────────────────────────────────────────────────────────── */
+/* ------------------------------------------------------------------ */
 /* helpers */
 
 static void
@@ -101,55 +102,50 @@ tar_open_archive(struct tar_ctx* t) {
   int r;
 
   if(t->mode == 'c') {
-    ar = archive_write_new();
-    if(!ar) {
+    if(!(ar = archive_write_new())) {
       tar_error(t, "tar: archive_write_new failed");
       return -1;
     }
-    r = archive_write_set_format_pax_restricted(ar);
-    if(r != ARCHIVE_OK) {
+
+    if((r = archive_write_set_format_pax_restricted(ar)) != ARCHIVE_OK) {
       tar_error(t, "tar: set format failed: %s", archive_error_string(ar));
       archive_write_free(ar);
       return -1;
     }
-    if(t->fd >= 0) {
-      r = archive_write_open_fd(ar, t->fd);
-    } else {
-      r = archive_write_open_fd(ar, STDOUT_FILENO);
-    }
+
+    r = archive_write_open_fd(ar, t->fd >= 0 ? t->fd : STDOUT_FILENO);
   } else {
-    ar = archive_read_new();
-    if(!ar) {
+    if(!(ar = archive_read_new())) {
       tar_error(t, "tar: archive_read_new failed");
       return -1;
     }
-    r = archive_read_support_format_all(ar);
-    if(r != ARCHIVE_OK) {
+
+    if((r = archive_read_support_format_all(ar)) != ARCHIVE_OK) {
       tar_error(t, "tar: support format failed: %s", archive_error_string(ar));
       archive_read_free(ar);
       return -1;
     }
-    r = archive_read_support_filter_all(ar);
-    if(r != ARCHIVE_OK) {
+
+    if((r = archive_read_support_filter_all(ar)) != ARCHIVE_OK) {
       tar_error(t, "tar: support filter failed: %s", archive_error_string(ar));
       archive_read_free(ar);
       return -1;
     }
-    if(t->fd >= 0) {
-      r = archive_read_open_fd(ar, t->fd, 10240);
-    } else {
-      r = archive_read_open_fd(ar, STDIN_FILENO, 10240);
-    }
+
+    r = archive_read_open_fd(ar, t->fd >= 0 ? t->fd : STDIN_FILENO, 10240);
   }
 
   if(r != ARCHIVE_OK) {
     tar_error(t, "tar: open archive failed: %s", archive_error_string(ar));
+
     if(t->mode == 'c')
       archive_write_free(ar);
     else
       archive_read_free(ar);
+
     return -1;
   }
+
   t->ar = ar;
   return 0;
 #endif
@@ -166,6 +162,7 @@ tar_close_archive(struct tar_ctx* t) {
       archive_read_close(t->ar);
       archive_read_free(t->ar);
     }
+
     t->ar = NULL;
   }
 #endif
@@ -177,15 +174,16 @@ tar_close_archive(struct tar_ctx* t) {
  * disk entry, and stream it through the write archive ourselves */
 static int
 tar_add_file_to_archive(struct tar_ctx* t, const char* path) {
-  struct archive* da = archive_read_disk_new();
-  if(!da) {
+  struct archive* da;
+
+  if(!(da = archive_read_disk_new())) {
     tar_error(t, "tar: archive_read_disk_new failed");
     return -1;
   }
 
   int rc = 0;
-  if(archive_read_disk_set_standard_lookup(da) != ARCHIVE_OK ||
-     archive_read_disk_open(da, path) != ARCHIVE_OK) {
+
+  if(archive_read_disk_set_standard_lookup(da) != ARCHIVE_OK || archive_read_disk_open(da, path) != ARCHIVE_OK) {
     tar_error(t, "tar: %s: %s", path, archive_error_string(da));
     rc = -1;
     goto cleanup;
@@ -193,13 +191,16 @@ tar_add_file_to_archive(struct tar_ctx* t, const char* path) {
 
   struct archive_entry* entry;
   char buf[65536];
+
   for(;;) {
-    int r = archive_read_next_header(da, &entry);
-    if(r < 0) {
+    int r;
+
+    if((r = archive_read_next_header(da, &entry)) < 0) {
       tar_error(t, "tar: %s: %s", path, archive_error_string(da));
       rc = -1;
       break;
     }
+
     if(r == ARCHIVE_EOF)
       break;
 
@@ -208,25 +209,31 @@ tar_add_file_to_archive(struct tar_ctx* t, const char* path) {
       rc = -1;
       break;
     }
+
     if(S_ISREG(archive_entry_mode(entry))) {
       for(;;) {
-        la_ssize_t rd = archive_read_data(da, buf, sizeof(buf));
-        if(rd < 0) {
+        la_ssize_t rd;
+
+        if((rd = archive_read_data(da, buf, sizeof(buf))) < 0) {
           tar_error(t, "tar: %s: %s", path, archive_error_string(da));
           rc = -1;
           break;
         }
+
         if(rd == 0)
           break;
+
         if(archive_write_data(t->ar, buf, (size_t)rd) < 0) {
           tar_error(t, "tar: %s: %s", path, archive_error_string(t->ar));
           rc = -1;
           break;
         }
       }
+
       if(rc != 0)
         break;
     }
+
     if(archive_write_finish_entry(t->ar) != ARCHIVE_OK) {
       tar_error(t, "tar: %s: %s", path, archive_error_string(t->ar));
       rc = -1;
@@ -240,7 +247,7 @@ cleanup:
 }
 #endif
 
-/* ────────────────────────────────────────────────────────────────── */
+/* ------------------------------------------------------------------ */
 /* option handler */
 
 static int
@@ -259,7 +266,7 @@ tar_option(void* ctxv, int ch) {
     case 'v': t->verbose = 1; break;
     case 'C': t->cwd = shell_optarg; break;
     case 'f':
-      if(strcmp(shell_optarg, "-") == 0) {
+      if(str_equal(shell_optarg, "-")) {
         t->fd = -1; /* stdio */
         t->archive_path = NULL;
       } else {
@@ -268,43 +275,46 @@ tar_option(void* ctxv, int ch) {
       }
       break;
     case '0': t->null_input = 1; break;
-    default:
-      tar_error(t, "tar: usage: tar [-c|-x|-t] [-v] [-C dir] -f file [member...]");
-      return -1;
+    default: tar_error(t, "tar: usage: tar [-c|-x|-t] [-v] [-C dir] -f file [member...]"); return -1;
   }
+
   return 0;
 }
 
-/* ────────────────────────────────────────────────────────────────── */
+/* ------------------------------------------------------------------ */
 /* each: called once per non-option operand (member names for -x/-t) */
 
 static int
 tar_each(void* ctxv, const char* src) {
   struct tar_ctx* t = (struct tar_ctx*)ctxv;
+
   if(src) {
     /* collect member operands for -x/-t */
     int n = 0;
-    while(t->members && t->members[n]) n++;
-    char** nm = realloc(t->members, (n + 2) * sizeof(char*));
-    if(!nm) {
+    char** nm;
+
+    while(t->members && t->members[n])
+      n++;
+
+    if(!(nm = realloc(t->members, (n + 2) * sizeof(char*)))) {
       tar_error(t, "tar: out of memory");
       return -1;
     }
+
     t->members = nm;
-    t->members[n] = strdup(src);
+    t->members[n] = str_ndup(src, str_len(src));
     t->members[n + 1] = NULL;
   }
+
   return 0;
 }
 
-/* ────────────────────────────────────────────────────────────────── */
-/* setup: validate options and open archive */
-
+/* ------------------------------------------------------------------ *
+ * setup: validate options and open archive                           *
+ * ------------------------------------------------------------------ */
 static int
 tar_setup(void* ctxv) {
   struct tar_ctx* t = (struct tar_ctx*)ctxv;
-  /* filter_init already parsed options and called tar_option for each.
-   * t->in.files now contains the operands (member names). */
 
   if(!t->mode || t->fd == -2) {
     tar_error(t, "tar: usage: tar [-c|-x|-t] [-v] [-C dir] -f file [member...]");
@@ -313,106 +323,15 @@ tar_setup(void* ctxv) {
 
   /* chdir if -C was given, saving getcwd() to restore in tar_finish */
   if(t->cwd) {
-    t->old_cwd = getcwd(NULL, 0);
-    if(!t->old_cwd) {
+    if(!(t->old_cwd = getcwd(NULL, 0))) {
       tar_error(t, "tar: getcwd failed: %s", strerror(errno));
       return -1;
     }
+
     if(chdir(t->cwd) != 0) {
       tar_error(t, "tar: cannot chdir to %s: %s", t->cwd, strerror(errno));
       return -1;
     }
-  }
-
-  /* open the archive */
-  if(t->fd == -1) {
-    /* stdio mode */
-    if(t->mode == 'c') {
-      t->ar = archive_write_new();
-      if(!t->ar) {
-        tar_error(t, "tar: archive_write_new failed");
-        return -1;
-      }
-      if(archive_write_open_fd(t->ar, STDOUT_FILENO) != ARCHIVE_OK) {
-        tar_error(t, "tar: archive_write_open_fd failed: %s", archive_error_string(t->ar));
-        archive_write_free(t->ar);
-        t->ar = NULL;
-        return -1;
-      }
-      if(archive_write_set_format_pax_restricted(t->ar) != ARCHIVE_OK) {
-        tar_error(t, "tar: archive_write_set_format_pax_restricted failed: %s", archive_error_string(t->ar));
-        archive_write_free(t->ar);
-        t->ar = NULL;
-        return -1;
-      }
-    } else {
-      t->ar = archive_read_new();
-      if(!t->ar) {
-        tar_error(t, "tar: archive_read_new failed");
-        return -1;
-      }
-      if(archive_read_support_format_all(t->ar) != ARCHIVE_OK ||
-         archive_read_support_filter_all(t->ar) != ARCHIVE_OK) {
-        tar_error(t, "tar: archive_read support failed: %s", archive_error_string(t->ar));
-        archive_read_free(t->ar);
-        t->ar = NULL;
-        return -1;
-      }
-      if(archive_read_open_fd(t->ar, STDIN_FILENO, 4096) != ARCHIVE_OK) {
-        tar_error(t, "tar: archive_read_open_fd failed: %s", archive_error_string(t->ar));
-        archive_read_free(t->ar);
-        t->ar = NULL;
-        return -1;
-      }
-    }
-  } else {
-    /* file mode */
-    if(t->mode == 'c') {
-      t->ar = archive_write_new();
-      if(!t->ar) {
-        tar_error(t, "tar: archive_write_new failed");
-        return -1;
-      }
-      if(archive_write_open_filename(t->ar, t->archive_path) != ARCHIVE_OK) {
-        tar_error(t, "tar: archive_write_open_filename failed: %s", archive_error_string(t->ar));
-        archive_write_free(t->ar);
-        t->ar = NULL;
-        return -1;
-      }
-      if(archive_write_set_format_pax_restricted(t->ar) != ARCHIVE_OK) {
-        tar_error(t, "tar: archive_write_set_format_pax_restricted failed: %s", archive_error_string(t->ar));
-        archive_write_free(t->ar);
-        t->ar = NULL;
-        return -1;
-      }
-    } else {
-      t->ar = archive_read_new();
-      if(!t->ar) {
-        tar_error(t, "tar: archive_read_new failed");
-        return -1;
-      }
-      if(archive_read_support_format_all(t->ar) != ARCHIVE_OK ||
-         archive_read_support_filter_all(t->ar) != ARCHIVE_OK) {
-        tar_error(t, "tar: archive_read support failed: %s", archive_error_string(t->ar));
-        archive_read_free(t->ar);
-        t->ar = NULL;
-        return -1;
-      }
-      if(archive_read_open_filename(t->ar, t->archive_path, 4096) != ARCHIVE_OK) {
-        tar_error(t, "tar: archive_read_open_filename failed: %s", archive_error_string(t->ar));
-        archive_read_free(t->ar);
-        t->ar = NULL;
-        return -1;
-      }
-    }
-  }
-
-  return 0;
-}
-
-  if(t->cwd && chdir(t->cwd) != 0) {
-    tar_error(t, "tar: cannot chdir to %s: %s", t->cwd, strerror(errno));
-    return -1;
   }
 
   if(tar_open_archive(t) != 0)
@@ -424,7 +343,7 @@ tar_setup(void* ctxv) {
   return 0;
 }
 
-/* ────────────────────────────────────────────────────────────────── */
+/* ------------------------------------------------------------------ */
 /* step: produce/consume one buffer unit */
 
 static int
@@ -442,12 +361,10 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
     if(t->finished)
       return 0;
 
-    if(!t->started) {
+    if(!t->started)
       t->started = 1;
-    }
 
-    n = filter_in_peek(&t->in, &p);
-    if(n < 0) {
+    if((n = filter_in_peek(&t->in, &p)) < 0) {
       t->had_error = 1;
       return 0;
     }
@@ -455,15 +372,20 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
     if(n > 0) {
       /* parse file list (NUL or newline separated) */
       size_t pos = 0;
+
       while(pos < (size_t)n) {
         size_t start = pos;
         char delim = t->null_input ? '\0' : '\n';
+
         while(pos < (size_t)n && p[pos] != delim)
           pos++;
+
         if(pos > start) {
-          char* path = strndup(p + start, pos - start);
-          if(path) {
+          char* path;
+
+          if((path = str_ndup(p + start, pos - start))) {
             struct stat st;
+
             if(stat(path, &st) == 0) {
               if(tar_add_file_to_archive(t, path) != 0) {
                 t->status = 1;
@@ -473,12 +395,15 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
               tar_error(t, "tar: cannot stat %s: %s", path, strerror(errno));
               t->status = 1;
             }
+
             free(path);
           }
         }
+
         if(pos < (size_t)n && p[pos] == delim)
           pos++;
       }
+
       filter_in_skip(&t->in, n);
       return 1; /* more input may come */
     } else {
@@ -489,16 +414,19 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
     }
 
   } else if(t->mode == 'x') {
+    struct archive_entry* entry;
+    int r, match = 0;
+    const char* name;
+
     /* extract mode */
     if(t->finished)
       return 0;
 
-    struct archive_entry* entry;
-    int r = archive_read_next_header(t->ar, &entry);
-    if(r == ARCHIVE_EOF) {
+    if((r = archive_read_next_header(t->ar, &entry)) == ARCHIVE_EOF) {
       t->finished = 1;
       return 0;
     }
+
     if(r != ARCHIVE_OK) {
       tar_error(t, "tar: read header failed: %s", archive_error_string(t->ar));
       t->status = 1;
@@ -506,16 +434,14 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
       return 0;
     }
 
-    const char* name = archive_entry_pathname(entry);
-    if(!name)
+    if(!(name = archive_entry_pathname(entry)))
       return 1;
 
-    int match = 0;
     if(!t->members || !t->members[0]) {
       match = 1;
     } else {
       for(int i = 0; t->members[i]; i++) {
-        if(strcmp(name, t->members[i]) == 0 || strncmp(name, t->members[i], strlen(t->members[i])) == 0) {
+        if(str_equal(name, t->members[i]) || str_diffn(name, t->members[i], str_len(t->members[i])) == 0) {
           match = 1;
           break;
         }
@@ -523,7 +449,9 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
     }
 
     if(match) {
-      if(name[0] == '/' || strstr(name, "..") != NULL) {
+      size_t nlen = str_len(name);
+
+      if(name[0] == '/' || byte_findb(name, nlen, "..", 2) < nlen) {
         tar_error(t, "tar: skipping unsafe path %s", name);
       } else {
         if(archive_read_extract(t->ar, entry, ARCHIVE_EXTRACT_PERM | ARCHIVE_EXTRACT_TIME) != ARCHIVE_OK) {
@@ -536,17 +464,19 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
     }
 
     return 1; /* more members to come */
+  } else {    /* 't' list mode */
+    struct archive_entry* entry;
+    int r, match = 0;
+    const char* name;
 
-  } else { /* 't' list mode */
     if(t->finished)
       return 0;
 
-    struct archive_entry* entry;
-    int r = archive_read_next_header(t->ar, &entry);
-    if(r == ARCHIVE_EOF) {
+    if((r = archive_read_next_header(t->ar, &entry)) == ARCHIVE_EOF) {
       t->finished = 1;
       return 0;
     }
+
     if(r != ARCHIVE_OK) {
       tar_error(t, "tar: read header failed: %s", archive_error_string(t->ar));
       t->status = 1;
@@ -554,16 +484,14 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
       return 0;
     }
 
-    const char* name = archive_entry_pathname(entry);
-    if(!name)
+    if(!(name = archive_entry_pathname(entry)))
       return 1;
 
-    int match = 0;
     if(!t->members || !t->members[0]) {
       match = 1;
     } else {
       for(int i = 0; t->members[i]; i++) {
-        if(strcmp(name, t->members[i]) == 0 || strncmp(name, t->members[i], strlen(t->members[i])) == 0) {
+        if(str_equal(name, t->members[i]) || str_diffn(name, t->members[i], str_len(t->members[i])) == 0) {
           match = 1;
           break;
         }
@@ -581,11 +509,11 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
         static char line[1024];
         snprintf(line, sizeof(line), "%06o %lld %s %s\n", mode & 0777, (long long)size, ts, name);
         *unit = line;
-        *len = strlen(line);
+        *len = str_len(line);
         return 1;
       } else {
         *unit = name;
-        *len = strlen(name);
+        *len = str_len(name);
         return 1;
       }
     }
@@ -595,17 +523,19 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
   }
 }
 
-/* ────────────────────────────────────────────────────────────────── */
+/* ------------------------------------------------------------------ */
 
 static void
 tar_finish(void* ctxv) {
   struct tar_ctx* t = (struct tar_ctx*)ctxv;
   tar_close_archive(t);
   filter_in_close(&t->in);
+
   /* t->cwd points into shell_optarg (argv), do not free */
   if(t->members) {
     for(int i = 0; t->members[i]; i++)
       free(t->members[i]);
+
     free(t->members);
   }
 }
@@ -618,19 +548,18 @@ tar_status(void* ctxv) {
 
 /* help text used by the builtin table */
 
-const char help_tar[] =
-    "    Create, extract, or list tar archives with automatic compression detection.\n"
-    "\n"
-    "    -c              create archive\n"
-    "    -x              extract archive\n"
-    "    -t              list archive contents\n"
-    "    -v              verbose (with -t shows permissions/size/date)\n"
-    "    -C dir          change to directory before operation\n"
-    "    -f file         archive file ('-' for stdio)\n"
-    "    -0              read NUL-terminated file list from stdin (with -c)\n"
-    "    member...       members to extract/list (default all)\n"
-    "\n"
-    "    Examples:\n"
-    "      tar -cf archive.tar dir/\n"
-    "      tar -xf archive.tar.gz\n"
-    "      find . -print0 | tar -c0f archive.tar\n";
+const char help_tar[] = "    Create, extract, or list tar archives with automatic compression detection.\n"
+                        "\n"
+                        "    -c              create archive\n"
+                        "    -x              extract archive\n"
+                        "    -t              list archive contents\n"
+                        "    -v              verbose (with -t shows permissions/size/date)\n"
+                        "    -C dir          change to directory before operation\n"
+                        "    -f file         archive file ('-' for stdio)\n"
+                        "    -0              read NUL-terminated file list from stdin (with -c)\n"
+                        "    member...       members to extract/list (default all)\n"
+                        "\n"
+                        "    Examples:\n"
+                        "      tar -cf archive.tar dir/\n"
+                        "      tar -xf archive.tar.gz\n"
+                        "      find . -print0 | tar -c0f archive.tar\n";

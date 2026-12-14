@@ -134,8 +134,8 @@ int builtin_xargs(int argc, char* argv[]);
 int builtin_uncompress(int argc, char* argv[]);
 int builtin_uncompress_to(int argc, char* argv[], buffer* out);
 int builtin_compress(int argc, char* argv[]);
-int builtin_tar(int argc, char* argv[]);            /* src/builtin/extra/builtin_tar.c */
-void archive_sigchld_hold(int on); /* src/builtin/filter/builtin_uncompress.c */
+int builtin_tar(int argc, char* argv[]); /* src/builtin/extra/builtin_tar.c */
+void archive_sigchld_hold(int on);       /* src/builtin/filter/builtin_uncompress.c */
 
 /* filters: the stream-processing form of a builtin, chained in pipelines without a fork
  * ----------------------------------------------------------------------- */

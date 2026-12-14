@@ -375,7 +375,11 @@ struct builtin_cmd builtin_table[] = {
     {"false", &builtin_false, B_DEFAULT, "", help_false},
 #endif
 #if BUILTIN_FC && BUILTIN_HISTORY
-    {"fc", &builtin_fc, B_DEFAULT, "[-r] [-e editor] [first [last]] | -l [-nr] [first [last]] | -s [old=new] [first]", help_fc},
+    {"fc",
+     &builtin_fc,
+     B_DEFAULT,
+     "[-r] [-e editor] [first [last]] | -l [-nr] [first [last]] | -s [old=new] [first]",
+     help_fc},
 #endif
 #if BUILTIN_FDTABLE
     {"fdtable", &builtin_fdtable, B_DEFAULT, "[-u FD]", help_fdtable},
@@ -608,7 +612,11 @@ struct builtin_cmd builtin_table[] = {
     {"skill", &builtin_skill, B_DEFAULT, "[-finv] [-signal] [-t tty] [-u user] [-p pid] [-c command] ...", help_skill},
 #endif
 #if BUILTIN_SNICE
-    {"snice", &builtin_snice, B_DEFAULT, "[-finv] [+|-]priority [-t tty] [-u user] [-p pid] [-c command] ...", help_snice},
+    {"snice",
+     &builtin_snice,
+     B_DEFAULT,
+     "[-finv] [+|-]priority [-t tty] [-u user] [-p pid] [-c command] ...",
+     help_snice},
 #endif
 #if BUILTIN_UPTIME
     {"uptime", &builtin_uptime, B_DEFAULT, "[-ps]", help_uptime},
@@ -641,11 +649,7 @@ struct builtin_cmd builtin_table[] = {
     {"which", &builtin_which, B_DEFAULT, "[-a] filename ...", help_which},
 #endif
 #if BUILTIN_XARGS
-    {"xargs",
-     &builtin_xargs,
-     B_DEFAULT,
-     "[-0oprtx] [-a FILE] [-d DELIM] [-EILnPs ARG] command [arg...]",
-     help_xargs},
+    {"xargs", &builtin_xargs, B_DEFAULT, "[-0oprtx] [-a FILE] [-d DELIM] [-EILnPs ARG] command [arg...]", help_xargs},
 #endif
 #if BUILTIN_COMPRESS
 #ifndef LIBARCHIVE_NO_GZIP
