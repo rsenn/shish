@@ -1,0 +1,179 @@
+diff --git a/src/archive.h b/src/archive.h
+index 8c495d7a..9e2e5864 100644
+--- a/src/archive.h
++++ b/src/archive.h
+@@ -18,6 +18,9 @@ struct arc_io {
+   struct archive* ar; /* NULL: not open */
+   struct filter_in* in; /* read callback source, NULL for an fd */
+   size_t held;          /* bytes the last callback returned, skipped by the next one */
++  unsigned wr : 1;      /* a writer */
++  char* out;            /* writer without an fd: libarchive's blocks, handed back as one unit */
++  size_t len, cap;
+ };
+ 
+ /* opens io for reading with every format and filter libarchive supports.
+@@ -31,7 +34,28 @@ struct arc_io {
+  * ----------------------------------------------------------------------- */
+ int arc_io_open_read(struct arc_io* io, struct filter_in* in, int fd);
+ 
+-/* closes and frees the libarchive handle; io is zeroed afterwards. safe on a closed io */
++/* creates a writer (nothing is written yet): the caller then sets the format and the
++ * filters on io->ar and calls arc_io_open_write(). allocates the output chunk once
++ * (64 KiB + a block); it is reused for the whole run. 0 ok, -1 failed
++ *
++ *   struct arc_io*  io   zeroed by the caller
++ * ----------------------------------------------------------------------- */
++int arc_io_new_write(struct arc_io* io);
++
++/* opens the writer: fd >= 0 writes there, fd < 0 collects every block in io->out
++ * (io->len bytes), which the caller returns as the unit of its step() and clears
++ * at the start of the next one with arc_io_reset(). 0 ok, -1 failed */
++int arc_io_open_write(struct arc_io* io, int fd);
++
++/* forgets the bytes collected so far (the previous unit is dead once step() runs again) */
++void arc_io_reset(struct arc_io* io);
++
++/* writes the end of the archive (trailer, compressor flush) into the output: the last
++ * state of a step machine, since finish() cannot emit output. 0 ok, -1 failed */
++int arc_io_finish(struct arc_io* io);
++
++/* closes and frees the libarchive handle and the chunk; io is zeroed afterwards.
++ * safe on a closed io */
+ void arc_io_close(struct arc_io* io);
+ 
+ #endif /* HAVE_LIBARCHIVE */
+diff --git a/src/archive/arc_io_close.c b/src/archive/arc_io_close.c
+index 95f104c1..b5d1c15f 100644
+--- a/src/archive/arc_io_close.c
++++ b/src/archive/arc_io_close.c
+@@ -3,15 +3,21 @@
+ #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
+ 
+ #include <archive.h>
++#include "../../lib/alloc.h"
+ #include "../../lib/byte.h"
+ 
+ void
+ arc_io_close(struct arc_io* io) {
+   if(io->ar) {
+-    archive_read_close(io->ar);
+-    archive_read_free(io->ar);
++    if(io->wr)
++      archive_write_free(io->ar); /* closes it if arc_io_finish() did not */
++    else {
++      archive_read_close(io->ar);
++      archive_read_free(io->ar);
++    }
+   }
+ 
++  alloc_free(io->out);
+   byte_zero(io, sizeof(*io));
+ }
+ 
+diff --git a/src/archive/arc_io_finish.c b/src/archive/arc_io_finish.c
+new file mode 100644
+index 00000000..3683dbd9
+--- /dev/null
++++ b/src/archive/arc_io_finish.c
+@@ -0,0 +1,12 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include <archive.h>
++
++int
++arc_io_finish(struct arc_io* io) {
++  return archive_write_close(io->ar) == ARCHIVE_OK ? 0 : -1;
++}
++
++#endif
+diff --git a/src/archive/arc_io_new_write.c b/src/archive/arc_io_new_write.c
+new file mode 100644
+index 00000000..ce491c33
+--- /dev/null
++++ b/src/archive/arc_io_new_write.c
+@@ -0,0 +1,27 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include <archive.h>
++#include "../../lib/alloc.h"
++
++#define ARC_CHUNK (65536 + 10240)
++
++int
++arc_io_new_write(struct arc_io* io) {
++  if(!(io->ar = archive_write_new()))
++    return -1;
++
++  if(!(io->out = alloc(ARC_CHUNK))) {
++    archive_write_free(io->ar);
++    io->ar = NULL;
++    return -1;
++  }
++
++  io->cap = ARC_CHUNK;
++  io->len = 0;
++  io->wr = 1;
++  return 0;
++}
++
++#endif
+diff --git a/src/archive/arc_io_open_write.c b/src/archive/arc_io_open_write.c
+new file mode 100644
+index 00000000..a5a18123
+--- /dev/null
++++ b/src/archive/arc_io_open_write.c
+@@ -0,0 +1,34 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include <archive.h>
++#include "../../lib/alloc.h"
++#include "../../lib/byte.h"
++
++/* appends libarchive's block to the chunk, which grows only for one that does not fit */
++static la_ssize_t
++arc_io_write(struct archive* ar, void* client, const void* buf, size_t n) {
++  struct arc_io* io = client;
++
++  (void)ar;
++
++  if(io->len + n > io->cap) {
++    io->cap = io->len + n;
++    io->out = alloc_re(io->out, io->cap);
++  }
++
++  byte_copy(io->out + io->len, n, buf);
++  io->len += n;
++  return (la_ssize_t)n;
++}
++
++int
++arc_io_open_write(struct arc_io* io, int fd) {
++  return (fd >= 0 ? archive_write_open_fd(io->ar, fd) : archive_write_open(io->ar, io, NULL, arc_io_write, NULL)) ==
++                 ARCHIVE_OK
++             ? 0
++             : -1;
++}
++
++#endif
+diff --git a/src/archive/arc_io_reset.c b/src/archive/arc_io_reset.c
+new file mode 100644
+index 00000000..8d792c49
+--- /dev/null
++++ b/src/archive/arc_io_reset.c
+@@ -0,0 +1,10 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++void
++arc_io_reset(struct arc_io* io) {
++  io->len = 0;
++}
++
++#endif
