@@ -1,0 +1,92 @@
+diff --git a/src/archive.h b/src/archive.h
+index cfea16fb..cf8d014f 100644
+--- a/src/archive.h
++++ b/src/archive.h
+@@ -54,6 +54,16 @@ void arc_io_reset(struct arc_io* io);
+  * state of a step machine, since finish() cannot emit output. 0 ok, -1 failed */
+ int arc_io_finish(struct arc_io* io);
+ 
++/* adds an output compression to a writer made by arc_io_new_write(), before
++ * arc_io_open_write(): name is libarchive's ("gzip" "bzip2" "xz" "compress" "lzma" "lzip" "lzop" "lz4" "zstd"
++ * ...), program a command that filters the stream ("-I PROG"). 0 ok, -1 not supported
++ * (the message is archive_error_string(io->ar)) */
++int arc_filter_by_name(struct arc_io* io, const char* name);
++int arc_filter_by_program(struct arc_io* io, const char* cmd);
++
++/* the filter a file name suffix asks for ("a.tar.gz", "a.tgz" -> "gzip"), NULL: none */
++const char* arc_filter_ext(const char* path);
++
+ /* closes and frees the libarchive handle and the chunk; io is zeroed afterwards.
+  * safe on a closed io */
+ void arc_io_close(struct arc_io* io);
+diff --git a/src/archive/arc_filter_by_name.c b/src/archive/arc_filter_by_name.c
+new file mode 100644
+index 00000000..354a2a51
+--- /dev/null
++++ b/src/archive/arc_filter_by_name.c
+@@ -0,0 +1,12 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include <archive.h>
++
++int
++arc_filter_by_name(struct arc_io* io, const char* name) {
++  return archive_write_add_filter_by_name(io->ar, name) == ARCHIVE_OK ? 0 : -1;
++}
++
++#endif
+diff --git a/src/archive/arc_filter_by_program.c b/src/archive/arc_filter_by_program.c
+new file mode 100644
+index 00000000..593a78ad
+--- /dev/null
++++ b/src/archive/arc_filter_by_program.c
+@@ -0,0 +1,12 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include <archive.h>
++
++int
++arc_filter_by_program(struct arc_io* io, const char* cmd) {
++  return archive_write_add_filter_program(io->ar, cmd) == ARCHIVE_OK ? 0 : -1;
++}
++
++#endif
+diff --git a/src/archive/arc_filter_ext.c b/src/archive/arc_filter_ext.c
+new file mode 100644
+index 00000000..ee88fe79
+--- /dev/null
++++ b/src/archive/arc_filter_ext.c
+@@ -0,0 +1,29 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include "../../lib/str.h"
++
++static const struct {
++  const char *ext, *name;
++} arc_exts[] = {
++    {".gz", "gzip"},   {".tgz", "gzip"},   {".bz2", "bzip2"}, {".tbz2", "bzip2"}, {".tbz", "bzip2"}, {".tb2", "bzip2"},
++    {".xz", "xz"},     {".txz", "xz"},     {".Z", "compress"}, {".taz", "compress"}, {".lzma", "lzma"}, {".tlz", "lzma"},
++    {".lz", "lzip"},   {".lzo", "lzop"},   {".lz4", "lz4"},    {".zst", "zstd"},     {".tzst", "zstd"},
++};
++
++const char*
++arc_filter_ext(const char* path) {
++  size_t n = str_len(path), i;
++
++  for(i = 0; i < sizeof(arc_exts) / sizeof(arc_exts[0]); i++) {
++    size_t e = str_len(arc_exts[i].ext);
++
++    if(n > e && str_equal(path + n - e, arc_exts[i].ext))
++      return arc_exts[i].name;
++  }
++
++  return NULL;
++}
++
++#endif

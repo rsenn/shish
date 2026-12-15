@@ -54,6 +54,16 @@ void arc_io_reset(struct arc_io* io);
  * state of a step machine, since finish() cannot emit output. 0 ok, -1 failed */
 int arc_io_finish(struct arc_io* io);
 
+/* adds an output compression to a writer made by arc_io_new_write(), before
+ * arc_io_open_write(): name is libarchive's ("gzip" "bzip2" "xz" "compress" "lzma" "lzip" "lzop" "lz4" "zstd"
+ * ...), program a command that filters the stream ("-I PROG"). 0 ok, -1 not supported
+ * (the message is archive_error_string(io->ar)) */
+int arc_filter_by_name(struct arc_io* io, const char* name);
+int arc_filter_by_program(struct arc_io* io, const char* cmd);
+
+/* the filter a file name suffix asks for ("a.tar.gz", "a.tgz" -> "gzip"), NULL: none */
+const char* arc_filter_ext(const char* path);
+
 /* closes and frees the libarchive handle and the chunk; io is zeroed afterwards.
  * safe on a closed io */
 void arc_io_close(struct arc_io* io);

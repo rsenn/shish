@@ -1,5 +1,12 @@
 2026-12-16  Roman Senn  <roman.l.senn@gmail.com>
 
+   * src/archive/arc_filter_by_name.c, arc_filter_by_program.c, arc_filter_ext.c, src/archive.h: output compression of the
+     shared archiver layer (doc/tar-plan.md task A8): libarchive's filter by name or by program, and the filter a file name
+     suffix asks for (.tar.gz, .tgz, .txz, .zst ...). The letters (-z -j -J -Z) stay in each builtin's option table. Not used
+     yet; size of shish unchanged
+
+2026-12-16  Roman Senn  <roman.l.senn@gmail.com>
+
    * src/builtin/filter/builtin_tar.c: -c writes through arc_io/arc_add: every step() clears the previous unit, walks at most
      32 KiB worth of slices and returns what libarchive wrote as the unit (the trailer is the last one), so `tar -cf - d |
      tar -tf -`, `tar -cf - d | wc -c` and `tar -cf - d | gzip` work in a chain and memory is bounded for any file size;
