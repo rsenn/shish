@@ -14,6 +14,7 @@
 #include "../var.h"
 #include "../term.h"
 #include <unistd.h>
+#include <errno.h>
 
 struct predicate_data {
   const char* delim;
@@ -156,7 +157,8 @@ const char help_read[] = "    Read a line and split it into variables.\n"
                          "    -n nchars       read at most nchars characters\n"
                          "    -N nchars       read exactly nchars characters, ignoring delim\n"
                          "    -p prompt       print prompt before reading (if input is a tty)\n"
-                         "    -o offset       seek fd to the absolute byte offset first (seekable fds only)\n"
+                         "    -S offset       seek fd before reading: N/+N/-N relative, @N from the start,\n"
+                         "                    ^N from the end (shish extension, not portable)\n"
                          "    -u fd           read from fd instead of stdin\n"
                          "    name            variable(s) to split the input into by $IFS\n";
 
@@ -168,9 +170,9 @@ builtin_read(int argc, char* argv[]) {
   stralloc data;
   struct predicate_data p = {"\n", 1, -1};
   unsigned long offset = 0;
-  int seek = 0;
+  int seek = 0, whence = SEEK_CUR, neg = 0;
 
-  while((c = shell_getopt(argc, argv, "d:n:N:o:p:rsu:")) > 0) {
+  while((c = shell_getopt(argc, argv, "d:n:N:p:rsS:u:")) > 0) {
     switch(c) {
       case 'd':
         p.delim = shell_optarg;
@@ -179,14 +181,29 @@ builtin_read(int argc, char* argv[]) {
 
       case 'N': p.delim = 0; p.ndelim = 0;
       case 'n': scan_int(shell_optarg, &p.nchars); break;
-      case 'o':
-        if(!shell_optarg[0] || scan_ulong(shell_optarg, &offset) != str_len(shell_optarg)) {
+      case 'S': {
+        const char* q = shell_optarg;
+
+        whence = SEEK_CUR;
+        neg = 0;
+
+        if(*q == '@' || *q == '^') {
+          whence = *q == '@' ? SEEK_SET : SEEK_END;
+          q++;
+        } else if(*q == '+' || *q == '-') {
+          neg = *q == '-';
+          q++;
+        }
+
+        /* digits only: a sign after @ or ^ fails here */
+        if(!*q || scan_ulong(q, &offset) != str_len(q)) {
           builtin_errmsg(argv, shell_optarg, "invalid offset");
           return 2;
         }
 
         seek = 1;
         break;
+      }
 
       case 'p': prompt = shell_optarg; break;
       case 'r': raw = 1; break;
@@ -218,13 +235,22 @@ builtin_read(int argc, char* argv[]) {
     
     stralloc_init(&data);
 
-    /* -o: absolute, applied once before the first read. The buffer is
-       emptied first (its read-ahead is stale after the seek); a fd without
-       a real descriptor or a pipe cannot seek: status 2 */
+    /* -S: once, before the first read. The kernel position is ahead of the
+       logical one by the unread buffer bytes, so a relative seek starts
+       from there; the buffer is emptied after it. status 2 on failure */
     if(seek) {
-      if(fdtable[fd]->e < 0 || input->fd != fdtable[fd]->e ||
-         lseek(fdtable[fd]->e, (off_t)offset, SEEK_SET) == (off_t)-1) {
-        builtin_errmsg(argv, "cannot seek", "Illegal seek");
+      off_t off = neg || whence == SEEK_END ? -(off_t)offset : (off_t)offset; /* ^N: N before the end */
+      char msg[15 + FMT_ULONG];
+
+      if(whence == SEEK_CUR && input->fd == fdtable[fd]->e)
+        off -= (off_t)(input->n - input->p);
+
+      errno = ESPIPE;
+
+      if(fdtable[fd]->e < 0 || input->fd != fdtable[fd]->e || lseek(fdtable[fd]->e, off, whence) == (off_t)-1) {
+        byte_copy(msg, 15, "cannot seek fd ");
+        msg[15 + fmt_ulong(msg + 15, (unsigned long)fd)] = 0;
+        builtin_error(argv, msg);
         return 2;
       }
 

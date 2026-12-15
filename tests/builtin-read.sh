@@ -43,22 +43,36 @@ exec 9<&-
 assert_equal "one" "$LINE1" "read -u must read the 1st line from the given fd"
 assert_equal "two" "$LINE2" "read -u must read the 2nd line from the same fd on the next call"
 
-## -o OFFSET: absolute seek before the read
+## -S OFFSET: N/+N/-N relative, @N from the start, ^N from the end
 printf 'abcde\nsecond\n' >"$TMPFILE"
-read -r -o 3 X <"$TMPFILE"
-assert_equal "de" "$X" "read -o 3 must skip three bytes"
+read -r -S 3 X <"$TMPFILE"
+assert_equal "de" "$X" "read -S 3 skips three bytes"
+read -r -S +3 X <"$TMPFILE"
+assert_equal "de" "$X" "read -S +3 is the same as 3"
+read -r -S @6 X <"$TMPFILE"
+assert_equal "second" "$X" "read -S @6 seeks to the absolute offset"
+read -r -S ^7 X <"$TMPFILE"
+assert_equal "second" "$X" "read -S ^7 seeks 7 bytes before the end"
+read -r -S ^0 X <"$TMPFILE"; R=$?
+assert_equal "1" "$R" "read -S ^0 is at EOF: status 1"
+read -r -S @100 X <"$TMPFILE"; R=$?
+assert_equal "1" "$R" "read -S past EOF reads nothing: status 1"
 exec 9<"$TMPFILE"
-read -r -o 6 -u 9 X
-assert_equal "second" "$X" "read -o with -u must seek that fd"
-read -r -o 0 -u 9 X
-assert_equal "abcde" "$X" "read -o is absolute, not relative to the position"
+read -r -S @6 -u 9 X
+assert_equal "second" "$X" "read -S with -u seeks that fd"
+read -r -S @0 -u 9 X
+assert_equal "abcde" "$X" "read -S @0 rewinds"
+read -r -S -6 -u 9 X
+assert_equal "abcde" "$X" "read -S -N goes back from the current position"
+read -r -S 0 -u 9 X
+assert_equal "second" "$X" "two read -S in a row: the buffer is discarded between them"
 exec 9<&-
-read -r -o 100 X <"$TMPFILE"; R=$?
-assert_equal "1" "$R" "read -o past EOF must hit EOF (status 1)"
-echo hi | { read -r -o 1 X 2>/dev/null; R=$?; }
-assert_equal "2" "$R" "read -o on a pipe must fail with status 2"
-read -r -o x X <"$TMPFILE" 2>/dev/null; R=$?
-assert_equal "2" "$R" "read -o with a non-number is a usage error"
+for BAD in @-1 ^-1 @ ^ x '' +; do
+  read -r -S "$BAD" X <"$TMPFILE" 2>/dev/null; R=$?
+  assert_equal "2" "$R" "read -S '$BAD' is a usage error"
+done
+echo hi | { read -r -S 1 X 2>/dev/null; R=$?; }
+assert_equal "2" "$R" "read -S on a pipe fails with status 2"
 
 rm -f "$TMPFILE"
 

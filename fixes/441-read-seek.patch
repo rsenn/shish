@@ -1,0 +1,193 @@
+diff --git a/src/builtin/builtin_read.c b/src/builtin/builtin_read.c
+index 71cb95f1..a6cb25de 100644
+--- a/src/builtin/builtin_read.c
++++ b/src/builtin/builtin_read.c
+@@ -14,6 +14,7 @@
+ #include "../var.h"
+ #include "../term.h"
+ #include <unistd.h>
++#include <errno.h>
+ 
+ struct predicate_data {
+   const char* delim;
+@@ -156,7 +157,8 @@ const char help_read[] = "    Read a line and split it into variables.\n"
+                          "    -n nchars       read at most nchars characters\n"
+                          "    -N nchars       read exactly nchars characters, ignoring delim\n"
+                          "    -p prompt       print prompt before reading (if input is a tty)\n"
+-                         "    -o offset       seek fd to the absolute byte offset first (seekable fds only)\n"
++                         "    -S offset       seek fd before reading: N/+N/-N relative, @N from the start,\n"
++                         "                    ^N from the end (shish extension, not portable)\n"
+                          "    -u fd           read from fd instead of stdin\n"
+                          "    name            variable(s) to split the input into by $IFS\n";
+ 
+@@ -168,9 +170,9 @@ builtin_read(int argc, char* argv[]) {
+   stralloc data;
+   struct predicate_data p = {"\n", 1, -1};
+   unsigned long offset = 0;
+-  int seek = 0;
++  int seek = 0, whence = SEEK_CUR, neg = 0;
+ 
+-  while((c = shell_getopt(argc, argv, "d:n:N:o:p:rsu:")) > 0) {
++  while((c = shell_getopt(argc, argv, "d:n:N:p:rsS:u:")) > 0) {
+     switch(c) {
+       case 'd':
+         p.delim = shell_optarg;
+@@ -179,14 +181,29 @@ builtin_read(int argc, char* argv[]) {
+ 
+       case 'N': p.delim = 0; p.ndelim = 0;
+       case 'n': scan_int(shell_optarg, &p.nchars); break;
+-      case 'o':
+-        if(!shell_optarg[0] || scan_ulong(shell_optarg, &offset) != str_len(shell_optarg)) {
++      case 'S': {
++        const char* q = shell_optarg;
++
++        whence = SEEK_CUR;
++        neg = 0;
++
++        if(*q == '@' || *q == '^') {
++          whence = *q == '@' ? SEEK_SET : SEEK_END;
++          q++;
++        } else if(*q == '+' || *q == '-') {
++          neg = *q == '-';
++          q++;
++        }
++
++        /* digits only: a sign after @ or ^ fails here */
++        if(!*q || scan_ulong(q, &offset) != str_len(q)) {
+           builtin_errmsg(argv, shell_optarg, "invalid offset");
+           return 2;
+         }
+ 
+         seek = 1;
+         break;
++      }
+ 
+       case 'p': prompt = shell_optarg; break;
+       case 'r': raw = 1; break;
+@@ -218,13 +235,22 @@ builtin_read(int argc, char* argv[]) {
+     
+     stralloc_init(&data);
+ 
+-    /* -o: absolute, applied once before the first read. The buffer is
+-       emptied first (its read-ahead is stale after the seek); a fd without
+-       a real descriptor or a pipe cannot seek: status 2 */
++    /* -S: once, before the first read. The kernel position is ahead of the
++       logical one by the unread buffer bytes, so a relative seek starts
++       from there; the buffer is emptied after it. status 2 on failure */
+     if(seek) {
+-      if(fdtable[fd]->e < 0 || input->fd != fdtable[fd]->e ||
+-         lseek(fdtable[fd]->e, (off_t)offset, SEEK_SET) == (off_t)-1) {
+-        builtin_errmsg(argv, "cannot seek", "Illegal seek");
++      off_t off = neg || whence == SEEK_END ? -(off_t)offset : (off_t)offset; /* ^N: N before the end */
++      char msg[15 + FMT_ULONG];
++
++      if(whence == SEEK_CUR && input->fd == fdtable[fd]->e)
++        off -= (off_t)(input->n - input->p);
++
++      errno = ESPIPE;
++
++      if(fdtable[fd]->e < 0 || input->fd != fdtable[fd]->e || lseek(fdtable[fd]->e, off, whence) == (off_t)-1) {
++        byte_copy(msg, 15, "cannot seek fd ");
++        msg[15 + fmt_ulong(msg + 15, (unsigned long)fd)] = 0;
++        builtin_error(argv, msg);
+         return 2;
+       }
+ 
+diff --git a/src/builtin/builtin_table.c b/src/builtin/builtin_table.c
+index 1328c900..04996851 100644
+--- a/src/builtin/builtin_table.c
++++ b/src/builtin/builtin_table.c
+@@ -478,7 +478,7 @@ struct builtin_cmd builtin_table[] = {
+     {"read",
+      &builtin_read,
+      B_DEFAULT,
+-     "[-rs] [-d DELIM] [-n|-N NCHARS] [-o OFFSET] [-p PROMPT] [-t TIMEOUT] [-u FD] [name "
++     "[-rs] [-d DELIM] [-n|-N NCHARS] [-p PROMPT] [-S OFFSET] [-t TIMEOUT] [-u FD] [name "
+      "...]",
+      help_read},
+ #endif
+diff --git a/tests/builtin-read.sh b/tests/builtin-read.sh
+index 7edeb5c6..adf29119 100644
+--- a/tests/builtin-read.sh
++++ b/tests/builtin-read.sh
+@@ -43,22 +43,36 @@ exec 9<&-
+ assert_equal "one" "$LINE1" "read -u must read the 1st line from the given fd"
+ assert_equal "two" "$LINE2" "read -u must read the 2nd line from the same fd on the next call"
+ 
+-## -o OFFSET: absolute seek before the read
++## -S OFFSET: N/+N/-N relative, @N from the start, ^N from the end
+ printf 'abcde\nsecond\n' >"$TMPFILE"
+-read -r -o 3 X <"$TMPFILE"
+-assert_equal "de" "$X" "read -o 3 must skip three bytes"
++read -r -S 3 X <"$TMPFILE"
++assert_equal "de" "$X" "read -S 3 skips three bytes"
++read -r -S +3 X <"$TMPFILE"
++assert_equal "de" "$X" "read -S +3 is the same as 3"
++read -r -S @6 X <"$TMPFILE"
++assert_equal "second" "$X" "read -S @6 seeks to the absolute offset"
++read -r -S ^7 X <"$TMPFILE"
++assert_equal "second" "$X" "read -S ^7 seeks 7 bytes before the end"
++read -r -S ^0 X <"$TMPFILE"; R=$?
++assert_equal "1" "$R" "read -S ^0 is at EOF: status 1"
++read -r -S @100 X <"$TMPFILE"; R=$?
++assert_equal "1" "$R" "read -S past EOF reads nothing: status 1"
+ exec 9<"$TMPFILE"
+-read -r -o 6 -u 9 X
+-assert_equal "second" "$X" "read -o with -u must seek that fd"
+-read -r -o 0 -u 9 X
+-assert_equal "abcde" "$X" "read -o is absolute, not relative to the position"
++read -r -S @6 -u 9 X
++assert_equal "second" "$X" "read -S with -u seeks that fd"
++read -r -S @0 -u 9 X
++assert_equal "abcde" "$X" "read -S @0 rewinds"
++read -r -S -6 -u 9 X
++assert_equal "abcde" "$X" "read -S -N goes back from the current position"
++read -r -S 0 -u 9 X
++assert_equal "second" "$X" "two read -S in a row: the buffer is discarded between them"
+ exec 9<&-
+-read -r -o 100 X <"$TMPFILE"; R=$?
+-assert_equal "1" "$R" "read -o past EOF must hit EOF (status 1)"
+-echo hi | { read -r -o 1 X 2>/dev/null; R=$?; }
+-assert_equal "2" "$R" "read -o on a pipe must fail with status 2"
+-read -r -o x X <"$TMPFILE" 2>/dev/null; R=$?
+-assert_equal "2" "$R" "read -o with a non-number is a usage error"
++for BAD in @-1 ^-1 @ ^ x '' +; do
++  read -r -S "$BAD" X <"$TMPFILE" 2>/dev/null; R=$?
++  assert_equal "2" "$R" "read -S '$BAD' is a usage error"
++done
++echo hi | { read -r -S 1 X 2>/dev/null; R=$?; }
++assert_equal "2" "$R" "read -S on a pipe fails with status 2"
+ 
+ rm -f "$TMPFILE"
+ 
+diff --git a/tests/fixed.sh b/tests/fixed.sh
+index 602942ac..8d701552 100755
+--- a/tests/fixed.sh
++++ b/tests/fixed.sh
+@@ -7158,15 +7158,19 @@ assert_match "$R" "*[0-9]*[0-9]*[0-9]*[0-9]*[0-9]*.[0-9]*.[0-9]*[0-9]*[0-9]*[0-9
+ "$SHISH_SELF" -c 'ps -o nosuchkeyword' >/dev/null 2>&1
+ assert_equal "1" "$?" "ps -o with an unknown keyword is still an error"
+ 
+-## read -o OFFSET seeks the fd before reading
++## read -S OFFSET seeks the fd before reading (relative, @ absolute, ^ from the end)
+ RO=$(mktemp)
+ printf 'abcde\nsecond\n' >"$RO"
+-"$SHISH_SELF" -c 'read -r -o 3 x; echo "$x"' <"$RO" >"$RO.out"
+-assert_equal "de" "$(cat "$RO.out")" "read -o 3 skips three bytes of stdin"
+-"$SHISH_SELF" -c 'exec 7<"$1"; read -r x -u 7; read -r -o 6 -u 7 x; echo "$x"' sh "$RO" >"$RO.out"
+-assert_equal "second" "$(cat "$RO.out")" "read -o seeks -u FD even after an earlier read on it"
+-echo hi | "$SHISH_SELF" -c 'read -r -o 1 x' 2>/dev/null
+-assert_equal "2" "$?" "read -o on a pipe fails with status 2"
++"$SHISH_SELF" -c 'read -r -S 3 x; echo "$x"' <"$RO" >"$RO.out"
++assert_equal "de" "$(cat "$RO.out")" "read -S 3 skips three bytes of stdin"
++"$SHISH_SELF" -c 'exec 7<"$1"; read -r x -u 7; read -r -S @0 -u 7 x; echo "$x"' sh "$RO" >"$RO.out"
++assert_equal "abcde" "$(cat "$RO.out")" "read -S @0 rewinds -u FD after an earlier read"
++"$SHISH_SELF" -c 'read -r -S ^7 x; echo "$x"' <"$RO" >"$RO.out"
++assert_equal "second" "$(cat "$RO.out")" "read -S ^7 seeks from the end"
++"$SHISH_SELF" -c 'read -r -S @-1 x' <"$RO" 2>/dev/null
++assert_equal "2" "$?" "read -S @-1 is a usage error"
++echo hi | "$SHISH_SELF" -c 'read -r -S 1 x' 2>/dev/null
++assert_equal "2" "$?" "read -S on a pipe fails with status 2"
+ rm -f "$RO" "$RO.out"
+ 
+ 
