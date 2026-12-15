@@ -1,12 +1,14 @@
 /*
  * tar builtin — libarchive-backed tar filter.
  *
- * BUILTIN_TAR, extra tier, wired through cmake/LibArchive.cmake.
+ * BUILTIN_TAR, wired through cmake/LibArchive.cmake. -t/-x read the archive from the
+ * filter input (a chain, stdin) through arc_io; doc/tar-plan.md has the plan.
  * The filter entry is tar_filter (sixth column of the table row).
  */
 
 #include "../../builtin.h"
 #include "../../filter.h"
+#include "../../archive.h"
 #include "../../fdtable.h"
 #include "../../../lib/open.h"
 #include "../../../lib/shell.h"
@@ -32,11 +34,13 @@
 struct tar_ctx {
   struct filter_in in; /* MUST BE FIRST: filter input state */
   struct archive* ar;  /* libarchive handle */
+  struct arc_io io;    /* -t/-x: the reader that owns ar */
   int mode;            /* 'c' create, 'x' extract, 't' list */
   int verbose;         /* -v */
   int fd;              /* archive fd: -1=stdio, -3=file (path in archive_path), >=0=open fd */
   char* cwd;           /* -C directory (or NULL), points into argv - do not free */
   stralloc lb;         /* -t: one listed name plus newline */
+  stralloc pb;         /* -x -C: the member name below the directory */
   char** paths;        /* create: operands to add (NULL: read the list from stdin) */
   int afd;             /* fd opened for -f file, closed with the archive */
   char* archive_path;  /* archive file path for -f file (points into argv) */
@@ -148,34 +152,20 @@ tar_open_archive(struct tar_ctx* t) {
 
     r = archive_write_open_fd(ar, t->afd > 0 ? t->afd : t->fd >= 0 ? t->fd : fd_out->e);
   } else {
-    if(!(ar = archive_read_new())) {
-      tar_error(t, "tar: archive_read_new failed");
+    /* -f FILE reads its fd, otherwise the archive is the filter input (stdin, a chain) */
+    if(arc_io_open_read(&t->io, t->afd > 0 ? NULL : &t->in, t->afd) != 0) {
+      tar_error(t, "tar: open archive failed");
       return -1;
     }
 
-    if((r = archive_read_support_format_all(ar)) != ARCHIVE_OK) {
-      tar_error(t, "tar: support format failed: %s", archive_error_string(ar));
-      archive_read_free(ar);
-      return -1;
-    }
-
-    if((r = archive_read_support_filter_all(ar)) != ARCHIVE_OK) {
-      tar_error(t, "tar: support filter failed: %s", archive_error_string(ar));
-      archive_read_free(ar);
-      return -1;
-    }
-
-    r = archive_read_open_fd(ar, t->afd > 0 ? t->afd : t->fd >= 0 ? t->fd : fd_in->e, 10240);
+    t->ar = t->io.ar;
+    return 0;
   }
 
   if(r != ARCHIVE_OK) {
     tar_error(t, "tar: open archive failed: %s", archive_error_string(ar));
 
-    if(t->mode == 'c')
-      archive_write_free(ar);
-    else
-      archive_read_free(ar);
-
+    archive_write_free(ar);
     return -1;
   }
 
@@ -191,10 +181,8 @@ tar_close_archive(struct tar_ctx* t) {
     if(t->mode == 'c') {
       archive_write_close(t->ar);
       archive_write_free(t->ar);
-    } else {
-      archive_read_close(t->ar);
-      archive_read_free(t->ar);
-    }
+    } else
+      arc_io_close(&t->io);
 
     t->ar = NULL;
   }
@@ -386,8 +374,18 @@ tar_setup(void* ctxv) {
     }
   }
 
-  /* chdir if -C was given, saving getcwd() to restore in tar_finish */
-  if(t->cwd) {
+  /* -x: -C is applied to the member names, not to the process: the archive may be
+     produced lazily by an upstream stage that still has to open files in the old cwd */
+  if(t->cwd && t->mode != 'c') {
+    struct stat st;
+    int e = stat(t->cwd, &st) != 0 ? errno : S_ISDIR(st.st_mode) ? 0 : ENOTDIR;
+
+    if(e) {
+      tar_error(t, "tar: cannot chdir to %s: %s", t->cwd, strerror(e));
+      return -1;
+    }
+  } else if(t->cwd) {
+    /* -c: chdir, saving getcwd() to restore in tar_finish */
     if(!(t->old_cwd = getcwd(NULL, 0))) {
       tar_error(t, "tar: getcwd failed: %s", strerror(errno));
       return -1;
@@ -547,6 +545,28 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
       if(name[0] == '/' || byte_findb(name, nlen, "..", 2) < nlen) {
         tar_error(t, "tar: skipping unsafe path %s", name);
       } else {
+        if(t->cwd) {
+          const char* hl = archive_entry_hardlink(entry);
+
+          t->pb.len = 0;
+          stralloc_cats(&t->pb, t->cwd);
+          stralloc_catc(&t->pb, '/');
+          stralloc_cats(&t->pb, name);
+          stralloc_nul(&t->pb);
+          archive_entry_set_pathname(entry, t->pb.s);
+
+          if(hl) {
+            t->pb.len = 0;
+            stralloc_cats(&t->pb, t->cwd);
+            stralloc_catc(&t->pb, '/');
+            stralloc_cats(&t->pb, hl);
+            stralloc_nul(&t->pb);
+            archive_entry_set_hardlink(entry, t->pb.s);
+          }
+
+          name = archive_entry_pathname(entry); /* the old string is gone */
+        }
+
         if(archive_read_extract(t->ar, entry, ARCHIVE_EXTRACT_PERM | ARCHIVE_EXTRACT_TIME) != ARCHIVE_OK) {
           tar_error(t, "tar: extract %s failed: %s", name, archive_error_string(t->ar));
           t->status = 1;
@@ -694,6 +714,7 @@ tar_finish(void* ctxv) {
   struct tar_ctx* t = (struct tar_ctx*)ctxv;
   tar_close_archive(t);
   stralloc_free(&t->lb);
+  stralloc_free(&t->pb);
   filter_in_close(&t->in);
 
   if(t->old_cwd) {

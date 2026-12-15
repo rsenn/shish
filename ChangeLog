@@ -1,5 +1,13 @@
 2026-12-15  Roman Senn  <roman.l.senn@gmail.com>
 
+   * src/builtin/filter/builtin_tar.c (moved from extra/, builtins.map): -t and -x read the archive through arc_io_open_read()
+     from the filter input, no longer from fd_in->e, so `cat a.tar | tar -tf -`, `gzip -d < a.tgz | tar -x` and a forked
+     producer work (doc/tar-plan.md task T1). -x applies -C to the member names (and hard link targets) instead of
+     chdir()ing: an upstream stage of a chain opens its files lazily and would find itself in the wrong directory
+   * tests/fixed.sh: tar -t/-x through a chain, a pipe and two chained filters
+
+2026-12-15  Roman Senn  <roman.l.senn@gmail.com>
+
    * src/archive.h, src/archive/arc_io_open_read.c, arc_io_close.c: the first functions of the shared archiver layer
      (doc/tar-plan.md task A1): arc_io_open_read() opens a libarchive reader over a filter_in (read callback on
      filter_in_peek/skip, the previous bytes are skipped by the next call) or over an fd; arc_io_close(). Not used yet

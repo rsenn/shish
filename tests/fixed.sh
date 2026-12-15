@@ -7182,4 +7182,18 @@ assert_equal "2" "$?" "read -S with -T is a usage error"
 rm -f "$RO" "$RO.out"
 
 
+## tar -t/-x read the archive from the filter input: a chain, a pipe, stdin
+TD=$(mktemp -d)
+mkdir "$TD/d" && echo a >"$TD/d/a"
+if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
+  "$SHISH_SELF" -c 'cd "$1" && tar -cf a.tar d' sh "$TD"
+  assert_equal "d/ d/a" "$("$SHISH_SELF" -c 'cd "$1" && cat a.tar | tar -tf -' sh "$TD" | tr '\n' ' ' | sed 's/ $//')" "tar -tf - lists an archive coming through a filter chain"
+  assert_equal "d/ d/a" "$("$SHISH_SELF" -c 'cd "$1" && /bin/cat a.tar | tar -t' sh "$TD" | tr '\n' ' ' | sed 's/ $//')" "tar -t lists an archive from a pipe (forked producer)"
+  assert_equal "d/ d/a" "$("$SHISH_SELF" -c 'cd "$1" && gzip -c a.tar | gzip -d | tar -tf -' sh "$TD" | tr '\n' ' ' | sed 's/ $//')" "tar -tf - lists through two chained filters"
+  mkdir "$TD/x"
+  "$SHISH_SELF" -c 'cd "$1" && cat a.tar | tar -xf - -C x' sh "$TD"
+  assert_equal "a" "$(cat "$TD/x/d/a")" "tar -xf - extracts an archive coming through a filter chain"
+fi
+rm -rf "$TD"
+
 summary

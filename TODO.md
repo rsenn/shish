@@ -1659,7 +1659,7 @@ one function each, `#if HAVE_LIBARCHIVE`, declared in `src/archive.h`. Test comm
   them in order: `tar cvf a.tar d` -> `tar -c -v -f a.tar d`; `tar xzf a.tgz -C out`. Test: those two plus `tar tf a.tar d/a`
   and a lone `tar c` (usage error status 2). Done: GNU's three forms (`-cvf`, `cvf`, `--create --verbose`) agree. S.
   Deps: T3, T6.
-- **T5 positional `-C`.** Files: `src/filter.h` (`struct filter_in.nseen`, operands skipped so far, set by
+- **T5 positional `-C`.** (T1 found: a process-wide `chdir` is wrong in a chain, the upstream stage opens its files lazily after it; `-x` already applies `-C` to the member names. For `-c` the walker must `chdir` only around its own reads, and names from `-T -` are read before.) Files: `src/filter.h` (`struct filter_in.nseen`, operands skipped so far, set by
   `filter_init` before each `option()` call), `src/filter/filter_init.c`, `builtin_tar.c`: `tar_option('C')` stores `(nseen,
   dir)`; the walker `chdir`s when it reaches that operand index, the cwd is restored at the end. Test: `tar -c -C a x -C
   b y -f - | tar -t` lists `x...` and `y...`; `-C` before any operand keeps today's meaning; `-C` into a missing dir is

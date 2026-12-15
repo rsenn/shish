@@ -11,7 +11,7 @@ Design specification: tar has no POSIX page (POSIX.1-2024 standardises `pax`, se
 
 ## 0. Where things stand
 
-`src/builtin/extra/builtin_tar.c` (736 lines, libarchive, `BUILTIN_TAR`):
+`src/builtin/filter/builtin_tar.c` (moved from `extra/` by T1; 736 lines before it, libarchive, `BUILTIN_TAR`):
 
 | Aspect | Today |
 |---|---|
