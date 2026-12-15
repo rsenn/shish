@@ -50,6 +50,9 @@ struct tar_ctx {
   char* old_cwd;       /* saved cwd for -C restore (must free) */
   char** members;      /* member operands (for -x/-t), NULL-terminated */
   int null_input;      /* -0 / --null : NUL-delimited file list only */
+  const char* comp;    /* -z -j -J -Z --zstd ...: libarchive's filter name */
+  const char* prog;    /* -I PROG */
+  int autoc;           /* -a: the filter follows the suffix of -f FILE */
   int status;          /* final exit status */
   int create_done;     /* create: the trailer was written */
   int walking;         /* create: a root is being walked */
@@ -74,8 +77,9 @@ static int tar_each(void* ctxv, const char* src);
 /* filter_ops table */
 
 const struct filter_ops tar_ops = {
-    .opts = "cxtvC:f:0",
-    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0",
+    .opts = "cxtvC:f:0zjJZaI:",
+    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+                "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005",
     .size = sizeof(struct tar_ctx),
     .option = tar_option,
     .setup = tar_setup,
@@ -143,10 +147,16 @@ tar_open_archive(struct tar_ctx* t) {
       return -1;
     }
 
-    if(archive_write_set_format_pax_restricted(t->io.ar) != ARCHIVE_OK || arc_io_open_write(&t->io, t->afd > 0 ? t->afd : -1) != 0) {
-      tar_error(t, "tar: open archive failed: %s", archive_error_string(t->io.ar));
-      arc_io_close(&t->io);
-      return -1;
+    {
+      const char* cn = t->autoc && t->archive_path ? arc_filter_ext(t->archive_path) : t->comp;
+
+      if(archive_write_set_format_pax_restricted(t->io.ar) != ARCHIVE_OK ||
+         (t->prog ? arc_filter_by_program(&t->io, t->prog) : cn ? arc_filter_by_name(&t->io, cn) : 0) != 0 ||
+         arc_io_open_write(&t->io, t->afd > 0 ? t->afd : -1) != 0) {
+        tar_error(t, "tar: %s", archive_error_string(t->io.ar));
+        arc_io_close(&t->io);
+        return -1;
+      }
     }
 
     t->ar = t->io.ar;
@@ -155,7 +165,8 @@ tar_open_archive(struct tar_ctx* t) {
   } else {
     /* -f FILE reads its fd, otherwise the archive is the filter input (stdin, a chain) */
     if(arc_io_open_read(&t->io, t->afd > 0 ? NULL : &t->in, t->afd) != 0) {
-      tar_error(t, "tar: open archive failed");
+      tar_error(t, "tar: open archive failed: %s", t->io.ar ? archive_error_string(t->io.ar) : "out of memory");
+      arc_io_close(&t->io);
       return -1;
     }
 
@@ -299,6 +310,22 @@ tar_option(void* ctxv, int ch) {
       break;
 
     case '0': t->null_input = 1; break;
+
+    case 'z': case 'j': case 'J': case 'Z': case 'a': case 'I': case 1: case 2: case 3: case 4: case 5:
+      if(t->comp || t->prog || t->autoc) {
+        tar_error(t, "tar: You may not specify more than one `-Ijzz' option");
+        return -1;
+      }
+
+      if(ch == 'a')
+        t->autoc = 1;
+      else if(ch == 'I')
+        t->prog = shell_optarg;
+      else
+        t->comp = ch == 'z' ? "gzip" : ch == 'j' ? "bzip2" : ch == 'J' ? "xz" : ch == 'Z' ? "compress" : ch == 1 ? "lzma"
+                : ch == 2 ? "lzip" : ch == 3 ? "lzop" : ch == 4 ? "lz4" : "zstd";
+
+      break;
     default: tar_error(t, "tar: usage: tar [-c|-x|-t] [-v] [-C dir] -f file [member...]"); return -1;
   }
 
@@ -676,6 +703,11 @@ const char help_tar[] = "    Create, extract, or list tar archives with automati
                         "    -v              verbose (with -t shows permissions/size/date)\n"
                         "    -C dir          change to directory before operation\n"
                         "    -f file         archive file ('-' for stdio)\n"
+                        "    -z -j -J -Z     compress with gzip, bzip2, xz, compress (also --gzip --bzip2 --xz --compress)\n"
+                        "    --lzma --lzip --lzop --lz4 --zstd   compress with that codec\n"
+                        "    -a              pick the compression from the suffix of -f (.tar.gz, .tgz, .txz, ...)\n"
+                        "    -I prog         compress through the command prog\n"
+                        "                    (reading detects the compression by itself; the options are accepted)\n"
                         "    -0              read NUL-terminated file list from stdin (with -c)\n"
                         "    member...       members to extract/list (default all)\n"
                         "\n"

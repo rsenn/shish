@@ -25,8 +25,8 @@ struct arc_io {
 
 /* opens io for reading with every format and filter libarchive supports.
  * in != NULL: the bytes come from filter_in_peek()/filter_in_skip() (a chain, stdin,
- * operands); in == NULL: from fd, in blocks of 10240. 0 ok, -1 failed (io->ar is
- * then NULL and nothing is left to close)
+ * operands); in == NULL: from fd, in blocks of 10240. 0 ok, -1 failed (io->ar then
+ * holds the message, archive_error_string(io->ar); arc_io_close() frees it)
  *
  *   struct arc_io*     io   zeroed by the caller
  *   struct filter_in*  in   NULL: read fd

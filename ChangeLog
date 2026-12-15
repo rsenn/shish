@@ -1,5 +1,16 @@
 2026-12-16  Roman Senn  <roman.l.senn@gmail.com>
 
+   * src/builtin/filter/builtin_tar.c: -z -j -J -Z -a -I PROG and --gzip --bzip2 --xz --compress --lzma --lzip --lzop --lz4
+     --zstd (and the gunzip/ungzip/uncompress spellings) compress the archive through libarchive's filters (no compress
+     stage in the chain: builtin_compress is itself libarchive), two of them are status 2; -a follows the suffix of -f;
+     reading still detects the compression, the options are accepted there (doc/tar-plan.md task T6)
+   * src/archive/arc_filter_by_name.c, arc_filter_by_program.c: a filter turns off the padding of the last block to 10240
+     (zeros after a compressed stream are no stream: zstd refused it); a WARN (an external program does it) is accepted
+   * src/archive/arc_io_open_read.c: a failed open keeps io->ar for archive_error_string(), tar prints the reason
+   * tests/fixed.sh: tar -c with each short option, --zstd, -a and the two-options error
+
+2026-12-16  Roman Senn  <roman.l.senn@gmail.com>
+
    * src/archive/arc_filter_by_name.c, arc_filter_by_program.c, arc_filter_ext.c, src/archive.h: output compression of the
      shared archiver layer (doc/tar-plan.md task A8): libarchive's filter by name or by program, and the filter a file name
      suffix asks for (.tar.gz, .tgz, .txz, .zst ...). The letters (-z -j -J -Z) stay in each builtin's option table. Not used

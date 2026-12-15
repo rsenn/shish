@@ -35,16 +35,14 @@ arc_io_open_read(struct arc_io* io, struct filter_in* in, int fd) {
   if(!(ar = archive_read_new()))
     return -1;
 
+  io->ar = ar;
   io->in = in;
   io->held = 0;
 
   if(archive_read_support_format_all(ar) != ARCHIVE_OK || archive_read_support_filter_all(ar) != ARCHIVE_OK ||
-     (in ? archive_read_open(ar, io, NULL, arc_io_read, NULL) : archive_read_open_fd(ar, fd, 10240)) != ARCHIVE_OK) {
-    archive_read_free(ar);
-    return -1;
-  }
+     (in ? archive_read_open(ar, io, NULL, arc_io_read, NULL) : archive_read_open_fd(ar, fd, 10240)) != ARCHIVE_OK)
+    return -1; /* io->ar stays for archive_error_string(); arc_io_close() frees it */
 
-  io->ar = ar;
   return 0;
 }
 

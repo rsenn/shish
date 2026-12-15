@@ -1,0 +1,185 @@
+diff --git a/src/archive.h b/src/archive.h
+index cf8d014f..a839d6bb 100644
+--- a/src/archive.h
++++ b/src/archive.h
+@@ -25,8 +25,8 @@ struct arc_io {
+ 
+ /* opens io for reading with every format and filter libarchive supports.
+  * in != NULL: the bytes come from filter_in_peek()/filter_in_skip() (a chain, stdin,
+- * operands); in == NULL: from fd, in blocks of 10240. 0 ok, -1 failed (io->ar is
+- * then NULL and nothing is left to close)
++ * operands); in == NULL: from fd, in blocks of 10240. 0 ok, -1 failed (io->ar then
++ * holds the message, archive_error_string(io->ar); arc_io_close() frees it)
+  *
+  *   struct arc_io*     io   zeroed by the caller
+  *   struct filter_in*  in   NULL: read fd
+diff --git a/src/archive/arc_filter_by_name.c b/src/archive/arc_filter_by_name.c
+index 354a2a51..9734d8e7 100644
+--- a/src/archive/arc_filter_by_name.c
++++ b/src/archive/arc_filter_by_name.c
+@@ -6,7 +6,12 @@
+ 
+ int
+ arc_filter_by_name(struct arc_io* io, const char* name) {
+-  return archive_write_add_filter_by_name(io->ar, name) == ARCHIVE_OK ? 0 : -1;
++  if(archive_write_add_filter_by_name(io->ar, name) < ARCHIVE_WARN) /* WARN: an external program does it */
++    return -1;
++
++  /* the last block is not padded to 10240: zeros after a compressed stream are no stream */
++  archive_write_set_bytes_in_last_block(io->ar, 1);
++  return 0;
+ }
+ 
+ #endif
+diff --git a/src/archive/arc_filter_by_program.c b/src/archive/arc_filter_by_program.c
+index 593a78ad..b629d3eb 100644
+--- a/src/archive/arc_filter_by_program.c
++++ b/src/archive/arc_filter_by_program.c
+@@ -6,7 +6,12 @@
+ 
+ int
+ arc_filter_by_program(struct arc_io* io, const char* cmd) {
+-  return archive_write_add_filter_program(io->ar, cmd) == ARCHIVE_OK ? 0 : -1;
++  if(archive_write_add_filter_program(io->ar, cmd) < ARCHIVE_WARN) /* WARN: an external program does it */
++    return -1;
++
++  /* the last block is not padded to 10240: zeros after a compressed stream are no stream */
++  archive_write_set_bytes_in_last_block(io->ar, 1);
++  return 0;
+ }
+ 
+ #endif
+diff --git a/src/archive/arc_io_open_read.c b/src/archive/arc_io_open_read.c
+index f0d6d0a7..8dd23675 100644
+--- a/src/archive/arc_io_open_read.c
++++ b/src/archive/arc_io_open_read.c
+@@ -35,16 +35,14 @@ arc_io_open_read(struct arc_io* io, struct filter_in* in, int fd) {
+   if(!(ar = archive_read_new()))
+     return -1;
+ 
++  io->ar = ar;
+   io->in = in;
+   io->held = 0;
+ 
+   if(archive_read_support_format_all(ar) != ARCHIVE_OK || archive_read_support_filter_all(ar) != ARCHIVE_OK ||
+-     (in ? archive_read_open(ar, io, NULL, arc_io_read, NULL) : archive_read_open_fd(ar, fd, 10240)) != ARCHIVE_OK) {
+-    archive_read_free(ar);
+-    return -1;
+-  }
++     (in ? archive_read_open(ar, io, NULL, arc_io_read, NULL) : archive_read_open_fd(ar, fd, 10240)) != ARCHIVE_OK)
++    return -1; /* io->ar stays for archive_error_string(); arc_io_close() frees it */
+ 
+-  io->ar = ar;
+   return 0;
+ }
+ 
+diff --git a/src/builtin/filter/builtin_tar.c b/src/builtin/filter/builtin_tar.c
+index 8dd4c6b5..b5b1e855 100644
+--- a/src/builtin/filter/builtin_tar.c
++++ b/src/builtin/filter/builtin_tar.c
+@@ -50,6 +50,9 @@ struct tar_ctx {
+   char* old_cwd;       /* saved cwd for -C restore (must free) */
+   char** members;      /* member operands (for -x/-t), NULL-terminated */
+   int null_input;      /* -0 / --null : NUL-delimited file list only */
++  const char* comp;    /* -z -j -J -Z --zstd ...: libarchive's filter name */
++  const char* prog;    /* -I PROG */
++  int autoc;           /* -a: the filter follows the suffix of -f FILE */
+   int status;          /* final exit status */
+   int create_done;     /* create: the trailer was written */
+   int walking;         /* create: a root is being walked */
+@@ -74,8 +77,9 @@ static int tar_each(void* ctxv, const char* src);
+ /* filter_ops table */
+ 
+ const struct filter_ops tar_ops = {
+-    .opts = "cxtvC:f:0",
+-    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0",
++    .opts = "cxtvC:f:0zjJZaI:",
++    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
++                "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005",
+     .size = sizeof(struct tar_ctx),
+     .option = tar_option,
+     .setup = tar_setup,
+@@ -143,10 +147,16 @@ tar_open_archive(struct tar_ctx* t) {
+       return -1;
+     }
+ 
+-    if(archive_write_set_format_pax_restricted(t->io.ar) != ARCHIVE_OK || arc_io_open_write(&t->io, t->afd > 0 ? t->afd : -1) != 0) {
+-      tar_error(t, "tar: open archive failed: %s", archive_error_string(t->io.ar));
+-      arc_io_close(&t->io);
+-      return -1;
++    {
++      const char* cn = t->autoc && t->archive_path ? arc_filter_ext(t->archive_path) : t->comp;
++
++      if(archive_write_set_format_pax_restricted(t->io.ar) != ARCHIVE_OK ||
++         (t->prog ? arc_filter_by_program(&t->io, t->prog) : cn ? arc_filter_by_name(&t->io, cn) : 0) != 0 ||
++         arc_io_open_write(&t->io, t->afd > 0 ? t->afd : -1) != 0) {
++        tar_error(t, "tar: %s", archive_error_string(t->io.ar));
++        arc_io_close(&t->io);
++        return -1;
++      }
+     }
+ 
+     t->ar = t->io.ar;
+@@ -155,7 +165,8 @@ tar_open_archive(struct tar_ctx* t) {
+   } else {
+     /* -f FILE reads its fd, otherwise the archive is the filter input (stdin, a chain) */
+     if(arc_io_open_read(&t->io, t->afd > 0 ? NULL : &t->in, t->afd) != 0) {
+-      tar_error(t, "tar: open archive failed");
++      tar_error(t, "tar: open archive failed: %s", t->io.ar ? archive_error_string(t->io.ar) : "out of memory");
++      arc_io_close(&t->io);
+       return -1;
+     }
+ 
+@@ -299,6 +310,22 @@ tar_option(void* ctxv, int ch) {
+       break;
+ 
+     case '0': t->null_input = 1; break;
++
++    case 'z': case 'j': case 'J': case 'Z': case 'a': case 'I': case 1: case 2: case 3: case 4: case 5:
++      if(t->comp || t->prog || t->autoc) {
++        tar_error(t, "tar: You may not specify more than one `-Ijzz' option");
++        return -1;
++      }
++
++      if(ch == 'a')
++        t->autoc = 1;
++      else if(ch == 'I')
++        t->prog = shell_optarg;
++      else
++        t->comp = ch == 'z' ? "gzip" : ch == 'j' ? "bzip2" : ch == 'J' ? "xz" : ch == 'Z' ? "compress" : ch == 1 ? "lzma"
++                : ch == 2 ? "lzip" : ch == 3 ? "lzop" : ch == 4 ? "lz4" : "zstd";
++
++      break;
+     default: tar_error(t, "tar: usage: tar [-c|-x|-t] [-v] [-C dir] -f file [member...]"); return -1;
+   }
+ 
+@@ -676,6 +703,11 @@ const char help_tar[] = "    Create, extract, or list tar archives with automati
+                         "    -v              verbose (with -t shows permissions/size/date)\n"
+                         "    -C dir          change to directory before operation\n"
+                         "    -f file         archive file ('-' for stdio)\n"
++                        "    -z -j -J -Z     compress with gzip, bzip2, xz, compress (also --gzip --bzip2 --xz --compress)\n"
++                        "    --lzma --lzip --lzop --lz4 --zstd   compress with that codec\n"
++                        "    -a              pick the compression from the suffix of -f (.tar.gz, .tgz, .txz, ...)\n"
++                        "    -I prog         compress through the command prog\n"
++                        "                    (reading detects the compression by itself; the options are accepted)\n"
+                         "    -0              read NUL-terminated file list from stdin (with -c)\n"
+                         "    member...       members to extract/list (default all)\n"
+                         "\n"
+diff --git a/tests/fixed.sh b/tests/fixed.sh
+index be5fe280..4432da8e 100755
+--- a/tests/fixed.sh
++++ b/tests/fixed.sh
+@@ -7199,6 +7199,13 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
+   assert_equal "a" "$("$SHISH_SELF" -c 'cd "$1" && rm -rf y && mkdir y && tar -cf - d | tar -xf - -C y && cat y/d/a' sh "$TD")" "tar -cf - d | tar -xf - -C y round-trips"
+   head -c 3000000 /dev/zero >"$TD/big"
+   assert_equal "ok" "$("$SHISH_SELF" -c 'cd "$1" && n=$(tar -cf - big | wc -c) && [ "$n" -gt 3000000 ] && [ $((n % 10240)) = 0 ] && echo ok' sh "$TD")" "tar -cf - of a 3 MB file is one whole number of 10240-byte blocks"
++  for O in -z -j -J -Z --zstd; do
++    assert_equal "d/ d/a" "$("$SHISH_SELF" -c 'cd "$1" && tar -c '"$O"' -f - d | tar -tf -' sh "$TD" | tr '\n' ' ' | sed 's/ $//')" "tar -c $O compresses and tar -t reads it back"
++  done
++  assert_equal "fd 37 7a 58 5a 00" "$("$SHISH_SELF" -c 'cd "$1" && tar -caf a.tar.xz d && head -c 6 a.tar.xz | od -An -tx1' sh "$TD" | sed 's/^ *//')" "tar -caf a.tar.xz picks xz from the suffix"
++  assert_equal "1f 8b" "$("$SHISH_SELF" -c 'cd "$1" && tar -czf a.tgz d && head -c 2 a.tgz | od -An -tx1' sh "$TD" | sed 's/^ *//')" "tar -czf writes a gzip stream (magic 1f 8b)"
++  "$SHISH_SELF" -c 'cd "$1" && tar -cz -j -f b.tgz d' sh "$TD" 2>/dev/null
++  assert_equal "2" "$?" "tar -z -j together is status 2"
+ fi
+ rm -rf "$TD"
+ 

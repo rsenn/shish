@@ -7199,6 +7199,13 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
   assert_equal "a" "$("$SHISH_SELF" -c 'cd "$1" && rm -rf y && mkdir y && tar -cf - d | tar -xf - -C y && cat y/d/a' sh "$TD")" "tar -cf - d | tar -xf - -C y round-trips"
   head -c 3000000 /dev/zero >"$TD/big"
   assert_equal "ok" "$("$SHISH_SELF" -c 'cd "$1" && n=$(tar -cf - big | wc -c) && [ "$n" -gt 3000000 ] && [ $((n % 10240)) = 0 ] && echo ok' sh "$TD")" "tar -cf - of a 3 MB file is one whole number of 10240-byte blocks"
+  for O in -z -j -J -Z --zstd; do
+    assert_equal "d/ d/a" "$("$SHISH_SELF" -c 'cd "$1" && tar -c '"$O"' -f - d | tar -tf -' sh "$TD" | tr '\n' ' ' | sed 's/ $//')" "tar -c $O compresses and tar -t reads it back"
+  done
+  assert_equal "fd 37 7a 58 5a 00" "$("$SHISH_SELF" -c 'cd "$1" && tar -caf a.tar.xz d && head -c 6 a.tar.xz | od -An -tx1' sh "$TD" | sed 's/^ *//')" "tar -caf a.tar.xz picks xz from the suffix"
+  assert_equal "1f 8b" "$("$SHISH_SELF" -c 'cd "$1" && tar -czf a.tgz d && head -c 2 a.tgz | od -An -tx1' sh "$TD" | sed 's/^ *//')" "tar -czf writes a gzip stream (magic 1f 8b)"
+  "$SHISH_SELF" -c 'cd "$1" && tar -cz -j -f b.tgz d' sh "$TD" 2>/dev/null
+  assert_equal "2" "$?" "tar -z -j together is status 2"
 fi
 rm -rf "$TD"
 
