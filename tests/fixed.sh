@@ -7136,6 +7136,11 @@ R=$(cd "$PT" && "$SHISH_SELF" -c 'tar -cf a.tar d; tar -tf a.tar; tar -c -f b.ta
 assert_equal "d/
 d/f
 2" "$R" "tar -cf FILE / -c -f FILE write the file, descend into directories, and -tf lists it"
+: >"$PT/e.tar"; echo junk >"$PT/j.tar"
+"$SHISH_SELF" -c "tar -tf '$PT/e.tar'" >/dev/null 2>&1
+assert_equal "1" "$?" "tar -tf on an empty file is status 1"
+"$SHISH_SELF" -c "tar -xf '$PT/j.tar'" >/dev/null 2>&1
+assert_equal "1" "$?" "tar -xf on a garbage archive is status 1"
 rm -rf "$PT"
 
 R=$("$SHISH_SELF" -c 'ls -l --time-style=+%Y /etc/hostname | cut -d" " -f6; env --default-signal=PIPE echo ok; env --default-signal=NOSUCH true; echo $?' 2>&1)
@@ -7143,6 +7148,15 @@ assert_match "$R" "*ok*125*" "env --default-signal=SIG runs the utility; an unkn
 assert_match "$R" "20[0-9][0-9]*" "ls --time-style=+FORMAT formats the time column"
 R=$("$SHISH_SELF" -c '/bin/sleep 5 & pgrep -af "^/bin/sleep 5\$" | cut -d" " -f2-; kill $!' 2>&1)
 assert_equal "/bin/sleep 5" "$R" "pgrep -a prints the full command line"
+
+
+## ps -o: procps keyword spellings (cmd = args) and the elapsed/size/cpu columns
+R=$("$SHISH_SELF" -c 'ps -o pid,etime,cmd -p $$' 2>&1)
+assert_match "$R" "*PID*ELAPSED*CMD*[0-9][0-9]:[0-9][0-9] *" "ps -o pid,etime,cmd: cmd is args, etime is [[DD-]HH:]MM:SS"
+R=$("$SHISH_SELF" -c 'ps -o pid=,etimes=,vsz=,rss=,pcpu=,pmem=,pri=,nice=,state=,lstart=,command= -p $$' 2>&1)
+assert_match "$R" "*[0-9]*[0-9]*[0-9]*[0-9]*[0-9]*.[0-9]*.[0-9]*[0-9]*[0-9]*[0-9]*20[0-9][0-9] *" "ps -o accepts etimes vsz rss pcpu pmem pri nice state lstart command"
+"$SHISH_SELF" -c 'ps -o nosuchkeyword' >/dev/null 2>&1
+assert_equal "1" "$?" "ps -o with an unknown keyword is still an error"
 
 
 summary

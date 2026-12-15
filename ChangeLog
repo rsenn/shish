@@ -18,6 +18,12 @@
      member operands, -t prints one name per line, -C is undone at the end, the step no longer repeats the last unit
    * tests/builtin-tar.sh: -xf a.tar -C x1 (the archive name is relative to the caller's directory)
    * tests/fixed.sh, fixes/433..437: regression tests and patches for the above (phalanx gap log)
+   * src/builtin/extra/builtin_tar.c: the archive is opened by the first step, so an unreadable or garbage archive
+     is status 1 (was the usage status 2), and an empty (0-byte) archive file is "tar: empty archive file", status 1
+   * tests/fixed.sh, fixes/438-tar-bad-archive-status.patch: regression test and patch
+   * src/builtin/extra/builtin_ps.c: ps -o takes the procps spellings cmd and command (= args), nice, state, %cpu,
+     %mem, and the columns etime, etimes, vsz, rss, pcpu, pmem, pri, lstart
+   * tests/fixed.sh, fixes/439-ps-o-cmd.patch: regression tests and patch
 
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 

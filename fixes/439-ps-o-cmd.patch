@@ -1,0 +1,190 @@
+diff --git a/src/builtin/extra/builtin_ps.c b/src/builtin/extra/builtin_ps.c
+index ad480643..d4c729f4 100644
+--- a/src/builtin/extra/builtin_ps.c
++++ b/src/builtin/extra/builtin_ps.c
+@@ -20,18 +20,19 @@ const char help_ps[] = "    Report process status.\n"
+                        "    -e, -A          every process (default: those of this user on this terminal)\n"
+                        "    -f              full format: UID, PID, PPID, STIME, TTY, TIME and the command line\n"
+                        "    -p list         only these process ids (comma or blank separated)\n"
+-                       "    -o format       columns: pid ppid pgid sid uid user ni stat tty stime time comm args;\n"
++                       "    -o format       columns: pid ppid pgid sid uid user ni stat tty stime time comm args\n"
++                       "                    etime etimes vsz rss pcpu pmem pri lstart; aliases cmd command nice state %cpu %mem;\n"
+                        "                    name=HEADING sets a heading, name= none (all none: no header line)\n";
+ 
+ /* what the columns show about a process */
+ struct proc {
+-  int64 ppid, pgid, sid, tty, nice, ticks, start;
++  int64 ppid, pgid, sid, tty, nice, ticks, start, prio, vsize, rss;
+   uid_t uid;
+   char state;
+   stralloc comm, cmd;
+ };
+ 
+-typedef enum { C_PID, C_PPID, C_PGID, C_SID, C_UID, C_USER, C_NI, C_STAT, C_TTY, C_STIME, C_TIME, C_COMM, C_ARGS } col_id;
++typedef enum { C_PID, C_PPID, C_PGID, C_SID, C_UID, C_USER, C_NI, C_STAT, C_TTY, C_STIME, C_TIME, C_COMM, C_ARGS, C_ETIME, C_ETIMES, C_VSZ, C_RSS, C_PCPU, C_PMEM, C_PRI, C_LSTART } col_id;
+ 
+ /* keyword, heading, width; widths of text columns are padded on the right */
+ static const struct col {
+@@ -53,12 +54,34 @@ static const struct col {
+     {"time", "TIME", 8, 0},
+     {"comm", "COMMAND", 0, 1},
+     {"args", "COMMAND", 0, 1},
++    {"etime", "ELAPSED", 11, 0},
++    {"etimes", "ELAPSED", 7, 0},
++    {"vsz", "VSZ", 7, 0},
++    {"rss", "RSS", 6, 0},
++    {"pcpu", "%CPU", 4, 0},
++    {"pmem", "%MEM", 4, 0},
++    {"pri", "PRI", 3, 0},
++    {"lstart", "STARTED", 24, 1},
++};
++
++/* procps spellings of the keywords above */
++static const struct alias {
++  const char* name;
++  const char* head;
++  col_id id;
++} aliases[] = {
++    {"cmd", "CMD", C_ARGS},
++    {"command", "COMMAND", C_ARGS},
++    {"nice", "NI", C_NI},
++    {"state", "S", C_STAT},
++    {"%cpu", "%CPU", C_PCPU},
++    {"%mem", "%MEM", C_PMEM},
+ };
+ 
+ enum { NCOLS = sizeof(cols) / sizeof(cols[0]), MAXSEL = 16, MAXPID = 64 };
+ 
+ /* the fields of /proc/PID/stat after the command name; state is 0 */
+-enum { F_STATE, F_PPID, F_PGRP, F_SESSION, F_TTY, F_UTIME = 11, F_STIME, F_NICE = 16, F_START = 19, F_N = 20 };
++enum { F_STATE, F_PPID, F_PGRP, F_SESSION, F_TTY, F_UTIME = 11, F_STIME, F_PRIO = 15, F_NICE = 16, F_START = 19, F_VSIZE = 20, F_RSS, F_N };
+ 
+ /* fill p from /proc/pid; 0 or -1 if the process is gone */
+ static int
+@@ -102,6 +125,9 @@ read_proc(struct proc* p, const char* pid, stralloc* sa) {
+   p->nice = f[F_NICE];
+   p->ticks = f[F_UTIME] + f[F_STIME];
+   p->start = f[F_START];
++  p->prio = f[F_PRIO];
++  p->vsize = f[F_VSIZE];
++  p->rss = f[F_RSS];
+   path[n] = '\0';
+   p->uid = stat(path, &st) == 0 ? st.st_uid : 0;
+ 
+@@ -170,6 +196,7 @@ struct ctx {
+   long hz;
+   uint64 boot;
+   uid_t last;
++  int64 mem; /* MemTotal in kB */
+   stralloc name; /* the user name of `last` */
+ };
+ 
+@@ -180,10 +207,39 @@ cat_num(stralloc* t, int64 v) {
+   stralloc_catb(t, b, fmt_longlong(b, v));
+ }
+ 
++/* [[DD-]HH:]MM:SS */
++static void
++cat_elapsed(stralloc* t, unsigned long e) {
++  if(e >= 86400) {
++    cat_num(t, (int64)(e / 86400));
++    stralloc_catb(t, "-", 1);
++  }
++
++  if(e >= 3600) {
++    cat_2(t, e / 3600 % 24, 2);
++    stralloc_catb(t, ":", 1);
++  }
++
++  cat_2(t, e / 60 % 60, 2);
++  stralloc_catb(t, ":", 1);
++  cat_2(t, e % 60, 2);
++}
++
++/* v / 10 with one decimal: 123 -> "12.3" */
++static void
++cat_tenths(stralloc* t, unsigned long v) {
++  cat_num(t, (int64)(v / 10));
++  stralloc_catb(t, ".", 1);
++  cat_num(t, (int64)(v % 10));
++}
++
+ /* the text of column c for p */
+ static void
+ cat_col(stralloc* t, col_id c, const struct proc* p, struct ctx* x) {
+   unsigned long s = (unsigned long)(p->ticks / x->hz);
++  time_t at = (time_t)(x->boot + (uint64)p->start / (uint64)x->hz), now = time(0);
++  unsigned long el = now > at ? (unsigned long)(now - at) : 0;
++  long pg = sysconf(_SC_PAGESIZE) / 1024;
+ 
+   switch(c) {
+     case C_PID: break;
+@@ -214,6 +270,21 @@ cat_col(stralloc* t, col_id c, const struct proc* p, struct ctx* x) {
+       stralloc_catb(t, ":", 1);
+       cat_2(t, s % 60, 2);
+       break;
++    case C_ETIME: cat_elapsed(t, el); break;
++    case C_ETIMES: cat_num(t, (int64)el); break;
++    case C_VSZ: cat_num(t, p->vsize / 1024); break;
++    case C_RSS: cat_num(t, p->rss * pg); break;
++    case C_PCPU: cat_tenths(t, el ? (unsigned long)(p->ticks * 1000 / x->hz / (int64)el) : 0); break;
++    case C_PMEM: cat_tenths(t, x->mem ? (unsigned long)(p->rss * pg * 1000 / x->mem) : 0); break;
++    case C_PRI: cat_num(t, 39 - p->prio); break;
++    case C_LSTART: {
++      char b[32];
++      struct tm tm;
++
++      localtime_r(&at, &tm);
++      stralloc_catb(t, b, strftime(b, sizeof(b), "%a %b %e %H:%M:%S %Y", &tm));
++      break;
++    }
+     case C_COMM: stralloc_catb(t, p->comm.s, p->comm.len); break;
+     case C_ARGS:
+       if(p->cmd.len)
+@@ -268,11 +339,22 @@ parse_columns(char* list, col_id* sel, const char** head, int n) {
+       if(str_len(cols[i].name) == k && !str_diffn(cols[i].name, list, k))
+         break;
+ 
+-    if(i == NCOLS || n == MAXSEL)
+-      return -1;
++    {
++      const char* hd = i < NCOLS ? cols[i].head : NULL;
++      size_t a;
+ 
+-    sel[n] = (col_id)i;
+-    head[n++] = (size_t)(eq - list) < len ? eq + 1 : cols[i].head;
++      for(a = 0; i == NCOLS && a < sizeof(aliases) / sizeof(aliases[0]); a++)
++        if(str_len(aliases[a].name) == k && !str_diffn(aliases[a].name, list, k)) {
++          i = (int)aliases[a].id;
++          hd = aliases[a].head;
++        }
++
++      if(!hd || n == MAXSEL)
++        return -1;
++
++      sel[n] = (col_id)i;
++      head[n++] = (size_t)(eq - list) < len ? eq + 1 : hd;
++    }
+ 
+     if(list[len])
+       list[len++] = '\0';
+@@ -355,7 +437,18 @@ builtin_ps(int argc, char* argv[]) {
+   read_proc(&me, b, &sa);
+ 
+   for(i = 0; i < nsel; i++)
+-    if(sel[i] == C_STIME && slurp("/proc/stat", &sa) == 0) {
++    if(sel[i] == C_PMEM && slurp("/proc/meminfo", &sa) == 0 && !str_diffn(sa.s, "MemTotal:", 9))
++      {
++      const char* m = sa.s + 9;
++
++      while(*m == ' ')
++        m++;
++
++      scan_longlong(m, &x.mem);
++    }
++
++  for(i = 0; i < nsel; i++)
++    if((sel[i] == C_STIME || sel[i] >= C_ETIME) && slurp("/proc/stat", &sa) == 0) {
+       const char* s;
+ 
+       for(s = sa.s; *s; s++) {

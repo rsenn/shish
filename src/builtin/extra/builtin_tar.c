@@ -45,6 +45,8 @@ struct tar_ctx {
   int null_input;      /* -0 / --null : NUL-delimited file list only */
   int status;          /* final exit status */
   int create_done;     /* create: archive finalised and emitted */
+  int opened;          /* the archive was opened (or failed to) */
+  int nent;            /* -x/-t: headers read so far */
   int started;         /* create: started writing */
   int finished;        /* extract/list: finished reading */
   int had_error;       /* error flag */
@@ -397,8 +399,7 @@ tar_setup(void* ctxv) {
     }
   }
 
-  if(tar_open_archive(t) != 0)
-    return -1;
+  /* the archive itself is opened by the first step: a bad one is a status 1, not a usage error */
 
   /* initialize filter input (upstream pipeline data) */
   filter_in_init(&t->in, t->in.errargv, NULL, t->in.upstream);
@@ -417,6 +418,16 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
 
   *unit = "";
   *len = 0; /* "return 1" without a unit of its own must not repeat the last one */
+
+  if(!t->opened) {
+    t->opened = 1;
+
+    if(tar_open_archive(t) != 0) {
+      t->status = 1;
+      t->finished = 1;
+      return 0;
+    }
+  }
 
 #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
   if(t->mode == 'c') {
@@ -498,9 +509,16 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
       return 0;
 
     if((r = archive_read_next_header(t->ar, &entry)) == ARCHIVE_EOF) {
+      if(!t->nent && archive_filter_bytes(t->ar, -1) == 0) {
+        tar_error(t, "tar: empty archive file");
+        t->status = 1;
+      }
+
       t->finished = 1;
       return 0;
     }
+
+    t->nent++;
 
     if(r != ARCHIVE_OK) {
       tar_error(t, "tar: read header failed: %s", archive_error_string(t->ar));
@@ -548,9 +566,16 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
       return 0;
 
     if((r = archive_read_next_header(t->ar, &entry)) == ARCHIVE_EOF) {
+      if(!t->nent && archive_filter_bytes(t->ar, -1) == 0) {
+        tar_error(t, "tar: empty archive file");
+        t->status = 1;
+      }
+
       t->finished = 1;
       return 0;
     }
+
+    t->nent++;
 
     if(r != ARCHIVE_OK) {
       tar_error(t, "tar: read header failed: %s", archive_error_string(t->ar));
