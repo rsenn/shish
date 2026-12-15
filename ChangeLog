@@ -1,5 +1,12 @@
 2026-12-15  Roman Senn  <roman.l.senn@gmail.com>
 
+   * src/archive.h, src/archive/arc_io_open_read.c, arc_io_close.c: the first functions of the shared archiver layer
+     (doc/tar-plan.md task A1): arc_io_open_read() opens a libarchive reader over a filter_in (read callback on
+     filter_in_peek/skip, the previous bytes are skipped by the next call) or over an fd; arc_io_close(). Not used yet
+     (tar in the next commit); size of shish unchanged
+
+2026-12-15  Roman Senn  <roman.l.senn@gmail.com>
+
    * src/builtin/builtin_read.c: read -T VAR assigns the logical offset of the fd (stdin or -u FD) to VAR and reads
      nothing: lseek(fd, 0, SEEK_CUR) minus the unread buffer bytes, the buffer is left alone. -T with -S, -n, -N, -d or an
      operand is a usage error; no real descriptor, a pipe or a tty: "read: cannot seek fd N: ...", status 2 (shared
