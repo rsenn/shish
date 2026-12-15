@@ -1628,7 +1628,7 @@ one function each, `#if HAVE_LIBARCHIVE`, declared in `src/archive.h`. Test comm
   tar -tf -` still fails until T2 (do not test it here); `SHISH_TRACE=exec` shows no fork for `cat a.tar | tar -t`;
   forced fork (`/bin/cat a.tar | tar -t`) gives the same output. Done: the old 42 checks pass. S. Deps: A1.
 - **A2 `arc_io` write side.** New: `arc_io_open_write.c` (`fd >= 0`: `archive_write_open_fd`; `-1`: write callback
-  appends to `io->out`, a `stralloc`), `arc_io_reset.c` (`out.len = 0`), `arc_io_out.c`. `arc_io_close` runs
+  appends to `io->out`: `char* out; size_t len, cap` from `alloc()` of 64 KiB + 10 KiB, `alloc_re()` only when one header does not fit), `arc_io_reset.c` (`len = 0`), `arc_io_out.c`. `arc_io_close` runs
   `archive_write_close` and is documented as the last state of a step machine. Test: via T2. Done: builds. S.
   Deps: A1 (the struct).
 - **A5 `arc_add` resumable walk.** New: `arc_add_init.c`, `arc_add_path.c`, `arc_add_step.c`, `arc_add_free.c`. Logic

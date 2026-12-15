@@ -31,7 +31,7 @@ archive on the terminal and `wc` counts 0; `-z`, `--no-recursion`, `--exclude`, 
 
 | # | Question | Decision | Evidence |
 |---|---|---|---|
-| D1 | How does the create side deliver bytes into a chain? | `arc_io.out` (a reused `stralloc`) is filled by libarchive's write callback and returned as the unit. One copy, the minimum | `filter.h`: `in.sink` is NULL in a chain; `fd_filter_op` adopts the unit as `b->x`, so a stage only ever *returns* a unit. libarchive's push API hands the callback its own block, reused when the callback returns, so a copy is unavoidable |
+| D1 | How does the create side deliver bytes into a chain? | `arc_io.out` (one `alloc()`ed chunk, 64 KiB + one block of slack, `alloc_re()` only when a single header exceeds it, reused for the whole run) is filled by libarchive's write callback and returned as the unit. One copy, the minimum | `filter.h`: `in.sink` is NULL in a chain; `fd_filter_op` adopts the unit as `b->x`, so a stage only ever *returns* a unit. libarchive's push API hands the callback its own block, reused when the callback returns, so a copy is unavoidable |
 | D2 | Unit lifetime | `out` is reset at the **start** of the next `step()`, never before returning | the unit must stay valid until the next `step()` (`filter_step_fn`) |
 | D3 | End of archive | `archive_write_close` (trailer blocks + compressor flush) is the **last state of the step machine**; `finish()` cannot emit output | `finish` runs after the last `step()` |
 | D4 | Operands | `setup()` takes **all** operands off `in.files` (members, files to archive), as grep does with its pattern; otherwise `filter_in_peek` opens `d` as an input file | root cause, with the fd use, of today's broken chain |

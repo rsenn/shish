@@ -1,5 +1,6 @@
 2026-12-15  Roman Senn  <roman.l.senn@gmail.com>
 
+   * doc/tar-plan.md, TODO.md: arc_io.out is one alloc()ed chunk (alloc_re only for an oversized header), not a stralloc
    * doc/tar-plan.md: plan for a complete tar builtin (chain plumbing over libarchive callbacks, GNU options,
      rewrite operations) and for the code cpio, zip, unzip and pax share: src/archive/ with the arc_ prefix
    * doc/tar-plan.md: decisions D1-D12 (write-callback delivery, own matcher instead of archive_match, T1 split, gnu
