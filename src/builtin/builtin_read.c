@@ -146,6 +146,17 @@ read_assign(stralloc* line, const char* ifs, int raw, char** vars, int nvars) {
   return ok;
 }
 
+/* "read: cannot seek fd N: <errno>", the status read uses for an error */
+static int
+read_seekfail(char* argv[], int fd) {
+  char msg[15 + FMT_ULONG];
+
+  byte_copy(msg, 15, "cannot seek fd ");
+  msg[15 + fmt_ulong(msg + 15, (unsigned long)fd)] = 0;
+  builtin_error(argv, msg);
+  return 2;
+}
+
 /* read built-in
  *
  * ----------------------------------------------------------------------- */
@@ -159,6 +170,8 @@ const char help_read[] = "    Read a line and split it into variables.\n"
                          "    -p prompt       print prompt before reading (if input is a tty)\n"
                          "    -S offset       seek fd before reading: N/+N/-N relative, @N from the start,\n"
                          "                    ^N from the end (shish extension, not portable)\n"
+                         "    -T var          assign the offset of the next read to var, read nothing\n"
+                         "                    (shish extension, not portable)\n"
                          "    -u fd           read from fd instead of stdin\n"
                          "    name            variable(s) to split the input into by $IFS\n";
 
@@ -170,17 +183,20 @@ builtin_read(int argc, char* argv[]) {
   stralloc data;
   struct predicate_data p = {"\n", 1, -1};
   unsigned long offset = 0;
-  int seek = 0, whence = SEEK_CUR, neg = 0;
+  int seek = 0, whence = SEEK_CUR, neg = 0, nodata = 0;
+  const char* tellvar = 0;
 
-  while((c = shell_getopt(argc, argv, "d:n:N:p:rsS:u:")) > 0) {
+  while((c = shell_getopt(argc, argv, "d:n:N:p:rsS:T:u:")) > 0) {
     switch(c) {
       case 'd':
+        nodata = 1;
         p.delim = shell_optarg;
         p.ndelim = str_len(p.delim);
         break;
 
       case 'N': p.delim = 0; p.ndelim = 0;
-      case 'n': scan_int(shell_optarg, &p.nchars); break;
+      case 'n': nodata = 1; scan_int(shell_optarg, &p.nchars); break;
+      case 'T': tellvar = shell_optarg; break;
       case 'S': {
         const char* q = shell_optarg;
 
@@ -223,7 +239,13 @@ builtin_read(int argc, char* argv[]) {
     }
   }
 
-  if(prompt)
+  /* -T reads nothing: one variable, no -S, no -n/-N/-d */
+  if(tellvar && (seek || nodata || num_args || !var_valid(tellvar))) {
+    builtin_errmsg(argv, (char*)tellvar, seek || nodata || num_args ? "-T excludes -S, -n, -N, -d and operands" : "not a valid identifier");
+    return 2;
+  }
+
+  if(prompt && !tellvar)
     buffer_putsflush(fd_out->w, prompt);
 
   {
@@ -235,24 +257,38 @@ builtin_read(int argc, char* argv[]) {
     
     stralloc_init(&data);
 
+    /* -T: the logical offset, where the next read starts: the kernel
+       position minus the unread buffer bytes. The buffer is left alone */
+    if(tellvar) {
+      char num[FMT_ULONG];
+      off_t pos;
+
+      errno = ESPIPE;
+
+      if(fdtable[fd]->e < 0 || input->fd != fdtable[fd]->e || (pos = lseek(fdtable[fd]->e, 0, SEEK_CUR)) == (off_t)-1)
+        return read_seekfail(argv, fd);
+
+      pos -= (off_t)(input->n - input->p);
+
+      if(!var_setv((char*)tellvar, num, fmt_ulong(num, (unsigned long)pos), 0))
+        return 2;
+
+      return 0;
+    }
+
     /* -S: once, before the first read. The kernel position is ahead of the
        logical one by the unread buffer bytes, so a relative seek starts
        from there; the buffer is emptied after it. status 2 on failure */
     if(seek) {
       off_t off = neg || whence == SEEK_END ? -(off_t)offset : (off_t)offset; /* ^N: N before the end */
-      char msg[15 + FMT_ULONG];
 
       if(whence == SEEK_CUR && input->fd == fdtable[fd]->e)
         off -= (off_t)(input->n - input->p);
 
       errno = ESPIPE;
 
-      if(fdtable[fd]->e < 0 || input->fd != fdtable[fd]->e || lseek(fdtable[fd]->e, off, whence) == (off_t)-1) {
-        byte_copy(msg, 15, "cannot seek fd ");
-        msg[15 + fmt_ulong(msg + 15, (unsigned long)fd)] = 0;
-        builtin_error(argv, msg);
-        return 2;
-      }
+      if(fdtable[fd]->e < 0 || input->fd != fdtable[fd]->e || lseek(fdtable[fd]->e, off, whence) == (off_t)-1)
+        return read_seekfail(argv, fd);
 
       input->p = input->n = 0;
     }

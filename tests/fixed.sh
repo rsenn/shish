@@ -7171,6 +7171,14 @@ assert_equal "second" "$(cat "$RO.out")" "read -S ^7 seeks from the end"
 assert_equal "2" "$?" "read -S @-1 is a usage error"
 echo hi | "$SHISH_SELF" -c 'read -r -S 1 x' 2>/dev/null
 assert_equal "2" "$?" "read -S on a pipe fails with status 2"
+"$SHISH_SELF" -c 'read -r x; read -T p; echo "$p"' <"$RO" >"$RO.out"
+assert_equal "6" "$(cat "$RO.out")" "read -T reports where the next read starts, not the buffered read-ahead"
+"$SHISH_SELF" -c 'read -S 5 x; read -T p; echo "$p"' <"$RO" >"$RO.out"
+assert_equal "6" "$(cat "$RO.out")" "read -T after read -S 5 (which reads the rest of the line, the newline) is 6"
+echo hi | "$SHISH_SELF" -c 'read -T p' 2>/dev/null
+assert_equal "2" "$?" "read -T on a pipe fails with status 2"
+"$SHISH_SELF" -c 'read -S 1 -T p' <"$RO" 2>/dev/null
+assert_equal "2" "$?" "read -S with -T is a usage error"
 rm -f "$RO" "$RO.out"
 
 

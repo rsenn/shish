@@ -74,6 +74,31 @@ done
 echo hi | { read -r -S 1 X 2>/dev/null; R=$?; }
 assert_equal "2" "$R" "read -S on a pipe fails with status 2"
 
+## -T VAR: the offset where the next read starts, reads nothing
+read -T P <"$TMPFILE"
+assert_equal "0" "$P" "read -T on a fresh fd is 0"
+exec 9<"$TMPFILE"
+read -r -u 9 X
+read -T P -u 9
+assert_equal "6" "$P" "read -T after one line is the offset of the next line (not the read-ahead end)"
+read -r -S @3 -u 9 X
+read -T P -u 9
+assert_equal "6" "$P" "read -T after -S @3 and a read of 'de' is 6"
+read -r -S @2 -u 9 X
+read -T P -u 9
+assert_equal "6" "$P" "read -T after -S @2 and a line is 6"
+exec 9<&-
+exec 9<"$TMPFILE"
+read -S 5 -T P -u 9 2>/dev/null; R=$?
+assert_equal "2" "$R" "read -S with -T is a usage error"
+read -n 1 -T P -u 9 2>/dev/null; R=$?
+assert_equal "2" "$R" "read -T with -n is a usage error"
+read -T P -u 9 X 2>/dev/null; R=$?
+assert_equal "2" "$R" "read -T with an operand is a usage error"
+exec 9<&-
+echo hi | { read -T P 2>/dev/null; R=$?; }
+assert_equal "2" "$R" "read -T on a pipe fails with status 2"
+
 rm -f "$TMPFILE"
 
 summary

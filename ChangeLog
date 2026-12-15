@@ -1,5 +1,14 @@
 2026-12-15  Roman Senn  <roman.l.senn@gmail.com>
 
+   * src/builtin/builtin_read.c: read -T VAR assigns the logical offset of the fd (stdin or -u FD) to VAR and reads
+     nothing: lseek(fd, 0, SEEK_CUR) minus the unread buffer bytes, the buffer is left alone. -T with -S, -n, -N, -d or an
+     operand is a usage error; no real descriptor, a pipe or a tty: "read: cannot seek fd N: ...", status 2 (shared
+     read_seekfail() with -S). A standalone seek builtin is recorded in TODO.md as a locked alternative; not implemented
+   * tests/builtin-read.sh, tests/fixed.sh: cases for -T
+   * TODO.md: locked seek builtin task (maintainer decision) after the archiver list
+
+2026-12-15  Roman Senn  <roman.l.senn@gmail.com>
+
    * src/builtin/builtin_read.c: read -S OFFSET replaces -o: seeks the fd (stdin or -u FD) before the first read; N, +N, -N
      are SEEK_CUR, @N SEEK_SET, ^N SEEK_END (N bytes before the end); a sign after @ or ^, a non-number or an empty
      offset is a usage error (status 2). A relative seek starts from the logical position (kernel position minus the

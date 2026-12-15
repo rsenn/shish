@@ -1803,6 +1803,22 @@ one function each, `#if HAVE_LIBARCHIVE`, declared in `src/archive.h`. Test comm
 - **O2 read-only formats through `tar`/`zip`**: a fixture per format (7z, iso9660, mtree, rar, xar, cab, lha, rpm) and `tar -tf fixture`;
   a sentence in `help_tar`. Test: lists match `bsdtar -tf`. No new builtin. Deps: T1.
 
+### seek builtin (LOCKED: needs a project maintainer decision; do not implement)
+
+- **Idea.** A standalone `seek` builtin that groups seek and tell under one name instead of overloading `read`: `seek FD OFFSET`
+  seeks (same `@`/`^`/sign grammar as `read -S`), `seek FD` with no offset prints the current logical position (same rule as
+  `read -T`). Mirrors dd's `skip`/`seek`.
+- **Why locked.** It overlaps with `read -S`/`read -T`: a read option pair plus a `seek` builtin is redundant unless the maintainer
+  prefers the standalone builtin (or wants the feature moved there and the `read` options dropped). The maintainer decides which
+  surface is canonical.
+- **Would touch.** New `src/builtin/builtin_seek.c`, a line in `src/builtin/builtins.map`, a row in `builtin_table.c`,
+  `src/builtin.h`, the help table, tests, a `fixes/` patch, a `ChangeLog` entry. Reuses the lseek/logical-position code of
+  `read -S/-T` (factor it into a shared helper in `src/fd/` if both exist).
+- **Questions for the maintainer.** (a) keep `read -S/-T` and add `seek` alongside, or replace the `read` options with `seek`;
+  (b) if added, does `seek` with no arguments default to stdin like `read`; (c) is `seek` documented as a shish extension (yes, same
+  rule as `read -S`).
+- **Dependency.** Decide after `read -S/-T` has landed and been used, so the maintainer sees real usage first.
+
 Counts: shared layer A1-A11 = 11 tasks (A7 also carries T10d); tar = 27 (T0-T9, T10a-c, T11a-d, T12, T13a-e, T14-T17); cpio 4;
 zip/unzip 6; pax 4; others 2. Total 54 commits.
 
