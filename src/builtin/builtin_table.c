@@ -478,7 +478,7 @@ struct builtin_cmd builtin_table[] = {
     {"read",
      &builtin_read,
      B_DEFAULT,
-     "[-rs] [-d DELIM] [-n|-N NCHARS] [-p PROMPT] [-t TIMEOUT] [-u FD] [name "
+     "[-rs] [-d DELIM] [-n|-N NCHARS] [-o OFFSET] [-p PROMPT] [-t TIMEOUT] [-u FD] [name "
      "...]",
      help_read},
 #endif

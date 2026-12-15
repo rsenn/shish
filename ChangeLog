@@ -1,5 +1,13 @@
 2026-12-15  Roman Senn  <roman.l.senn@gmail.com>
 
+   * src/builtin/builtin_read.c: read -o OFFSET seeks the fd (stdin or -u FD) to the absolute byte offset before the
+     first read: lseek(fd->e, N, SEEK_SET) with the buffer emptied (p = n = 0), so read-ahead cannot survive the seek;
+     a fd without a real descriptor, a pipe or a tty is "cannot seek: Illegal seek", status 2; a non-number is status 2;
+     past EOF is left to lseek (the read hits EOF, status 1). Absolute only, no +/- relative form
+   * tests/builtin-read.sh, tests/fixed.sh: cases for -o
+
+2026-12-15  Roman Senn  <roman.l.senn@gmail.com>
+
    * doc/tar-plan.md, TODO.md: arc_io.out is one alloc()ed chunk (alloc_re only for an oversized header), not a stralloc
    * doc/tar-plan.md: plan for a complete tar builtin (chain plumbing over libarchive callbacks, GNU options,
      rewrite operations) and for the code cpio, zip, unzip and pax share: src/archive/ with the arc_ prefix

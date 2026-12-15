@@ -7158,5 +7158,16 @@ assert_match "$R" "*[0-9]*[0-9]*[0-9]*[0-9]*[0-9]*.[0-9]*.[0-9]*[0-9]*[0-9]*[0-9
 "$SHISH_SELF" -c 'ps -o nosuchkeyword' >/dev/null 2>&1
 assert_equal "1" "$?" "ps -o with an unknown keyword is still an error"
 
+## read -o OFFSET seeks the fd before reading
+RO=$(mktemp)
+printf 'abcde\nsecond\n' >"$RO"
+"$SHISH_SELF" -c 'read -r -o 3 x; echo "$x"' <"$RO" >"$RO.out"
+assert_equal "de" "$(cat "$RO.out")" "read -o 3 skips three bytes of stdin"
+"$SHISH_SELF" -c 'exec 7<"$1"; read -r x -u 7; read -r -o 6 -u 7 x; echo "$x"' sh "$RO" >"$RO.out"
+assert_equal "second" "$(cat "$RO.out")" "read -o seeks -u FD even after an earlier read on it"
+echo hi | "$SHISH_SELF" -c 'read -r -o 1 x' 2>/dev/null
+assert_equal "2" "$?" "read -o on a pipe fails with status 2"
+rm -f "$RO" "$RO.out"
+
 
 summary

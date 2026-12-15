@@ -156,6 +156,7 @@ const char help_read[] = "    Read a line and split it into variables.\n"
                          "    -n nchars       read at most nchars characters\n"
                          "    -N nchars       read exactly nchars characters, ignoring delim\n"
                          "    -p prompt       print prompt before reading (if input is a tty)\n"
+                         "    -o offset       seek fd to the absolute byte offset first (seekable fds only)\n"
                          "    -u fd           read from fd instead of stdin\n"
                          "    name            variable(s) to split the input into by $IFS\n";
 
@@ -166,8 +167,10 @@ builtin_read(int argc, char* argv[]) {
   const char* prompt = 0;
   stralloc data;
   struct predicate_data p = {"\n", 1, -1};
+  unsigned long offset = 0;
+  int seek = 0;
 
-  while((c = shell_getopt(argc, argv, "d:n:N:p:rsu:")) > 0) {
+  while((c = shell_getopt(argc, argv, "d:n:N:o:p:rsu:")) > 0) {
     switch(c) {
       case 'd':
         p.delim = shell_optarg;
@@ -176,6 +179,15 @@ builtin_read(int argc, char* argv[]) {
 
       case 'N': p.delim = 0; p.ndelim = 0;
       case 'n': scan_int(shell_optarg, &p.nchars); break;
+      case 'o':
+        if(!shell_optarg[0] || scan_ulong(shell_optarg, &offset) != str_len(shell_optarg)) {
+          builtin_errmsg(argv, shell_optarg, "invalid offset");
+          return 2;
+        }
+
+        seek = 1;
+        break;
+
       case 'p': prompt = shell_optarg; break;
       case 'r': raw = 1; break;
       case 's': silent = 1; break;
@@ -205,6 +217,19 @@ builtin_read(int argc, char* argv[]) {
     buffer* input = fdtable[fd]->r;
     
     stralloc_init(&data);
+
+    /* -o: absolute, applied once before the first read. The buffer is
+       emptied first (its read-ahead is stale after the seek); a fd without
+       a real descriptor or a pipe cannot seek: status 2 */
+    if(seek) {
+      if(fdtable[fd]->e < 0 || input->fd != fdtable[fd]->e ||
+         lseek(fdtable[fd]->e, (off_t)offset, SEEK_SET) == (off_t)-1) {
+        builtin_errmsg(argv, "cannot seek", "Illegal seek");
+        return 2;
+      }
+
+      input->p = input->n = 0;
+    }
 
     if(silent)
       term_attr(input->fd, 1, &attrs);
