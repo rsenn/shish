@@ -58,5 +58,28 @@ int arc_io_finish(struct arc_io* io);
  * safe on a closed io */
 void arc_io_close(struct arc_io* io);
 
+/* resumable disk -> archive walk: one root at a time (a file or a tree), advanced by
+ * arc_add_step() in slices, so a step() never holds more than a slice of one file */
+struct arc_add {
+  struct arc_io* io;            /* the writer the entries go to */
+  struct archive* da;           /* the disk reader; kept after a failure for err */
+  struct archive_entry* entry;  /* a regular file whose data is still to copy */
+  const char* err;              /* the libarchive message of the last failure (valid until the next arc_add_path) */
+  unsigned open : 1;            /* a root is being walked */
+};
+
+void arc_add_init(struct arc_add* add, struct arc_io* io);
+
+/* starts walking root (descending into directories). call it only when no root is
+ * being walked (arc_add_step() returned 0 or -1). 0 ok, -1 failed (add->err) */
+int arc_add_path(struct arc_add* add, const char* root);
+
+/* does at most one header or budget (<= 65536) bytes of file data. 1: call again,
+ * 0: the root is done, -1: it failed (add->err) and is abandoned */
+int arc_add_step(struct arc_add* add, size_t budget);
+
+/* releases the disk reader. safe when idle */
+void arc_add_free(struct arc_add* add);
+
 #endif /* HAVE_LIBARCHIVE */
 #endif /* ARCHIVE_H */

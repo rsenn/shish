@@ -1,5 +1,12 @@
 2026-12-16  Roman Senn  <roman.l.senn@gmail.com>
 
+   * src/archive/arc_add_init.c, arc_add_path.c, arc_add_step.c, arc_add_free.c, src/archive.h: the resumable disk -> archive
+     walk (doc/tar-plan.md task A5): arc_add_path() starts one root with archive_read_disk, arc_add_step() copies at most
+     one header or 64 KiB of one file per call (1: again, 0: root done, -1: failed with add->err), so a step never holds
+     more than a slice of a file. Options and the selection (A3) come with their tasks
+
+2026-12-16  Roman Senn  <roman.l.senn@gmail.com>
+
    * src/archive/arc_io_new_write.c, arc_io_open_write.c, arc_io_reset.c, arc_io_finish.c, arc_io_close.c, src/archive.h:
      the write side of arc_io (doc/tar-plan.md task A2): arc_io_new_write() creates the writer and one 64 KiB + block
      chunk, the caller sets format and filters on io->ar, arc_io_open_write(io, fd) writes to an fd or (fd < 0) appends
