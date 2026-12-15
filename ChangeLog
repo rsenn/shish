@@ -1,5 +1,14 @@
 2026-12-15  Roman Senn  <roman.l.senn@gmail.com>
 
+   * doc/tar-plan.md: plan for a complete tar builtin (chain plumbing over libarchive callbacks, GNU options,
+     rewrite operations) and for the code cpio, zip, unzip and pax share: src/archive/ with the arc_ prefix
+   * doc/tar-plan.md: decisions D1-D12 (write-callback delivery, own matcher instead of archive_match, T1 split, gnu
+     default format, no zero-copy window), per-archiver option tables for tar, cpio, zip, unzip, pax, ar
+   * doc/zero-copy-chain.md: note that the archivers do not target it
+   * TODO.md: section 23a, 54 bounded tasks (shared layer, tar, cpio, zip/unzip, pax, others); section 23 points at it
+
+2026-12-15  Roman Senn  <roman.l.senn@gmail.com>
+
    * src/builtin/filter/builtin_grep.c: --include=GLOB, --exclude=GLOB and --exclude-dir=GLOB for -r/-R (file name
      / directory base name, matched with path_fnmatch(); a directory operand is never excluded), and -a (accepted;
      grep never skips binary files). grep -rnE needle --exclude-dir=.git --exclude='*.min.js' . now works

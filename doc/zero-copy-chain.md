@@ -3,6 +3,9 @@
 Status: **draft, not implemented.** This file records the idea as understood so far
 and the questions that still decide the design. Nothing here is a commitment.
 
+> The archivers (`doc/tar-plan.md`, decision D9) do **not** target this design: libarchive's push API reuses its own
+> block, so they return `arc_io.out` as an ordinary `step()` unit. This document stays a draft.
+
 ## 1. The idea (as stated)
 
 - A proof of concept built on the path library (`lib/path.h`).

@@ -1573,6 +1573,8 @@ be a filter, a category, and the source file it should share with its relatives:
   → `LIBARCHIVE_NO_*`), no per-format toggles; all writers compose with the filter table (`-z -j -Z` free);
   zip writes traditional encryption only (check 3.7 notes before promising AES/zip64); 7z reads have no
   encrypted-7z support; cfg-wasi builds force all codecs on, keep that invariant.
+- full plan for `tar` (chain plumbing, GNU options, rewrite ops) and the code `cpio`/`zip`/`unzip`/`pax` share
+  (`src/archive/`, `arc_` prefix): `doc/tar-plan.md` (design) and section 23a below (tasks); nothing started.
 - procps, Linux only: done `ps pgrep pkill skill snice free vmstat uptime`; left `pidwait pmap pwdx slabtop tload
   top w watch sysctl`. Gaps in what exists: `ps -x -a -C --sort` and `etime`; `stat` `Birth:`, `--printf`, `-t`,
   `-f`; `seq` floats and `-f`; `free -s -c` (the delay is not implemented); `vmstat -m -d -t`; `skill -i`
@@ -1594,6 +1596,215 @@ so each of them can be left out. Do not start a utility from either list before 
 - `configure` checks and the `syscall()` fallbacks for calls without a libc wrapper (`ioprio_set`, `sched_setattr`,
   `pivot_root`), including dietlibc and musl, and keeping these files out of the Windows and wasm builds;
 - tests as a normal user in a user namespace that skip themselves when the builtin or the privilege is missing.
+
+## 23a. Archivers: the task list (design: `doc/tar-plan.md`; nothing started)
+
+Order is the order of work; a task needs only earlier ones. **Every task** is one commit with: a regression case
+(`tests/fixed.sh` for a fix, the archiver's own `tests/builtin-<name>.sh` for a new option), a `fixes/NN-*.patch`, a
+`ChangeLog` entry written before the commit, `BUGS`/`TODO.md` updated, POSIX `sh` tests (`dash -n`, `checkbashisms`),
+and the `size` delta on `MinSizeRel` in the commit message ("S" below; docs-only tasks have none). Layout: `A*` =
+`src/archive/` layer, `T*` = tar, `C*` cpio, `Z*` zip/unzip, `P*` pax, `O*` others. `src/archive/arc_*.c` are
+one function each, `#if HAVE_LIBARCHIVE`, declared in `src/archive.h`. Test commands run through the built `shish`.
+
+### Shared layer and tar
+
+- **T0 BUGS and stale docs** (docs only). Files: `BUGS`, `TODO.md` §23 ("not `filter_drain()` citizens"),
+  `doc/archivers.md`. Add one `BUGS` entry per measured defect with its repro: `tar -cf - d | tar -tf -` (`Can't
+  stat fd -1`), `tar -cf - d | wc -c` (prints 0), `tar -cz`, `--exclude=x`, `--no-recursion`, `-T list`, `-O` (invalid
+  option), `tar cvf a.tar d` (old style), `-C` positional. Rewrite `doc/archivers.md` to a pointer at
+  `doc/tar-plan.md` (it describes `archive_write_disk` for create and a required `-f`). Done: `BUGS` names every
+  failing command of the plan. Deps: none.
+- **A1 `arc_io` read side.** New: `src/archive.h` (the `struct arc_io`), `src/archive/arc_io_open_read.c`,
+  `arc_io_close.c`. `open_read(io, struct filter_in*)` installs `archive_read_open(ar, io, NULL, rd, cl)`: `rd`
+  skips the bytes it returned last time (`filter_in_skip`) then returns `filter_in_peek()`; `open_read` with an fd
+  uses `archive_read_open_fd` (block 10240); both do `support_format_all` + `support_filter_all`. Test: a unit-style
+  case in `tests/fixed.sh` is impossible without a user; covered by T1. Done: compiles in `BUILTIN_TAR=ON` and
+  `OFF`, no symbol left when `HAVE_LIBARCHIVE=0`. S. Deps: none.
+- **T1 tar read side on the chain; move to `filter/`.** `git mv src/builtin/extra/builtin_tar.c src/builtin/filter/`
+  and the tier in `cmake/Builtins.cmake`. `tar_setup` takes **all operands** off `in.files` (they are members);
+  `-f`/`-f -`/none: `arc_io_open_read(&in)` on the chain/stdin, `-f FILE`: fd. `-t` and `-x` become one header per
+  `step()` (`archive_read_next_header` / `archive_read_extract` as today; extraction itself is T9). The listing text
+  of `-t` is the unit. Test: `tar -cf a.tar d; cat a.tar | tar -tf -`; `gzip -c a.tar | gzip -d | tar -t`; `tar -cf - d |
+  tar -tf -` still fails until T2 (do not test it here); `SHISH_TRACE=exec` shows no fork for `cat a.tar | tar -t`;
+  forced fork (`/bin/cat a.tar | tar -t`) gives the same output. Done: the old 42 checks pass. S. Deps: A1.
+- **A2 `arc_io` write side.** New: `arc_io_open_write.c` (`fd >= 0`: `archive_write_open_fd`; `-1`: write callback
+  appends to `io->out`, a `stralloc`), `arc_io_reset.c` (`out.len = 0`), `arc_io_out.c`. `arc_io_close` runs
+  `archive_write_close` and is documented as the last state of a step machine. Test: via T2. Done: builds. S.
+  Deps: A1 (the struct).
+- **A5 `arc_add` resumable walk.** New: `arc_add_init.c`, `arc_add_path.c`, `arc_add_step.c`, `arc_add_free.c`. Logic
+  of today's `tar_add_file_to_archive` split into HEADER (`archive_read_next_header2`, `archive_write_header`), DATA
+  (`read(2)` ≤ `budget`, `archive_write_data`) and DESCEND (`archive_read_disk_can_descend` -> `descend`, unless
+  `no_recurse`); flags `recurse, dereference (symlink_logical), one_fs (NO_TRAVERSE_MOUNTS), absolute`; `sel` NULL
+  allowed (no pruning); one `struct stat`-free path through `archive_read_disk`, standard uid/gid lookup. Test: a 5
+  MiB file stores with every `step()` returning ≤ 64 KiB + header; hard-link pair stored as a link; FIFO and symlink.
+  Done: `VmHWM` of a 100 MiB file create stays under 2 MiB above baseline. S. Deps: A2.
+- **T2 tar create side on the chain.** `tar_step` create path: `arc_io_reset`, `arc_add_step(64 KiB)`, return `io->out`;
+  last state `arc_io_close` returns the trailer; operands (files to archive) were taken off `in.files` in setup;
+  `-f -`/none writes to the unit, `-f FILE` to the fd. Test: `tar -cf - d | tar -tf -` lists `d/ d/a`; `tar -cf - d |
+  cat | tar -xf - -C x`; `tar -cf - d | wc -c` is the archive size and prints nothing on the terminal; `tar -cf - d |
+  gzip | tar -tf -`. Done: the three failing commands of §0 pass, also with a forced fork. S. Deps: T1, A5.
+- **A8 `arc_filter_by_opt`.** New: `src/archive/arc_filter_by_opt.c`: letter or long name -> `archive_write_add_filter_*`
+  incl. `-I PROG` (`add_filter_program`); a codec compiled out (`LIBARCHIVE_NO_*`) returns "not supported". Test: via T6.
+  S. Deps: A2.
+- **T6 compression on write.** `-z -j -J -Z -a --gzip --bzip2 --xz --compress --lzma --lzip --lzop --lz4 --zstd -I`;
+  `-a` picks by the `-f` suffix (`set_format_filter_by_ext`); two of them: `tar: You may not specify more than one
+  `-Ijzz' option`, status 2; read side: `-z` is accepted and checked against `archive_filter_code`, mismatch is a
+  warning. Test: each flag round-trips through the `gzip -d`/`xz -d`/`bzip2 -d` builtins, `tar -caf x.tar.xz d`,
+  `tar -cz d | tar -tz`. Done: the long names above are in `longopts`. S. Deps: A8, T2.
+- **T3 `prepare` hook in `filter_ops`.** Files: `src/filter.h` (`int (*prepare)(int* argc, char*** argv)`), `src/filter/filter_init.c`
+  (call it before getopt; the rewritten argv is freed by `filter_close`). Test: a builtin with the hook is not
+  needed; covered by T4. Done: every existing filter builds unchanged (no hook = NULL). S. Deps: none.
+- **T4 old-style command line.** `builtin_tar.c` `prepare`: if `argv[1]` has no `-` and is all option letters
+  (`c x t r u A d v f C b z j J Z a k m p O h P w`), rewrite to dashed options and move the arguments of `f C b I` after
+  them in order: `tar cvf a.tar d` -> `tar -c -v -f a.tar d`; `tar xzf a.tgz -C out`. Test: those two plus `tar tf a.tar d/a`
+  and a lone `tar c` (usage error status 2). Done: GNU's three forms (`-cvf`, `cvf`, `--create --verbose`) agree. S.
+  Deps: T3, T6.
+- **T5 positional `-C`.** Files: `src/filter.h` (`struct filter_in.nseen`, operands skipped so far, set by
+  `filter_init` before each `option()` call), `src/filter/filter_init.c`, `builtin_tar.c`: `tar_option('C')` stores `(nseen,
+  dir)`; the walker `chdir`s when it reaches that operand index, the cwd is restored at the end. Test: `tar -c -C a x -C
+  b y -f - | tar -t` lists `x...` and `y...`; `-C` before any operand keeps today's meaning; `-C` into a missing dir is
+  `tar: dir: Cannot open: No such file or directory`, status 2. S. Deps: T3.
+- **A3 `arc_sel` matcher.** New: `arc_sel_add.c`, `arc_sel_match.c`, `arc_sel_unmatched.c`, `arc_sel_newer.c`,
+  `arc_sel_free.c`. Own matcher on `path_fnmatch` (D5): inclusion default anchored + verbatim, exclusion default wildcard +
+  unanchored (matches at any `/`-component boundary, and as a directory prefix), flags `anchored`, `wildcards`,
+  `wildcards_match_slash` (`PATH_FNM_PATHNAME` when off); trailing `/` ignored on both sides; one bit per include for
+  "used". Test: a table of 20 (pattern, flags, name -> result) cases in `tests/builtin-tar.sh` once T7 exposes them;
+  until then a `tests/archive-sel.sh` that drives `tar -tf` with the flags. Done: `--exclude=b` drops `d/sub/b` and
+  `d/b/x`; `--exclude=sub/b` does not drop `d/b`; `--anchored --exclude=d/b` drops only `d/b`; `--no-wildcards` makes `*` literal;
+  `--no-wildcards-match-slash` stops `*` at `/`. S. Deps: none.
+- **T7 `--exclude` family.** Options (longopts, repeatable): `exclude:=`, `wildcards`, `no-wildcards`, `anchored`,
+  `no-anchored`, `wildcards-match-slash`, `no-wildcards-match-slash`, `exclude-vcs` (`.git .svn .hg .bzr CVS .gitignore .gitattributes`),
+  `exclude-backups` (`*~ .#*`), `recursion`. Applies on create (prunes `archive_read_disk_descend`), on `-t`/`-x` too;
+  member operands of `-t`/`-x` go to `arc_sel_add(include)`; unmatched ones: `tar: NAME: Not found in archive`,
+  status 2 (printed after the last header). Test: the 3 option groups from A3's done line, both create and list.
+  S. Deps: A3, T2.
+- **A4 `arc_names`.** New: `arc_names_open.c`, `arc_names_next.c`, `arc_names_close.c`. Source: a file, or a
+  `filter_in` (upstream), delimiter `\n` or NUL (filter_in_line is newline-only: extend with `filter_in_get(.., delims)`
+  or add `filter_in_record(in, p, delim)` in `src/filter/` in this same task, whichever is smaller). Test: via T8, plus a
+  NUL list containing a name with a newline. S. Deps: A1.
+- **T8 `--files-from`/`-T`, `--null`, `--no-recursion`, `-X`.** Options: `files-from=`/`-T F`, `exclude-from=`/`-X F`, `null`
+  (`-0` kept as an alias), `no-recursion`. On create `-T` lists **roots** for `arc_add_path` (not patterns); on `-x`/`-t` it
+  lists include patterns; `-T -` reads the names from the upstream/stdin, so `-T -` with `-f -` is a usage error
+  (`tar: Options '-Aru' ...` GNU wording: "standard input can't be used twice"); a list line `-C dir` changes directory (T5), a
+  line `--add-file=...` is out of scope. `--no-recursion` clears `recurse` in `arc_add`. Test: `--no-recursion d` stores only
+  `d/`; `find . -name '*.c' | tar -cf - -T - ` ... via a file; `-T list --null`; `-X ex`; `-T` on `-x`. Done: the three
+  options of the original question work. S. Deps: A3, A4, T2, T5, T7.
+- **A6 `arc_ext` resumable extraction.** New: `arc_ext_init.c`, `arc_ext_step.c`, `arc_ext_free.c`. Replaces
+  `archive_read_extract` with `archive_write_disk_new` + `archive_read_data_block` (one header or one block per step);
+  always `SECURE_NODOTDOT | SECURE_SYMLINKS | SECURE_NOABSOLUTEPATHS`, `TIME`, uid/gid lookup via `archive_write_disk_set_standard_lookup`;
+  `sel` NULL allowed. Test: via T9. S. Deps: A1.
+- **T9 tar extraction through `arc_ext`, safe by default.** `-x` uses `arc_ext`; messages: `tar: Removing leading `/' from
+  member names`, `tar: Member name contains `..'`; Test: a hostile archive built with the shish tar itself (`-P`): `../evil`, `/abs`,
+  a `link -> /tmp` then `link/x` escape: nothing outside the target, status 2. Done: that test. S. Deps: A6, T1.
+- **T10a keep/overwrite family.** `-k --keep-old-files` (`NO_OVERWRITE`, existing: `tar: x: Cannot open: File exists`, status 2),
+  `--skip-old-files` (silent), `--keep-newer-files` (`NO_OVERWRITE_NEWER`), `--overwrite`, `-U --unlink-first` (`UNLINK`). Test
+  each on a prepared target tree. S. Deps: T9.
+- **T10b permissions and owner.** `-p --same-permissions --preserve-permissions` (`PERM|ACL|XATTR|FFLAGS`), `--no-same-permissions`,
+  `--same-owner` (default as root), `--no-same-owner`, `--numeric-owner`, `-m --touch` (no `TIME`). Test: mode bits with umask
+  077 with and without `-p`; owner only when root (skips itself otherwise: `[ $(id -u) = 0 ]`). S. Deps: T9.
+- **T10c `-O --to-stdout`.** `arc_ext` flag `to_unit`: member data is returned as the unit (the pointer from
+  `archive_read_data_block`, no copy); no disk write; also feeds a chain. Test: `tar -xOf a.tar d/a | wc -c`; `tar -cf - d |
+  tar -xOf - d/a`. S. Deps: T9, T2.
+- **A7 `arc_name_xform` + T10d `--strip-components=N`.** New: `src/archive/arc_name_xform.c` (strip leading `/` and `../`,
+  strip N components, members with fewer are skipped silently, GNU). The create side calls it too (T11b `-P`). Test: a
+  two-level tree with N=1, N=2, N=3. S. Deps: T9.
+- **A10 `arc_err`.** New: `src/archive/arc_err.c`: `who: name: message`, a status that keeps the worst (0 / 1 differ / 2 fatal).
+  Replaces `tar_error()`. Test: in T12. S. Deps: none.
+- **A9 `arc_list_line`.** New: `src/archive/arc_list_line.c`: styles `NAME` (`tar -t`), `GNU_TV`
+  (`-rwxr-xr-x user/group    size YYYY-MM-DD HH:MM name[ -> target][ link to x]`), `CPIO_TV`, `UNZIP_L`. Test: `-tv`
+  of a tree against `/usr/bin/tar -tv` compared field by field. S. Deps: none.
+- **T12 listing, messages, exit codes.** `-tv`, `-v` with `-c`/`-x` (names go to stderr when the archive is on stdout, else stdout),
+  `tar: Cowardly refusing to create an empty archive` (2), `tar: Exiting with failure status due to previous errors` (2),
+  status 1 only for differing/changed files. Test: an unreadable file (`chmod 000`): status 2 and the rest of the archive is
+  intact; `-tv` equals GNU's fields. S. Deps: A9, A10, T2, T9.
+- **T11a formats.** `-H`/`--format=v7|ustar|oldgnu|gnu|pax|posix`, default **gnu** (`archive_write_set_format_gnutar`);
+  `--xattrs --acls --selinux` force `pax` or error. First a check script that the gnutar writer stores names > 100 bytes,
+  long link targets, uid > 2097151 and UTF-8 names, and `tests/builtin-tar.sh` still passes (it must not rely on pax headers).
+  Test: first 512 bytes' magic per format; GNU `tar -tvf` lists each. S. Deps: T2.
+- **T11b dereference, absolute, one-fs, newer.** `-h --dereference`, `--hard-dereference`, `-P --absolute-names`,
+  `--one-file-system`, `-N D --newer=D --after-date --newer-mtime=D` (`arc_sel_newer`), `-S --sparse`. Test: a symlink stored
+  as file vs link; `-P /tmp/x/f` keeps the slash and prints nothing; `-N` with a date and with a file. S. Deps: A7, T11a.
+- **T11c ownership/mode/time overrides.** `--owner=N|NAME`, `--group=`, `--numeric-owner`, `--mode=CHANGES`, `--mtime=DATE|@N`
+  applied to the entry before `archive_write_header`. Test: `-tv` shows the overrides; `--mode=go-w`, `--mtime=@0`. S. Deps: T11a.
+- **T11d misc create options.** `--remove-files` (unlink after a successful write), `-b N --blocking-factor` (`set_bytes_per_block`),
+  `--totals`, `-V --label`, `--ignore-failed-read`. Test: one each. S. Deps: T11a, T12.
+- **A11 `arc_rewrite`.** New: `arc_rewrite_open.c` (temp file `NAME.XXXXXX` next to the archive, via `mkstemp`-style from `lib`),
+  `_copy_entry.c` (header + data), `_skip.c`, `_finish.c` (rename over the original, keeps the mode), `_abort.c` (unlink). The
+  original is byte-identical on any failure. Test: via T13. S. Deps: A2, A1.
+- **T13a `-r --append`.** Append = rewrite old + new entries; refused on compressed archives and on `-f -`
+  (`tar: Cannot update compressed archives`). Test: append, list, original untouched when the new file is unreadable. S. Deps: A11, T2, T12.
+- **T13b `-u --update`.** Adds only files newer than the stored member (`arc_sel_newer` on each member's mtime). Test: touch one of
+  two files. S. Deps: T13a.
+- **T13c `--delete`.** Rewrites without the named members (`arc_sel`); `tar: NAME: Not found in archive` and status 2 for misses.
+  Test: delete one, original kept on a miss. S. Deps: T13a, T7.
+- **T13d `-A --catenate`.** Appends the entries of the other archives (read through `arc_io`). Test: three archives concatenate,
+  `-t` shows all. S. Deps: T13a.
+- **T13e `-d --diff`/`--compare`.** Compares each member with the disk (type, size, mtime, mode, uid/gid, content, link target):
+  `tar: NAME: Mod time differs` etc., status 1. Test: change a byte, a mode, delete a file. S. Deps: A6, T12.
+- **T14 the cheap rest, and the omissions.** `--warning=NAME|no-NAME` (accepted), `--utc`, `-l --check-links`, `--occurrence`
+  (accepted only for `-x`), `-w --interactive` and `--confirmation` (refused with a clear message), each only if < 15 lines.
+  `help_tar` lists every GNU option not implemented (multi-volume, `-g`, `--to-command`, `--checkpoint*`, remote, `-W`, `--sparse-version`).
+  Test: `tar --help` mentions each omission; every long option in `longopts` appears in the help. S. Deps: T13e.
+- **T15 compatibility script.** `tests/archive-compat.sh` (POSIX `sh`; skips a case when `tar`/`bsdtar` is missing): round trips both
+  ways (shish tar -> `/usr/bin/tar`, `/usr/bin/tar` -> shish tar) for every format of T11a and every compression of T6; compared
+  as listings and extracted trees, plus a parsed-header comparison (name, mode, uid, gid, size, mtime, typeflag, linkname) for
+  `gnu` and `ustar`. **Not** a byte-for-byte equality: measured, GNU and bsdtar's gnutar differ (10240 vs 7680 bytes) at byte 137.
+  Done: passes under `dash` on this machine. Deps: T14.
+- **T16 portability and size gate.** `cfg-mingw64`, `cfg-wasi`, `cfg-musl`: owner/group lookups, FIFO/device entries and
+  `ARCHIVE_EXTRACT_OWNER` are `#ifdef`ed where the platform lacks them; builds link clean everywhere the builtin is enabled.
+  ChangeLog records `size` of `MinSizeRel` with `BUILTIN_TAR=ON` vs `OFF` for the whole builtin. Deps: T15.
+- **T17 `--transform` / `-s` (optional).** `s/re/repl/[gix]`, `--show-transformed-names`, applied in `arc_name_xform` on create and
+  extract; waits for a replace API in `text/dfa` (section 10). Test: `--transform='s,^d/,e/,'`. Shared with P4. Deps: A7, `text/dfa`.
+
+### cpio (GNU cpio 2.15, POSIX `pax -x cpio`)
+
+- **C1 `cpio -t` and `-i`** (`src/builtin/filter/builtin_cpio.c`, `BUILTIN_CPIO`): reads the stream (A1), operands are glob patterns
+  (`arc_sel` with `wildcards=1, anchored=1`; `-f` inverts), `-d -m -u -v --no-absolute-filenames` via `arc_ext`, listing via
+  `arc_list_line(CPIO_TV)`. Test: archives made with `/usr/bin/cpio -o -H newc|odc|crc` extract; `-it pat`. S. Deps: A6, A9, A10, T9.
+- **C2 `cpio -o`**: **names come from the stream** (`arc_names`, `-0` NUL) -> `arc_add` (`recurse` off, cpio does not
+  descend) -> `arc_io` write; `-H newc|odc|bin|crc|ustar|tar` (`archive_write_set_format_cpio_*`), `-v -L -a`. Test: `find d |
+  cpio -o -H newc | cpio -it`; `/usr/bin/cpio -it` reads ours. S. Deps: C1, A4, A5.
+- **C3 `cpio -p DIR`**: pass-through, no archive; `arc_add` entries are fed to `arc_ext` (decide in the task: direct, or through a
+  `archive_write_open_memory` bridge if `arc_add` cannot hand entries over). Options `-d -m -u -l` (link). Test: `find . |
+  cpio -pdm dest` equals `cp -a`. S. Deps: C2, A6.
+- **C4 `cpio -F/-I/-O FILE`, `-H` default, `--quiet`, help omissions** (`-A`, `--rsh-command`, `-r` refused). Test: each, plus the
+  `help_cpio` omission list. S. Deps: C3.
+
+### zip and unzip (Info-ZIP zip 3.0, unzip 6.00)
+
+- **Z1 `unzip -l -v -t -p ARCHIVE [member...]`** (`builtin_unzip.c`, `BUILTIN_UNZIP`): seekable file via `support_format_zip_seekable`,
+  a pipe via `_streamable` (decided by `fstat`); `-l` via `arc_list_line(UNZIP_L)`, `-p` is `arc_ext` `to_unit`, `-t` reads
+  every entry and checks. Test: `/usr/bin/zip -r a.zip d; unzip -l a.zip`, fields equal Info-ZIP's; `unzip -p a.zip d/a`; a
+  corrupted byte makes `-t` fail with status 3 (Info-ZIP). S. Deps: A6, A9, T10c.
+- **Z2 `unzip` extraction options**: `-d DIR -o -n -j -q -x PAT member patterns (wildcards)`; default asks nothing: an existing file
+  is a refusal without `-o`/`-n` (Info-ZIP would prompt; documented). Test: each flag. S. Deps: Z1, A7.
+- **Z3 `zip OUT files` basics** (`builtin_zip.c`, `BUILTIN_ZIP`): `-r -q -0..-9 -` with `OUT=-` streamed (data descriptors), the
+  `arc_add` walker with `recurse` by `-r`. Test: `/usr/bin/unzip -l` reads ours, `-t` is clean. S. Deps: A5, A2, T2.
+- **Z4 `zip` selection**: `-x PAT.. -i PAT.. -@` (names from stdin via `arc_names`), `-j` junk paths (`arc_name_xform`), `-y` symlinks as
+  links. Test: `find . | zip out -@`. S. Deps: Z3, A3, A4, A7.
+- **Z5 `zip -u -f -d -m`**: update, freshen, delete, move through `arc_rewrite`. Test: each, original kept on error. S. Deps: Z4, A11.
+- **Z6 `zip -P`/`unzip -P` traditional encryption and the omissions**: libarchive writes traditional only; AES is read-refused with a clear
+  message; `-e`, `-c`, `-F`, split, SFX in `help_*`. Test: `-P pw` round trip with `/usr/bin/unzip -P pw`. S. Deps: Z2, Z5.
+
+### pax (POSIX.1-2024)
+
+- **P1 tests first**: `tests/builtin-pax.sh` written from the POSIX page for list, `-r`, `-w`, `-rw`, `-x pax|ustar|cpio`, `-s`, `-n`, `-k`,
+  `-p`, `-d`, `-H -L`, `-c`, exit statuses; skips what is not yet built. No code. Deps: T12.
+- **P2 `pax` list/read/write** (`builtin_pax.c`, `BUILTIN_PAX`): over A1, A2, A3, A5, A6, A9; `-x` picks the writer
+  (`pax`->`pax`, `ustar`, `cpio`); operands are patterns (read) or files (write); `-f -b -v -c -n -k -d -H -L -t -u`. Test: P1's cases.
+  S. Deps: P1, T9, T11a, C2.
+- **P3 `pax -rw DIR` copy**: same bridge as C3. Test: copy a tree, compare with `cp -a`. S. Deps: P2, C3.
+- **P4 `pax -s`, `-p string`, `-X`, `-i` (refused)**: `-s` shares the ERE substitution of T17. Test: `-s ',^d/,e/,'` read and write. S. Deps: P3, T17.
+
+### Others
+
+- **O1 `ar`** (`builtin_ar.c`): `ar t|x|r|d|q|p`, `-v`, `s` accepted, `archive_write_set_format_ar_svr4` + `arc_rewrite` for `r`/`d`. Target
+  GNU ar. Test: round trip with `/usr/bin/ar`. S. Deps: A11, A6, A9.
+- **O2 read-only formats through `tar`/`zip`**: a fixture per format (7z, iso9660, mtree, rar, xar, cab, lha, rpm) and `tar -tf fixture`;
+  a sentence in `help_tar`. Test: lists match `bsdtar -tf`. No new builtin. Deps: T1.
+
+Counts: shared layer A1-A11 = 11 tasks (A7 also carries T10d); tar = 27 (T0-T9, T10a-c, T11a-d, T12, T13a-e, T14-T17); cpio 4;
+zip/unzip 6; pax 4; others 2. Total 54 commits.
 
 ---
 
