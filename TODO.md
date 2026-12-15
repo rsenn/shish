@@ -1565,7 +1565,7 @@ be a filter, a category, and the source file it should share with its relatives:
   unexpand fold comm base64 base32`), then `pathchk du df` (`du` on `lib/walk`), and `dd od pr join csplit stty`
   last. By the standard-container value, after the one-liners: `du df dd base64 mountpoint flock setsid`.
 - archives on libarchive (v3.7.7, already linked via `BUILTIN_LIBARCHIVE`/`ENABLE_ALL_BUILTINS`; the `compress`
-  and `uncompress` family switches reuse the same table). Entry-based builtins, not `filter_drain()` citizens:
+  and `uncompress` family switches reuse the same table). Entry-based builtins that are `filter_drain()` citizens through resumable steps (`tar` since T1/T2):
   `tar` (`archive_write_set_format_pax|u_star|gnutar|v7`), `cpio` (`newc|odc|binary`), `zip`, plus an autodetect
   `extract`/`list` reader (`archive_read_set_format(NULL)` over the vendored readers). Credible first set:
   tar, cpio, zip; read-only extras free since they already compile in: 7z, ar, shar, mtree, xar, iso9660, rpm,

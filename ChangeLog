@@ -1,5 +1,14 @@
 2026-12-16  Roman Senn  <roman.l.senn@gmail.com>
 
+   * src/builtin/filter/builtin_tar.c: -c writes through arc_io/arc_add: every step() clears the previous unit, walks at most
+     32 KiB worth of slices and returns what libarchive wrote as the unit (the trailer is the last one), so `tar -cf - d |
+     tar -tf -`, `tar -cf - d | wc -c` and `tar -cf - d | gzip` work in a chain and memory is bounded for any file size;
+     -f FILE still writes its fd. The name list on the input is read name by name (no longer cut at a chunk boundary)
+     (doc/tar-plan.md task T2)
+   * tests/fixed.sh: tar -c in a chain, a pipe and with a 3 MB file
+
+2026-12-16  Roman Senn  <roman.l.senn@gmail.com>
+
    * src/archive/arc_add_init.c, arc_add_path.c, arc_add_step.c, arc_add_free.c, src/archive.h: the resumable disk -> archive
      walk (doc/tar-plan.md task A5): arc_add_path() starts one root with archive_read_disk, arc_add_step() copies at most
      one header or 64 KiB of one file per call (1: again, 0: root done, -1: failed with add->err), so a step never holds

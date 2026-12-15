@@ -7193,6 +7193,12 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
   mkdir "$TD/x"
   "$SHISH_SELF" -c 'cd "$1" && cat a.tar | tar -xf - -C x' sh "$TD"
   assert_equal "a" "$(cat "$TD/x/d/a")" "tar -xf - extracts an archive coming through a filter chain"
+  assert_equal "d/ d/a" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf - d | tar -tf -' sh "$TD" | tr '\n' ' ' | sed 's/ $//')" "tar -cf - d | tar -tf - lists the archive made by the first stage"
+  assert_equal "10240" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf - d | wc -c' sh "$TD" | tr -d ' ')" "tar -cf - d | wc -c counts the archive and prints nothing on the terminal"
+  assert_equal "d/ d/a" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf - d | gzip | gzip -d | /bin/cat | tar -t' sh "$TD" | tr '\n' ' ' | sed 's/ $//')" "tar -c through filters and a forked stage still lists"
+  assert_equal "a" "$("$SHISH_SELF" -c 'cd "$1" && rm -rf y && mkdir y && tar -cf - d | tar -xf - -C y && cat y/d/a' sh "$TD")" "tar -cf - d | tar -xf - -C y round-trips"
+  head -c 3000000 /dev/zero >"$TD/big"
+  assert_equal "ok" "$("$SHISH_SELF" -c 'cd "$1" && n=$(tar -cf - big | wc -c) && [ "$n" -gt 3000000 ] && [ $((n % 10240)) = 0 ] && echo ok' sh "$TD")" "tar -cf - of a 3 MB file is one whole number of 10240-byte blocks"
 fi
 rm -rf "$TD"
 

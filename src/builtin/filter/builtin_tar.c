@@ -9,6 +9,7 @@
 #include "../../builtin.h"
 #include "../../filter.h"
 #include "../../archive.h"
+#include "../../interrupt.h"
 #include "../../fdtable.h"
 #include "../../../lib/open.h"
 #include "../../../lib/shell.h"
@@ -34,7 +35,9 @@
 struct tar_ctx {
   struct filter_in in; /* MUST BE FIRST: filter input state */
   struct archive* ar;  /* libarchive handle */
-  struct arc_io io;    /* -t/-x: the reader that owns ar */
+  struct arc_io io;    /* the reader (-t/-x) or the writer (-c) that owns ar */
+  struct arc_add add;  /* -c: the walk of the root being archived */
+  stralloc name;       /* -c: one name of the list read from the input */
   int mode;            /* 'c' create, 'x' extract, 't' list */
   int verbose;         /* -v */
   int fd;              /* archive fd: -1=stdio, -3=file (path in archive_path), >=0=open fd */
@@ -48,7 +51,8 @@ struct tar_ctx {
   char** members;      /* member operands (for -x/-t), NULL-terminated */
   int null_input;      /* -0 / --null : NUL-delimited file list only */
   int status;          /* final exit status */
-  int create_done;     /* create: archive finalised and emitted */
+  int create_done;     /* create: the trailer was written */
+  int walking;         /* create: a root is being walked */
   int opened;          /* the archive was opened (or failed to) */
   int nent;            /* -x/-t: headers read so far */
   int started;         /* create: started writing */
@@ -65,9 +69,6 @@ static void tar_finish(void* ctxv);
 static int tar_status(void* ctxv);
 static int tar_option(void* ctxv, int ch);
 static int tar_each(void* ctxv, const char* src);
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-static int tar_add_file_to_archive(struct tar_ctx* t, const char* path);
-#endif
 
 /* ------------------------------------------------------------------ */
 /* filter_ops table */
@@ -135,22 +136,22 @@ tar_open_archive(struct tar_ctx* t) {
   tar_error(t, "tar: libarchive not available");
   return -1;
 #else
-  struct archive* ar = NULL;
-  int r;
-
   if(t->mode == 'c') {
-    if(!(ar = archive_write_new())) {
+    /* -f FILE writes its fd, otherwise the blocks are the unit of each step (stdout, a chain) */
+    if(arc_io_new_write(&t->io) != 0) {
       tar_error(t, "tar: archive_write_new failed");
       return -1;
     }
 
-    if((r = archive_write_set_format_pax_restricted(ar)) != ARCHIVE_OK) {
-      tar_error(t, "tar: set format failed: %s", archive_error_string(ar));
-      archive_write_free(ar);
+    if(archive_write_set_format_pax_restricted(t->io.ar) != ARCHIVE_OK || arc_io_open_write(&t->io, t->afd > 0 ? t->afd : -1) != 0) {
+      tar_error(t, "tar: open archive failed: %s", archive_error_string(t->io.ar));
+      arc_io_close(&t->io);
       return -1;
     }
 
-    r = archive_write_open_fd(ar, t->afd > 0 ? t->afd : t->fd >= 0 ? t->fd : fd_out->e);
+    t->ar = t->io.ar;
+    arc_add_init(&t->add, &t->io);
+    return 0;
   } else {
     /* -f FILE reads its fd, otherwise the archive is the filter input (stdin, a chain) */
     if(arc_io_open_read(&t->io, t->afd > 0 ? NULL : &t->in, t->afd) != 0) {
@@ -162,14 +163,6 @@ tar_open_archive(struct tar_ctx* t) {
     return 0;
   }
 
-  if(r != ARCHIVE_OK) {
-    tar_error(t, "tar: open archive failed: %s", archive_error_string(ar));
-
-    archive_write_free(ar);
-    return -1;
-  }
-
-  t->ar = ar;
   return 0;
 #endif
 }
@@ -177,15 +170,9 @@ tar_open_archive(struct tar_ctx* t) {
 static void
 tar_close_archive(struct tar_ctx* t) {
 #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-  if(t->ar) {
-    if(t->mode == 'c') {
-      archive_write_close(t->ar);
-      archive_write_free(t->ar);
-    } else
-      arc_io_close(&t->io);
-
-    t->ar = NULL;
-  }
+  arc_add_free(&t->add);
+  arc_io_close(&t->io);
+  t->ar = NULL;
 
   if(t->archive_path && t->afd > 0) {
     close(t->afd);
@@ -195,84 +182,89 @@ tar_close_archive(struct tar_ctx* t) {
 }
 
 #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-/* add one path to the create-mode archive: the libarchive write API has no
- * archive_write_add_file, so we open the path as a disk reader, take the
- * disk entry, and stream it through the write archive ourselves */
+/* the next name of the list on the input (newline or, with -0, NUL separated), NULL at the end */
+static const char*
+tar_next_name(struct tar_ctx* t) {
+  char delim = t->null_input ? '\0' : '\n';
+  const char* p;
+  ssize_t n;
+
+  t->name.len = 0;
+
+  while((n = filter_in_peek(&t->in, &p)) > 0) {
+    size_t i = byte_chr(p, (size_t)n, delim);
+
+    stralloc_catb(&t->name, p, i);
+
+    if(i < (size_t)n) {
+      filter_in_skip(&t->in, i + 1);
+
+      if(t->name.len)
+        break;
+
+      continue;
+    }
+
+    filter_in_skip(&t->in, (size_t)n);
+  }
+
+  if(n < 0)
+    t->had_error = 1;
+
+  if(!t->name.len)
+    return NULL;
+
+  stralloc_nul(&t->name);
+  return t->name.s;
+}
+
+/* -c: one slice of work. the unit is what libarchive wrote meanwhile; it is
+ * dead as soon as the next step() runs, which clears it first */
 static int
-tar_add_file_to_archive(struct tar_ctx* t, const char* path) {
-  struct archive* da;
+tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+  int fdmode = t->afd > 0;
 
-  if(!(da = archive_read_disk_new())) {
-    tar_error(t, "tar: archive_read_disk_new failed");
-    return -1;
-  }
+  if(t->create_done)
+    return 0;
 
-  int rc = 0;
+  arc_io_reset(&t->io);
 
-  if(archive_read_disk_set_standard_lookup(da) != ARCHIVE_OK || archive_read_disk_open(da, path) != ARCHIVE_OK) {
-    tar_error(t, "tar: %s: %s", path, archive_error_string(da));
-    rc = -1;
-    goto cleanup;
-  }
+  do {
+    if(!t->walking) {
+      const char* path = t->paths ? *t->paths++ : tar_next_name(t);
 
-  struct archive_entry* entry;
-  char buf[65536];
-
-  for(;;) {
-    int r;
-
-    if((r = archive_read_next_header(da, &entry)) < 0) {
-      tar_error(t, "tar: %s: %s", path, archive_error_string(da));
-      rc = -1;
-      break;
-    }
-
-    if(r == ARCHIVE_EOF)
-      break;
-
-    if(archive_read_disk_can_descend(da))
-      archive_read_disk_descend(da);
-
-    if(archive_write_header(t->ar, entry) != ARCHIVE_OK) {
-      tar_error(t, "tar: %s: %s", path, archive_error_string(t->ar));
-      rc = -1;
-      break;
-    }
-
-    if(S_ISREG(archive_entry_mode(entry))) {
-      for(;;) {
-        la_ssize_t rd;
-
-        if((rd = archive_read_data(da, buf, sizeof(buf))) < 0) {
-          tar_error(t, "tar: %s: %s", path, archive_error_string(da));
-          rc = -1;
-          break;
+      if(!path) { /* every root is done: the trailer is the last unit */
+        if(arc_io_finish(&t->io) != 0) {
+          tar_error(t, "tar: %s", archive_error_string(t->io.ar));
+          t->status = 1;
         }
 
-        if(rd == 0)
-          break;
-
-        if(archive_write_data(t->ar, buf, (size_t)rd) < 0) {
-          tar_error(t, "tar: %s: %s", path, archive_error_string(t->ar));
-          rc = -1;
-          break;
-        }
+        t->create_done = 1;
+        break;
       }
 
-      if(rc != 0)
+      if(arc_add_path(&t->add, path) != 0) {
+        tar_error(t, "tar: %s: %s", path, t->add.err);
+        t->status = 1;
+        continue;
+      }
+
+      t->walking = 1;
+    }
+
+    switch(arc_add_step(&t->add, 65536)) {
+      case 0: t->walking = 0; break;
+      case -1:
+        tar_error(t, "tar: %s", t->add.err);
+        t->status = 1;
+        t->walking = 0;
         break;
     }
+  } while(!sh_interrupt_poll() && !fdmode && t->io.len < 32768);
 
-    if(archive_write_finish_entry(t->ar) != ARCHIVE_OK) {
-      tar_error(t, "tar: %s: %s", path, archive_error_string(t->ar));
-      rc = -1;
-      break;
-    }
-  }
-
-cleanup:
-  archive_read_free(da);
-  return rc;
+  *unit = t->io.out;
+  *len = t->io.len;
+  return 1;
 }
 #endif
 
@@ -428,76 +420,10 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
   }
 
 #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-  if(t->mode == 'c') {
-    /* create mode: read file list from upstream, add files to archive */
-    if(t->finished)
-      return 0;
+  if(t->mode == 'c')
+    return tar_step_create(t, unit, len);
 
-    if(!t->started)
-      t->started = 1;
-
-    if(t->paths) { /* operands: add each, then finish */
-      for(; *t->paths; t->paths++)
-        if(tar_add_file_to_archive(t, *t->paths) != 0) {
-          t->status = 1;
-          t->had_error = 1;
-        }
-
-      tar_close_archive(t);
-      t->finished = 1;
-      return 0;
-    }
-
-    if((n = filter_in_peek(&t->in, &p)) < 0) {
-      t->had_error = 1;
-      return 0;
-    }
-
-    if(n > 0) {
-      /* parse file list (NUL or newline separated) */
-      size_t pos = 0;
-
-      while(pos < (size_t)n) {
-        size_t start = pos;
-        char delim = t->null_input ? '\0' : '\n';
-
-        while(pos < (size_t)n && p[pos] != delim)
-          pos++;
-
-        if(pos > start) {
-          char* path;
-
-          if((path = str_ndup(p + start, pos - start))) {
-            struct stat st;
-
-            if(stat(path, &st) == 0) {
-              if(tar_add_file_to_archive(t, path) != 0) {
-                t->status = 1;
-                t->had_error = 1;
-              }
-            } else {
-              tar_error(t, "tar: cannot stat %s: %s", path, strerror(errno));
-              t->status = 1;
-            }
-
-            alloc_free(path);
-          }
-        }
-
-        if(pos < (size_t)n && p[pos] == delim)
-          pos++;
-      }
-
-      filter_in_skip(&t->in, n);
-      return 1; /* more input may come */
-    } else {
-      /* EOF from upstream - finalize archive */
-      tar_close_archive(t);
-      t->finished = 1;
-      return 0; /* done */
-    }
-
-  } else if(t->mode == 'x') {
+  if(t->mode == 'x') {
     struct archive_entry* entry;
     int r, match = 0;
     const char* name;
@@ -715,6 +641,7 @@ tar_finish(void* ctxv) {
   tar_close_archive(t);
   stralloc_free(&t->lb);
   stralloc_free(&t->pb);
+  stralloc_free(&t->name);
   filter_in_close(&t->in);
 
   if(t->old_cwd) {
