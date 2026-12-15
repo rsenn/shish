@@ -55,6 +55,7 @@ struct filter_ops {
   int (*each)(void* ctx, const char* src); /* in.each: whole-operand work (src NULL: no operands); non-0 fails */
   int err_status;                          /* exit status of a usage error (0: 1) */
   const char* longopts;                    /* shell_getopt_long() table, "name=X name:=X ..."; NULL: none */
+  unsigned permute : 1;                    /* options may follow operands, as in GNU: "grep -r pat --include=*.c ." */
 };
 
 /* filter_init() returns this when --help was asked for: nothing to run, filter_run() prints the help */

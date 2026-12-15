@@ -7109,4 +7109,40 @@ assert_equal "nonl:1
 empty:0" "$(printf '%s\n' "$R" | sed "s|$GT/||")" "the unterminated last line of one operand keeps its own name before an empty operand"
 rm -rf "$GT"
 
+# phalanx gaps (shish-gaps.jsonl): grep --exclude/--exclude-dir/--include and options after operands,
+# grep -a, getopt cluster with an option argument, SIGPIPE ignored on entry, tar -f FILE, ls --time-style,
+# env --default-signal, pgrep -a
+PG=${TMPDIR:-/tmp}/fixed-phalanx.$$
+mkdir -p "$PG/.git" "$PG/.h" "$PG/sub" && for f in .git/n .h/n a.min.js sub/n sub/b.txt; do echo needle >"$PG/$f"; done
+R=$(cd "$PG" && "$SHISH_SELF" -c "grep -rnE needle --exclude-dir=.git --exclude-dir='.*' --exclude='*.min.js' . | sort")
+assert_equal "./sub/b.txt:1:needle
+./sub/n:1:needle" "$R" "grep -r skips --exclude-dir, --exclude and finds the rest (options after the pattern)"
+R=$(cd "$PG" && "$SHISH_SELF" -c "grep -r needle --include='*.txt' .")
+assert_equal "./sub/b.txt:needle" "$R" "grep -r --include keeps only matching file names"
+R=$("$SHISH_SELF" -c "grep -a -ne needle -c '$PG/sub/b.txt'")
+assert_equal "1" "$R" "grep -a is accepted; an option after '-ne pat' in the same cluster is still parsed"
+R=$(cd "$PG" && "$SHISH_SELF" -c "grep -c needle sub/b.txt -- -n" 2>&1)
+assert_match "$R" "*-n: No such file*" "grep stops permuting at -- (the -n after it is a file name)"
+rm -rf "$PG"
+
+R=$(trap '' PIPE; "$SHISH_SELF" -c 'seq 1 100000 | head -1; grep -n 1 /dev/null | head -1; find /usr | head -1 >/dev/null; ls -R /usr | head -1 >/dev/null' 2>&1)
+assert_equal "1" "$R" "a builtin writing to a closed pipe (ignored SIGPIPE on entry) ends quietly, no 'Broken pipe'"
+R=$(trap '' PIPE; "$SHISH_SELF" -c 'set -o pipefail; find /usr | head -1 >/dev/null; echo $?' 2>&1)
+assert_equal "141" "$R" "and its status is 128+SIGPIPE"
+
+PT=${TMPDIR:-/tmp}/fixed-tar.$$
+mkdir -p "$PT/d" && echo hi >"$PT/d/f"
+R=$(cd "$PT" && "$SHISH_SELF" -c 'tar -cf a.tar d; tar -tf a.tar; tar -c -f b.tar d; tar -tf b.tar | wc -l')
+assert_equal "d/
+d/f
+2" "$R" "tar -cf FILE / -c -f FILE write the file, descend into directories, and -tf lists it"
+rm -rf "$PT"
+
+R=$("$SHISH_SELF" -c 'ls -l --time-style=+%Y /etc/hostname | cut -d" " -f6; env --default-signal=PIPE echo ok; env --default-signal=NOSUCH true; echo $?' 2>&1)
+assert_match "$R" "*ok*125*" "env --default-signal=SIG runs the utility; an unknown name is status 125"
+assert_match "$R" "20[0-9][0-9]*" "ls --time-style=+FORMAT formats the time column"
+R=$("$SHISH_SELF" -c '/bin/sleep 5 & pgrep -af "^/bin/sleep 5\$" | cut -d" " -f2-; kill $!' 2>&1)
+assert_equal "/bin/sleep 5" "$R" "pgrep -a prints the full command line"
+
+
 summary

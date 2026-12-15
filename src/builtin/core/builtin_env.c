@@ -11,12 +11,16 @@
 #include "../../../lib/stralloc.h"
 #include "../../../lib/alloc.h"
 #include "../../../lib/str.h"
+#include "../../../lib/byte.h"
+#include "../../../lib/sig.h"
 #include <errno.h>
 
 const char help_env[] = "    Run a utility in a changed environment, or print the environment.\n"
                         "\n"
                         "    -i              start with an empty environment\n"
                         "    -u name         remove name from the environment\n"
+                        "    --default-signal[=SIG[,SIG...]]\n"
+                        "                    reset SIG (default: all) to its default action for utility\n"
                         "    name=value      set name in the environment\n"
                         "    utility         command to run (functions are not considered)\n"
                         "    argument        argument for utility\n"
@@ -43,16 +47,53 @@ builtin_env(int argc, char* argv[]) {
   stralloc names, sa;
   size_t n;
   char** envp;
+  struct sigaction old[SHISH_NSIG];
+  char dfl[SHISH_NSIG] = {0}, anydfl = 0;
 
   stralloc_init(&names);
 
-  while((c = shell_getopt_long(argc, argv, "iu:", "ignore-environment=i unset:=u")) > 0) {
+  while((c = shell_getopt_long(argc, argv, "iu:", "ignore-environment=i unset:=u default-signal?=d")) > 0) {
     switch(c) {
       case 'i': clear = 1; break;
       case 'u':
         stralloc_cats(&names, shell_optarg);
         stralloc_catc(&names, '\0');
         break;
+      case 'd': {
+        const char* a = shell_optarg;
+
+        anydfl = 1;
+
+        if(!a || !*a) {
+          for(i = 1; i < SHISH_NSIG; i++)
+            dfl[i] = i != SIGKILL && i != SIGSTOP && i != SIGCHLD;
+          break;
+        }
+
+        while(*a) {
+          size_t l = str_chr(a, ',');
+          char nm[32];
+          int sg;
+
+          if(l >= sizeof(nm))
+            l = sizeof(nm) - 1;
+
+          byte_copy(nm, l, a);
+          nm[l] = '\0';
+
+          if((sg = sig_byname(nm)) < 0 || sg >= SHISH_NSIG) {
+            builtin_errmsg(argv, nm, "invalid signal");
+            ret = 125;
+            goto done;
+          }
+
+          dfl[sg] = 1;
+          a += l;
+          a += *a == ',';
+        }
+
+        break;
+      }
       default: ret = builtin_invopt(argv) ? 125 : 0; goto done;
     }
   }
@@ -113,6 +154,17 @@ builtin_env(int argc, char* argv[]) {
     goto done;
   }
 
+  if(anydfl)
+    for(i = 1; i < SHISH_NSIG; i++)
+      if(dfl[i]) {
+        struct sigaction d = {0};
+
+        d.sa_handler = SIG_DFL;
+
+        if(sig_action(i, &d, &old[i]) < 0)
+          dfl[i] = 0;
+      }
+
   /* env runs programs: a function of the same name is not a candidate */
   cmd = exec_hash(argv[shell_optind], H_FUNCTION);
 
@@ -124,6 +176,10 @@ builtin_env(int argc, char* argv[]) {
     errno = exec_lasterrno ? exec_lasterrno : ENOENT;
     builtin_error(argv, argv[shell_optind]);
   }
+
+  for(i = 1; anydfl && i < SHISH_NSIG; i++)
+    if(dfl[i])
+      sig_action(i, &old[i], NULL);
 
   vartab_pop(&vars);
 

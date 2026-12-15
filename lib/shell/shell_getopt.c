@@ -198,6 +198,7 @@ again:
   }
 
 found:
+  optofs = 0; /* an option argument ends the cluster: "-ne pat -c" */
   optind++;
   return optopt;
 }

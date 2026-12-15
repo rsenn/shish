@@ -207,7 +207,9 @@ exec_command(struct command* cmd, int argc, char** argv, enum execflag flag) {
         ret = 130;
 
       /* output the builtin wrote went nowhere ("echo >&-", /dev/full) */
-      if(ret == 0 && fd_write_errno) {
+      if(ret == 0 && fd_write_errno == EPIPE) {
+        ret = 128 + SIGPIPE; /* the reader went away: end quietly, as a killed writer would */
+      } else if(ret == 0 && fd_write_errno) {
         errno = fd_write_errno;
         builtin_error(argv, "write error");
         ret = 1;

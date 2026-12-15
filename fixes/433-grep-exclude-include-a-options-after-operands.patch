@@ -1,0 +1,225 @@
+diff --git a/src/builtin/filter/builtin_grep.c b/src/builtin/filter/builtin_grep.c
+index d1b8d3d0..9ebbf3d0 100644
+--- a/src/builtin/filter/builtin_grep.c
++++ b/src/builtin/filter/builtin_grep.c
+@@ -17,6 +17,7 @@
+ #include "../../../lib/byte.h"
+ #include "../../../lib/alloc.h"
+ #include "../../../lib/stralloc.h"
++#include "../../../lib/path.h"
+ #include <dirent.h>
+ #include <sys/stat.h>
+ 
+@@ -45,6 +46,10 @@ const char help_grep[] = "    Search files for patterns.\n"
+                          "    -NUM            same as -C NUM\n"
+                          "    -r              search directories recursively (symlinks only on the command line)\n"
+                          "    -R              like -r, but follow every symlink\n"
++                         "    -a              treat binary files as text (no-op: files are never skipped)\n"
++                         "    --include=GLOB  -r: search only files whose name matches GLOB\n"
++                         "    --exclude=GLOB  -r: skip files whose name matches GLOB\n"
++                         "    --exclude-dir=GLOB  -r: skip directories whose name matches GLOB\n"
+                          "    pattern         regular expression pattern\n"
+                          "    file            file to search; '-' or omitted means stdin\n"
+                          "\n"
+@@ -85,6 +90,7 @@ struct grep {
+   stralloc before;                        /* the queued leading-context lines, formatted */
+   unsigned hasa : 1, hasb : 1, hasc : 1, ctxon : 1, printed : 1, newgrp : 1, /* -A/-B/-C given; context active; "--" owed */
+       lastdig : 1; /* the last option character was a digit: -NUM */
++  stralloc inc, exc, excdir; /* --include/--exclude/--exclude-dir: NUL-separated globs */
+   stralloc names;        /* -r: the expanded file names, NUL-separated */
+   char** paths;          /* -r: pointers into names, NULL-terminated */
+   unsigned dirs : 1, dflt : 1; /* -r: an operand was a directory; no operand, "." implied */
+@@ -559,6 +565,27 @@ grep_step(void* arg, const char** sp, size_t* np) {
+   return 0;
+ }
+ 
++/* does the last component of path match any glob of the NUL-separated list? */
++static int
++grep_glob(const stralloc* l, const char* path) {
++  size_t i, n = str_len(path);
++  const char* b = path + n;
++
++  while(b > path && b[-1] == '/')
++    b--;
++
++  n = (size_t)(b - path);
++
++  while(n && path[n - 1] != '/')
++    n--;
++
++  for(i = 0; i < l->len; i += str_len(l->s + i) + 1)
++    if(!path_fnmatch(l->s + i, str_len(l->s + i), path + n, (size_t)(b - path) - n, 0))
++      return 1;
++
++  return 0;
++}
++
+ /* -r: append path, or every regular file below it, to g->names. top: a command-line
+  * operand, whose symlink is followed even by -r */
+ static void
+@@ -574,6 +601,10 @@ grep_walk(struct grep* g, const char* path, int top) {
+ 
+   if(S_ISDIR(st.st_mode)) {
+     struct dirent* e;
++
++    if(!top && grep_glob(&g->excdir, path))
++      return;
++
+     DIR* d = opendir(path);
+     stralloc sub;
+     size_t n = str_len(path);
+@@ -615,6 +646,12 @@ grep_walk(struct grep* g, const char* path, int top) {
+   if(!top && !S_ISREG(st.st_mode))
+     return;
+ 
++  if(g->exc.len && grep_glob(&g->exc, path))
++    return;
++
++  if(g->inc.len && !grep_glob(&g->inc, path))
++    return;
++
+ add:
+   stralloc_cats(&g->names, path);
+   stralloc_catc(&g->names, '\0');
+@@ -731,6 +768,14 @@ grep_option(void* ctx, int c) {
+ 
+       return 0;
+     }
++    case 'a': return 0;
++    case 1: case 2: case 3: {
++      stralloc* l = c == 1 ? &g->inc : c == 2 ? &g->exc : &g->excdir;
++
++      stralloc_cats(l, shell_optarg);
++      stralloc_catc(l, '\0');
++      return 0;
++    }
+     case 'r': g->recurse = 1; return 0;
+     case 'R': g->recurse = g->deref = 1; return 0;
+ 
+@@ -889,6 +934,9 @@ grep_finish(void* ctx) {
+   alloc_free(g->joined_pat);
+   stralloc_free(&g->epat);
+   stralloc_free(&g->names);
++  stralloc_free(&g->inc);
++  stralloc_free(&g->exc);
++  stralloc_free(&g->excdir);
+   stralloc_free(&g->before);
+   alloc_free(g->paths);
+ 
+@@ -896,8 +944,8 @@ grep_finish(void* ctx) {
+ }
+ 
+ const struct filter_ops grep_ops = {
+-    .opts = "EFe:f:hilLm:osvwxnqcrRA:B:C:0123456789",
+-    .longopts = "ignore-case=i invert-match=v count=c line-number=n files-with-matches=l files-without-match=L quiet=q silent=q extended-regexp=E fixed-strings=F regexp:=e file:=f word-regexp=w line-regexp=x no-filename=h only-matching=o no-messages=s max-count:=m recursive=r dereference-recursive=R after-context:=A before-context:=B context:=C",
++    .opts = "aEFe:f:hilLm:osvwxnqcrRA:B:C:0123456789",
++    .longopts = "ignore-case=i invert-match=v count=c line-number=n files-with-matches=l files-without-match=L quiet=q silent=q extended-regexp=E fixed-strings=F regexp:=e file:=f word-regexp=w line-regexp=x no-filename=h only-matching=o no-messages=s max-count:=m include:=\001 exclude:=\002 exclude-dir:=\003 recursive=r dereference-recursive=R after-context:=A before-context:=B context:=C",
+     .size = sizeof(struct grep),
+     .option = grep_option,
+     .setup = grep_setup,
+@@ -905,6 +953,7 @@ const struct filter_ops grep_ops = {
+     .status = grep_status,
+     .finish = grep_finish,
+     .err_status = 2,
++    .permute = 1,
+ };
+ 
+ FILTER_BUILTIN(grep)
+diff --git a/src/filter.h b/src/filter.h
+index a6db273c..f744a7a2 100644
+--- a/src/filter.h
++++ b/src/filter.h
+@@ -55,6 +55,7 @@ struct filter_ops {
+   int (*each)(void* ctx, const char* src); /* in.each: whole-operand work (src NULL: no operands); non-0 fails */
+   int err_status;                          /* exit status of a usage error (0: 1) */
+   const char* longopts;                    /* shell_getopt_long() table, "name=X name:=X ..."; NULL: none */
++  unsigned permute : 1;                    /* options may follow operands, as in GNU: "grep -r pat --include=*.c ." */
+ };
+ 
+ /* filter_init() returns this when --help was asked for: nothing to run, filter_run() prints the help */
+diff --git a/src/filter/filter_init.c b/src/filter/filter_init.c
+index 3f04769d..64d7d42d 100644
+--- a/src/filter/filter_init.c
++++ b/src/filter/filter_init.c
+@@ -1,7 +1,9 @@
+ #include "../filter.h"
+ #include "../../lib/buffer.h"
++#include "../../lib/alloc.h"
+ #include "../../lib/byte.h"
+ #include "../../lib/shell.h"
++#include "../../lib/str.h"
+ 
+ /* ---- generic open/status/close/run behind a declarative filter_ops ---- */
+ 
+@@ -13,15 +15,65 @@ filter_init(const struct filter_ops* ops, void* ctx, int argc, char* argv[], buf
+ 
+   byte_zero(ctx, ops->size);
+ 
+-  if(ops->opts || ops->option)
+-    while((ch = shell_getopt_long(argc, argv, ops->opts ? ops->opts : "", ops->longopts)) > 0) {
+-      if(ch == SHELL_OPT_HELP || ch == SHELL_OPT_VERSION)
+-        return FILTER_HELP;
++  if(ops->opts || ops->option) {
++    int p, nv = 0, *idx = ops->permute ? alloc((size_t)argc * sizeof(int)) : NULL;
+ 
+-      if(!ops->option || ops->option(ctx, ch) < 0)
+-        return -1;
++    for(;;) {
++      ch = shell_getopt_long(argc, argv, ops->opts ? ops->opts : "", ops->longopts);
++
++      if(ch > 0) {
++        if(ch == SHELL_OPT_HELP || ch == SHELL_OPT_VERSION) {
++          alloc_free(idx);
++          return FILTER_HELP;
++        }
++
++        if(!ops->option || ops->option(ctx, ch) < 0) {
++          alloc_free(idx);
++          return -1;
++        }
++
++        continue;
++      }
++
++      /* an operand stopped getopt: set it aside, keep scanning for options */
++      p = shell_optind ? shell_optind : 1;
++
++      if(idx && p < argc && argv[p] && (argv[p][0] != '-' || !argv[p][1]) && !(p > 1 && !str_diff(argv[p - 1], "--"))) {
++        idx[nv++] = p;
++        shell_optind++;
++        continue;
++      }
++
++      break;
++    }
++
++    /* argv becomes [argv0 options... operands... rest], operands start at shell_optind */
++    if(nv) {
++      char** t = alloc((size_t)argc * sizeof(char*));
++
++      if(t) {
++        int i, j, k = 0;
++
++        for(i = 1, j = 0; i < shell_optind; i++)
++          if(j < nv && idx[j] == i)
++            j++;
++          else
++            t[k++] = argv[i];
++
++        for(j = 0; j < nv; j++)
++          t[k++] = argv[idx[j]];
++
++        for(i = 0; i < k; i++)
++          argv[1 + i] = t[i];
++
++        shell_optind -= nv;
++        alloc_free(t);
++      }
+     }
+ 
++    alloc_free(idx);
++  }
++
+   /* an option() error message survives filter_in_init()'s zeroing */
+   err_arg = in->err_arg;
+   err_msg = in->err_msg;

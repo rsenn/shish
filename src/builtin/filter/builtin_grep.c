@@ -17,6 +17,7 @@
 #include "../../../lib/byte.h"
 #include "../../../lib/alloc.h"
 #include "../../../lib/stralloc.h"
+#include "../../../lib/path.h"
 #include <dirent.h>
 #include <sys/stat.h>
 
@@ -45,6 +46,10 @@ const char help_grep[] = "    Search files for patterns.\n"
                          "    -NUM            same as -C NUM\n"
                          "    -r              search directories recursively (symlinks only on the command line)\n"
                          "    -R              like -r, but follow every symlink\n"
+                         "    -a              treat binary files as text (no-op: files are never skipped)\n"
+                         "    --include=GLOB  -r: search only files whose name matches GLOB\n"
+                         "    --exclude=GLOB  -r: skip files whose name matches GLOB\n"
+                         "    --exclude-dir=GLOB  -r: skip directories whose name matches GLOB\n"
                          "    pattern         regular expression pattern\n"
                          "    file            file to search; '-' or omitted means stdin\n"
                          "\n"
@@ -85,6 +90,7 @@ struct grep {
   stralloc before;                        /* the queued leading-context lines, formatted */
   unsigned hasa : 1, hasb : 1, hasc : 1, ctxon : 1, printed : 1, newgrp : 1, /* -A/-B/-C given; context active; "--" owed */
       lastdig : 1; /* the last option character was a digit: -NUM */
+  stralloc inc, exc, excdir; /* --include/--exclude/--exclude-dir: NUL-separated globs */
   stralloc names;        /* -r: the expanded file names, NUL-separated */
   char** paths;          /* -r: pointers into names, NULL-terminated */
   unsigned dirs : 1, dflt : 1; /* -r: an operand was a directory; no operand, "." implied */
@@ -559,6 +565,27 @@ grep_step(void* arg, const char** sp, size_t* np) {
   return 0;
 }
 
+/* does the last component of path match any glob of the NUL-separated list? */
+static int
+grep_glob(const stralloc* l, const char* path) {
+  size_t i, n = str_len(path);
+  const char* b = path + n;
+
+  while(b > path && b[-1] == '/')
+    b--;
+
+  n = (size_t)(b - path);
+
+  while(n && path[n - 1] != '/')
+    n--;
+
+  for(i = 0; i < l->len; i += str_len(l->s + i) + 1)
+    if(!path_fnmatch(l->s + i, str_len(l->s + i), path + n, (size_t)(b - path) - n, 0))
+      return 1;
+
+  return 0;
+}
+
 /* -r: append path, or every regular file below it, to g->names. top: a command-line
  * operand, whose symlink is followed even by -r */
 static void
@@ -574,6 +601,10 @@ grep_walk(struct grep* g, const char* path, int top) {
 
   if(S_ISDIR(st.st_mode)) {
     struct dirent* e;
+
+    if(!top && grep_glob(&g->excdir, path))
+      return;
+
     DIR* d = opendir(path);
     stralloc sub;
     size_t n = str_len(path);
@@ -613,6 +644,12 @@ grep_walk(struct grep* g, const char* path, int top) {
   }
 
   if(!top && !S_ISREG(st.st_mode))
+    return;
+
+  if(g->exc.len && grep_glob(&g->exc, path))
+    return;
+
+  if(g->inc.len && !grep_glob(&g->inc, path))
     return;
 
 add:
@@ -729,6 +766,14 @@ grep_option(void* ctx, int c) {
       else
         g->ctx_n = n, g->hasc = 1;
 
+      return 0;
+    }
+    case 'a': return 0;
+    case 1: case 2: case 3: {
+      stralloc* l = c == 1 ? &g->inc : c == 2 ? &g->exc : &g->excdir;
+
+      stralloc_cats(l, shell_optarg);
+      stralloc_catc(l, '\0');
       return 0;
     }
     case 'r': g->recurse = 1; return 0;
@@ -889,6 +934,9 @@ grep_finish(void* ctx) {
   alloc_free(g->joined_pat);
   stralloc_free(&g->epat);
   stralloc_free(&g->names);
+  stralloc_free(&g->inc);
+  stralloc_free(&g->exc);
+  stralloc_free(&g->excdir);
   stralloc_free(&g->before);
   alloc_free(g->paths);
 
@@ -896,8 +944,8 @@ grep_finish(void* ctx) {
 }
 
 const struct filter_ops grep_ops = {
-    .opts = "EFe:f:hilLm:osvwxnqcrRA:B:C:0123456789",
-    .longopts = "ignore-case=i invert-match=v count=c line-number=n files-with-matches=l files-without-match=L quiet=q silent=q extended-regexp=E fixed-strings=F regexp:=e file:=f word-regexp=w line-regexp=x no-filename=h only-matching=o no-messages=s max-count:=m recursive=r dereference-recursive=R after-context:=A before-context:=B context:=C",
+    .opts = "aEFe:f:hilLm:osvwxnqcrRA:B:C:0123456789",
+    .longopts = "ignore-case=i invert-match=v count=c line-number=n files-with-matches=l files-without-match=L quiet=q silent=q extended-regexp=E fixed-strings=F regexp:=e file:=f word-regexp=w line-regexp=x no-filename=h only-matching=o no-messages=s max-count:=m include:=\001 exclude:=\002 exclude-dir:=\003 recursive=r dereference-recursive=R after-context:=A before-context:=B context:=C",
     .size = sizeof(struct grep),
     .option = grep_option,
     .setup = grep_setup,
@@ -905,6 +953,7 @@ const struct filter_ops grep_ops = {
     .status = grep_status,
     .finish = grep_finish,
     .err_status = 2,
+    .permute = 1,
 };
 
 FILTER_BUILTIN(grep)

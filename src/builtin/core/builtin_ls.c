@@ -63,6 +63,7 @@ struct ls_opts {
   unsigned follow_cmd : 1; /* -H: operand symlinks are followed */
   unsigned follow_all : 1; /* -L: every symlink is followed */
   unsigned color : 1;      /* --color: names in SGR colours */
+  const char* tfmt;        /* --time-style=+FORMAT: strftime() format for -l, NULL: the default */
 };
 
 /* one directory entry plus what lstat() said about it (zeroes when no option needs it) */
@@ -219,6 +220,14 @@ ls_put_time(buffer* b, time_t t) {
 
   if(!tm) {
     buffer_puts(b, "?");
+    return;
+  }
+
+  if(ls_o.tfmt) {
+    char out[256];
+    size_t n = strftime(out, sizeof(out), ls_o.tfmt, tm);
+
+    buffer_put(b, out, n);
     return;
   }
 
@@ -695,6 +704,7 @@ const char help_ls[] = "    List directory contents.\n"
                        "    -S              sort by size, largest first\n"
                        "    -t              sort by modification time, newest first\n"
                        "    -1              one entry per line (default)\n"
+                       "    --time-style=S  time format for -l: +FORMAT (strftime), long-iso, default\n"
                        "    --color[=WHEN]  colour names: yes (default), no, auto (a terminal, no NO_COLOR)\n"
                        "                    dirs light blue, symlinks cyan, executables yellow\n"
                        "    long names: --all -a, --almost-all -A, --directory -d, --classify -F, --recursive -R,\n"
@@ -711,7 +721,7 @@ builtin_ls(int argc, char* argv[]) {
 
   byte_zero(&ls_o, sizeof(ls_o));
 
-  while((c = shell_getopt_long(argc, argv, "AaCcdFfgHiklLmnopqRrSstux1", "all=a almost-all=A directory=d classify=F recursive=R reverse=r inode=i dereference=L dereference-command-line=H size=s numeric-uid-gid=n hide-control-chars=q color?=G")) > 0) {
+  while((c = shell_getopt_long(argc, argv, "AaCcdFfgHiklLmnopqRrSstux1", "all=a almost-all=A directory=d classify=F recursive=R reverse=r inode=i dereference=L dereference-command-line=H size=s numeric-uid-gid=n hide-control-chars=q color?=G time-style:=T")) > 0) {
     switch(c) {
       case 'A': ls_o.almost = 1; break;
       case 'a': ls_o.all = 1; break;
@@ -748,6 +758,21 @@ builtin_ls(int argc, char* argv[]) {
           ls_o.color = isatty(fd_out->e) && (t = var_value("TERM", NULL)) && str_diff(t, "dumb") && !((t = var_value("NO_COLOR", NULL)) && *t);
         else if(!str_equal(a, "no") && !str_equal(a, "never") && !str_equal(a, "none")) {
           builtin_errmsg(argv, "--color", "invalid argument");
+          return 2;
+        }
+        break;
+      }
+      case 'T': {
+        const char* a = shell_optarg;
+
+        if(*a == '+')
+          ls_o.tfmt = a + 1;
+        else if(str_equal(a, "long-iso"))
+          ls_o.tfmt = "%Y-%m-%d %H:%M";
+        else if(str_equal(a, "default") || str_equal(a, "locale"))
+          ls_o.tfmt = NULL;
+        else {
+          builtin_errmsg(argv, (char*)a, "invalid time style");
           return 2;
         }
         break;

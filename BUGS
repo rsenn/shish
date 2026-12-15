@@ -179,3 +179,8 @@
   places the descriptor with dup2(), wasi-libc has none and preview1 has no dup (only fd_renumber, which
   moves). fd 3 is the preopen. Repro (web host or wasmtime): shish.wasm -c 'exec 9</etc/passwd'.
   A real fix needs a dup import in the wasi_tty flavour or an fd_renumber path for the open-then-move case.
+- tar -xf on a garbage or empty archive exits 0 although libarchive reports nothing usable: repro
+  head -c 100 /dev/urandom >junk.tar; tar -xf junk.tar; echo $?   (tests/builtin-tar.sh: "tar -xf fails on a
+  garbage archive", "tar -tf fails on an empty file")
+- process substitution "<(cmd)" is not parsed (diff <(head a) <(head b) -> "unexpected token ("); POSIX has none, bash
+  does. phalanx gap log, 2026-12-14

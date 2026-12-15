@@ -21,6 +21,7 @@ const char help_pgrep[] = "    Look up processes based on name.\n"
                           "    -f              match against full command line\n"
                           "    -i              ignore case when matching\n"
                           "    -l              list process name as well as PID\n"
+                          "    -a              list the full command line as well as PID\n"
                           "    -v              negate the match\n"
                           "    -x              match exactly\n"
                           "\n"
@@ -76,12 +77,13 @@ builtin_pgrep(int argc, char* argv[]) {
 
   rx_init(&re);
 
-  while((c = shell_getopt(argc, argv, "cfxliv h")) > 0) {
+  while((c = shell_getopt(argc, argv, "cfxliav h")) > 0) {
     switch(c) {
       case 'c': count = 1; break;
       case 'f': full = 1; break;
       case 'x': exact = 1; break;
       case 'l': list = 1; break;
+      case 'a': list = 2; break;
       case 'i': icase = 1; break;
       case 'v': inverse = 1; break;
       default: return builtin_invopt(argv);
@@ -128,12 +130,18 @@ builtin_pgrep(int argc, char* argv[]) {
           path[fmt_ulong(path, pid)] = 0;
           stralloc_copys(&sa, "/proc/");
           stralloc_cats(&sa, path);
-          stralloc_cats(&sa, "/comm");
+          stralloc_cats(&sa, list == 2 ? "/cmdline" : "/comm");
 
           if(slurp(sa.s, &sa) == 0) {
+            size_t k;
+
             sa.len--; /* the NUL slurp() appended */
 
-            while(sa.len && sa.s[sa.len - 1] == '\n')
+            for(k = 0; k < sa.len; k++)
+              if(!sa.s[k])
+                sa.s[k] = ' '; /* -a: cmdline arguments are NUL-separated */
+
+            while(sa.len && (sa.s[sa.len - 1] == '\n' || sa.s[sa.len - 1] == ' '))
               sa.len--;
 
             buffer_put(fd_out->w, sa.s, sa.len);

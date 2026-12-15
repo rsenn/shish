@@ -21,7 +21,10 @@
 #endif
 
 #include <stdarg.h>
+#include "../../../lib/stralloc.h"
 #include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
 
 /* ------------------------------------------------------------------ */
 /* context carried through the filter */
@@ -33,6 +36,9 @@ struct tar_ctx {
   int verbose;         /* -v */
   int fd;              /* archive fd: -1=stdio, -3=file (path in archive_path), >=0=open fd */
   char* cwd;           /* -C directory (or NULL), points into argv - do not free */
+  stralloc lb;         /* -t: one listed name plus newline */
+  char** paths;        /* create: operands to add (NULL: read the list from stdin) */
+  int afd;             /* fd opened for -f file, closed with the archive */
   char* archive_path;  /* archive file path for -f file (points into argv) */
   char* old_cwd;       /* saved cwd for -C restore (must free) */
   char** members;      /* member operands (for -x/-t), NULL-terminated */
@@ -70,6 +76,7 @@ const struct filter_ops tar_ops = {
     .status = tar_status,
     .finish = tar_finish,
     .each = tar_each,
+    .permute = 1,
 };
 
 FILTER_BUILTIN(tar)
@@ -137,7 +144,7 @@ tar_open_archive(struct tar_ctx* t) {
       return -1;
     }
 
-    r = archive_write_open_fd(ar, t->fd >= 0 ? t->fd : STDOUT_FILENO);
+    r = archive_write_open_fd(ar, t->afd > 0 ? t->afd : t->fd >= 0 ? t->fd : fd_out->e);
   } else {
     if(!(ar = archive_read_new())) {
       tar_error(t, "tar: archive_read_new failed");
@@ -156,7 +163,7 @@ tar_open_archive(struct tar_ctx* t) {
       return -1;
     }
 
-    r = archive_read_open_fd(ar, t->fd >= 0 ? t->fd : STDIN_FILENO, 10240);
+    r = archive_read_open_fd(ar, t->afd > 0 ? t->afd : t->fd >= 0 ? t->fd : fd_in->e, 10240);
   }
 
   if(r != ARCHIVE_OK) {
@@ -188,6 +195,11 @@ tar_close_archive(struct tar_ctx* t) {
     }
 
     t->ar = NULL;
+  }
+
+  if(t->archive_path && t->afd > 0) {
+    close(t->afd);
+    t->afd = 0;
   }
 #endif
 }
@@ -227,6 +239,9 @@ tar_add_file_to_archive(struct tar_ctx* t, const char* path) {
 
     if(r == ARCHIVE_EOF)
       break;
+
+    if(archive_read_disk_can_descend(da))
+      archive_read_disk_descend(da);
 
     if(archive_write_header(t->ar, entry) != ARCHIVE_OK) {
       tar_error(t, "tar: %s: %s", path, archive_error_string(t->ar));
@@ -348,6 +363,27 @@ tar_setup(void* ctxv) {
     return -1;
   }
 
+  t->paths = t->in.files;
+
+  if(t->mode != 'c' && t->paths) { /* -x/-t: the operands name members */
+    for(; *t->paths; t->paths++)
+      if(tar_each(t, *t->paths) != 0)
+        return -1;
+
+    t->paths = NULL;
+  }
+
+  /* -f file: opened before -C, as GNU tar does: a relative name is relative to the caller's directory */
+  if(t->archive_path) {
+    int fl = t->mode == 'c' ? O_WRONLY | O_CREAT | O_TRUNC : O_RDONLY;
+
+    if((t->afd = open(t->archive_path, fl, 0666)) < 0) {
+      tar_error(t, "tar: %s: %s", t->archive_path, strerror(errno));
+      t->afd = 0;
+      return -1;
+    }
+  }
+
   /* chdir if -C was given, saving getcwd() to restore in tar_finish */
   if(t->cwd) {
     if(!(t->old_cwd = getcwd(NULL, 0))) {
@@ -379,6 +415,9 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
   const char* p;
   ssize_t n;
 
+  *unit = "";
+  *len = 0; /* "return 1" without a unit of its own must not repeat the last one */
+
 #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
   if(t->mode == 'c') {
     /* create mode: read file list from upstream, add files to archive */
@@ -387,6 +426,18 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
 
     if(!t->started)
       t->started = 1;
+
+    if(t->paths) { /* operands: add each, then finish */
+      for(; *t->paths; t->paths++)
+        if(tar_add_file_to_archive(t, *t->paths) != 0) {
+          t->status = 1;
+          t->had_error = 1;
+        }
+
+      tar_close_archive(t);
+      t->finished = 1;
+      return 0;
+    }
 
     if((n = filter_in_peek(&t->in, &p)) < 0) {
       t->had_error = 1;
@@ -528,7 +579,8 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
         int64_t size = archive_entry_size(entry);
         time_t mtime = archive_entry_mtime(entry);
         struct tm* tm = localtime(&mtime);
-        char line[1024], ts[32], *w = line, *end = line + sizeof(line) - 1;
+        static char line[1024];
+        char ts[32], *w = line, *end = line + sizeof(line) - 1;
 
         strftime(ts, sizeof(ts), "%b %d %H:%M", tm);
 
@@ -593,8 +645,11 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
         *len = (size_t)(w - line);
         return 1;
       } else {
-        *unit = name;
-        *len = str_len(name);
+        t->lb.len = 0;
+        stralloc_cats(&t->lb, name);
+        stralloc_catc(&t->lb, '\n');
+        *unit = t->lb.s;
+        *len = t->lb.len;
         return 1;
       }
     }
@@ -613,7 +668,15 @@ static void
 tar_finish(void* ctxv) {
   struct tar_ctx* t = (struct tar_ctx*)ctxv;
   tar_close_archive(t);
+  stralloc_free(&t->lb);
   filter_in_close(&t->in);
+
+  if(t->old_cwd) {
+    if(chdir(t->old_cwd) != 0)
+      t->status = 1;
+
+    free(t->old_cwd); /* from getcwd(NULL, 0) */
+  }
 
   /* t->cwd points into shell_optarg (argv), do not free */
   if(t->members) {

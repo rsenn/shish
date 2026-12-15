@@ -1,0 +1,12 @@
+diff --git a/lib/shell/shell_getopt.c b/lib/shell/shell_getopt.c
+index da185e6b..0a50c33b 100644
+--- a/lib/shell/shell_getopt.c
++++ b/lib/shell/shell_getopt.c
+@@ -198,6 +198,7 @@ again:
+   }
+ 
+ found:
++  optofs = 0; /* an option argument ends the cluster: "-ne pat -c" */
+   optind++;
+   return optopt;
+ }
