@@ -1680,7 +1680,11 @@ one function each, `#if HAVE_LIBARCHIVE`, declared in `src/archive.h`. Test comm
   `exclude-backups` (`*~ .#*`), `recursion`. Applies on create (prunes `archive_read_disk_descend`), on `-t`/`-x` too;
   member operands of `-t`/`-x` go to `arc_sel_add(include)`; unmatched ones: `tar: NAME: Not found in archive`,
   status 2 (printed after the last header). Test: the 3 option groups from A3's done line, both create and list.
-  S. Deps: A3, T2.
+  S. Deps: A3, T2. Done: the longopts above, `tar_ctx` carries one `arc_sel` and the current include/exclude flags
+  (GNU defaults: includes without wildcards and matching `/`, excludes the opposite); a create entry that misses the
+  selection is neither written nor descended into; `-t/-x` match with `arc_sel_match` and skip the rest, an include
+  pattern that matched nothing is `tar: NAME: Not found in archive`, status 2; `tests/fixed.sh` compares six outputs
+  with `/usr/bin/tar` (fixes/453).
 - **A4 `arc_names`.** New: `arc_names_open.c`, `arc_names_next.c`, `arc_names_close.c`. Source: a file, or a
   `filter_in` (upstream), delimiter `\n` or NUL (filter_in_line is newline-only: extend with `filter_in_get(.., delims)`
   or add `filter_in_record(in, p, delim)` in `src/filter/` in this same task, whichever is smaller). Test: via T8, plus a

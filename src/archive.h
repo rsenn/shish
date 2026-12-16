@@ -73,13 +73,14 @@ void arc_io_close(struct arc_io* io);
  * arc_add_step() in slices, so a step() never holds more than a slice of one file */
 struct arc_add {
   struct arc_io* io;            /* the writer the entries go to */
+  struct arc_sel* sel;          /* pattern filter, or NULL for everything */
   struct archive* da;           /* the disk reader; kept after a failure for err */
   struct archive_entry* entry;  /* a regular file whose data is still to copy */
   const char* err;              /* the libarchive message of the last failure (valid until the next arc_add_path) */
   unsigned open : 1;            /* a root is being walked */
 };
 
-void arc_add_init(struct arc_add* add, struct arc_io* io);
+void arc_add_init(struct arc_add* add, struct arc_io* io, struct arc_sel* sel);
 
 /* starts walking root (descending into directories). call it only when no root is
  * being walked (arc_add_step() returned 0 or -1). 0 ok, -1 failed (add->err) */

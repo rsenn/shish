@@ -7230,6 +7230,49 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
   assert_equal 0 $? "tar -C applies positionally to the following operands"
   assert_equal "a b" "$(cd "$TD2" && "$SHISH_SELF" -c 'tar tf p.tar' 2>&1 | sort | tr '\n' ' ' | sed 's/ $//')" "tar -C p.tar has names relative to the right -C"
   rm -rf "$TD2"
+  TD3=$(mktemp -d)
+  mkdir -p "$TD3/d/sub" "$TD3/d/b"
+  echo a >"$TD3/d/a"
+  echo b >"$TD3/d/sub/b"
+  echo x >"$TD3/d/b/x"
+  (cd "$TD3" && "$SHISH_SELF" -c 'tar -cf a.tar --exclude=b d' 2>&1)
+  assert_equal 0 $? "tar -c --exclude=b creates the archive"
+  assert_equal "d/ d/a d/sub/" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf a.tar' 2>&1 | sort | tr '\n' ' ' | sed 's/ $//')" "tar -c --exclude=b drops d/sub/b and the d/b/ directory"
+  (cd "$TD3" && "$SHISH_SELF" -c 'tar -cf b.tar --exclude=sub/b d' 2>&1)
+  assert_equal "d/ d/a d/b/ d/b/x d/sub/" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf b.tar' 2>&1 | sort | tr '\n' ' ' | sed 's/ $//')" "tar -c --exclude=sub/b drops only d/sub/b and keeps d/b/x"
+  (cd "$TD3" && "$SHISH_SELF" -c 'tar -cf c.tar --anchored --exclude=d/b d' 2>&1)
+  assert_equal "d/ d/a d/sub/ d/sub/b" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf c.tar' 2>&1 | sort | tr '\n' ' ' | sed 's/ $//')" "tar -c --anchored --exclude=d/b drops d/b/ and d/b/x only"
+  (cd "$TD3" && "$SHISH_SELF" -c 'tar -cf e.tar --no-wildcards --exclude="*" d' 2>&1)
+  assert_equal "d/ d/a d/b/ d/b/x d/sub/ d/sub/b" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf e.tar' 2>&1 | sort | tr '\n' ' ' | sed 's/ $//')" "tar -c --no-wildcards --exclude='*' is a literal and keeps everything"
+  assert_equal "d/sub/" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf a.tar d/sub' 2>&1 | tr '\n' ' ' | sed 's/ $//')" "tar -t member selects the member as a pattern"
+  mkdir "$TD3/e2"
+  echo 1 >"$TD3/e2/abc"
+  (cd "$TD3" && "$SHISH_SELF" -c 'tar -cf f.tar e2' 2>&1)
+  assert_equal "" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf f.tar a' 2>/dev/null | tr -d ' ')" "tar -t operand a does not select e2/abc (no prefix match)"
+  M=$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf a.tar nomember' 2>&1 >/dev/null)
+  assert_equal "tar: nomember: Not found in archive" "$M" "tar -t with a missing member says Not found in archive"
+  (cd "$TD3" && "$SHISH_SELF" -c 'tar -tf a.tar nomember' >/dev/null 2>&1)
+  assert_equal 2 $? "tar -t with a missing member is status 2"
+  (cd "$TD3" && mkdir ex && "$SHISH_SELF" -c 'cd ex && tar -xf ../a.tar d/a' 2>&1)
+  assert_equal 0 $? "tar -x member extracts only that member"
+  assert_equal "a" "$(cat "$TD3/ex/d/a" 2>/dev/null)" "tar -x member wrote the file content"
+  [ -e "$TD3/ex/d/sub/b" ] && S1=1 || S1=0
+  assert_equal 0 "$S1" "tar -x member does not extract the other members"
+  if [ -x /usr/bin/tar ]; then
+    G=$(cd "$TD3" && /usr/bin/tar -cf - --exclude=b d | /usr/bin/tar -tf - | sort)
+    assert_equal "$G" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -cf - --exclude=b d | tar -tf -' | sort)" "tar -c --exclude=b lists the same members as GNU tar"
+    G=$(cd "$TD3" && /usr/bin/tar -cf - --exclude=sub/b d | /usr/bin/tar -tf - | sort)
+    assert_equal "$G" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -cf - --exclude=sub/b d | tar -tf -' | sort)" "tar -c --exclude=sub/b lists the same members as GNU tar"
+    G=$(cd "$TD3" && /usr/bin/tar -cf - --anchored --exclude=d/b d | /usr/bin/tar -tf - | sort)
+    assert_equal "$G" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -cf - --anchored --exclude=d/b d | tar -tf -' | sort)" "tar -c --anchored --exclude=d/b lists the same members as GNU tar"
+    G=$(cd "$TD3" && /usr/bin/tar -cf - --no-wildcards --exclude='*' d | /usr/bin/tar -tf - | sort)
+    assert_equal "$G" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -cf - --no-wildcards --exclude="*" d | tar -tf -' | sort)" "tar -c --no-wildcards --exclude='*' lists the same members as GNU tar"
+    G=$(cd "$TD3" && /usr/bin/tar -tf a.tar d/sub)
+    assert_equal "$G" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf a.tar d/sub')" "tar -t member lists the same members as GNU tar"
+    G=$(cd "$TD3" && /usr/bin/tar -tf f.tar a 2>/dev/null)
+    assert_equal "$G" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf f.tar a' 2>/dev/null)" "tar -t operand a selects nothing like GNU tar"
+  fi
+  rm -rf "$TD3"
 fi
 rm -rf "$TD"
 

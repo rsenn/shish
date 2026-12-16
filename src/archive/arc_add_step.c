@@ -53,6 +53,9 @@ arc_add_step(struct arc_add* add, size_t budget) {
   if(r < ARCHIVE_OK)
     return arc_add_fail(add, add->da);
 
+  if(add->sel && arc_sel_match(add->sel, archive_entry_pathname(e)) < 0)
+    return 1;
+
   if(archive_read_disk_can_descend(add->da))
     archive_read_disk_descend(add->da);
 

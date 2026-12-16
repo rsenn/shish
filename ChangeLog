@@ -1,5 +1,31 @@
 2026-12-16  Roman Senn  <roman.l.senn@gmail.com>
 
+   * src/builtin/filter/builtin_tar.c: --exclude and the wildcard flags wired into create, list and extract
+     (doc/tar-plan.md task T7). New longopts exclude:= (repeatable), wildcards, no-wildcards, anchored, no-anchored,
+     wildcards-match-slash, no-wildcards-match-slash, recursion (accepted, recursion is the default; --no-recursion
+     comes with T8), exclude-vcs and exclude-backups, which add the pattern sets (.git .svn .hg .bzr CVS
+     .gitignore .gitattributes .cvsignore, wild off) and (*~ .#*, wild on). tar_option keeps the current include and
+     exclude flags (defaults: includes have no wildcards and match /; excludes have wildcards on and match /) and adds
+     each pattern to the context's struct arc_sel; the flags toggle on later options do not rewrite earlier patterns,
+     like GNU tar. Member operands of -t/-x become include patterns (arc_sel_add), replacing the members array and
+     its prefix test: the old str_diffn match wrongly selected "abc" for the operand "a" (and any suffix hit, since
+     the matcher tries the name and each component after a /); a pattern now matches a name or the tail of one
+     component, exactly like GNU's. -x/-t skip non-matching members with archive_read_data_skip, and after the last
+     header each include pattern that matched nothing prints "tar: NAME: Not found in archive" and the exit status is 2
+   * src/archive.h, src/archive/arc_add_init.c, src/archive/arc_add_step.c: struct arc_add gains struct arc_sel* sel and
+     arc_add_init takes it (a NULL sel keeps today's behaviour); in the disk walk, an entry whose pathname misses the
+     selection is neither written nor descended into (the directory itself is excluded too, as in GNU tar)
+   * src/archive/arc_sel_match.c: a pattern added without wildcards is a literal compare, not an fnmatch with no
+     metachars - with wildcards off, --exclude='*' must keep everything, and the matcher was dropping the whole tree
+   * src/archive/arc_sel_unmatched.c: report one unmatched pattern and advance the caller's index past it (the loop
+     in tar would otherwise spin on the first one)
+   * tests/fixed.sh: in the tar block, --exclude=b drops d/sub/b (and the d/b directory); --exclude=sub/b keeps d/b/x;
+     --anchored --exclude=d/b drops only d/b; --no-wildcards --exclude='*' keeps everything; -t d/sub lists the member;
+     operand a does not select e2/abc; a missing member prints "Not found in archive" and is status 2; -x member extracts
+     only that file; six outputs compared with /usr/bin/tar where it exists
+   * tests/fixed.sh: 966 succeeded, 3 failed (bg, -m banner, redirection - the pre-existing ones; a 4th yes|head flake
+     is pre-existing, recorded by task 5). Text size delta +4195 (738097 vs 733902 at 5a7eaef2); builtin-tar.sh 42/0
+
    * src/archive.h, src/archive/arc_sel_{init,add,match,unmatched,free}.c: struct arc_sel (include/exclude patterns
      with ARC_SEL_ANCHORED/WILD/SLASH flags) and its five functions, compiled with HAVE_LIBARCHIVE (doc/tar-plan.md
      task T7). arc_sel_match takes the exclusion decision in a single pass and marks the "used" bit

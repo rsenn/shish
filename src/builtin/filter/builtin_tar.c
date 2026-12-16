@@ -54,7 +54,10 @@ struct tar_ctx {
   char** paths;        /* create: operands to add (NULL: read the list from stdin) */
   int afd;             /* fd opened for -f file, closed with the archive */
   char* archive_path;  /* archive file path for -f file (points into argv) */
-  char** members;      /* member operands (for -x/-t), NULL-terminated */
+  struct arc_sel sel;  /* pattern selection: includes and excludes */
+  unsigned int inc_flags; /* current flags for include patterns */
+  unsigned int exc_flags; /* current flags for exclude patterns */
+  int sel_init;        /* whether sel has been initialized */
   int null_input;      /* -0 / --null : NUL-delimited file list only */
   const char* comp;    /* -z -j -J -Z --zstd ...: libarchive's filter name */
   const char* prog;    /* -I PROG */
@@ -145,7 +148,9 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
 const struct filter_ops tar_ops = {
     .opts = "cxtvC:f:0zjJZaI:",
     .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
-                "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005",
+                "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
+                "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
+                "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
     .size = sizeof(struct tar_ctx),
     .prepare = tar_prepare,
     .option = tar_option,
@@ -227,7 +232,7 @@ tar_open_archive(struct tar_ctx* t) {
     }
 
     t->ar = t->io.ar;
-    arc_add_init(&t->add, &t->io);
+    arc_add_init(&t->add, &t->io, &t->sel);
     return 0;
   } else {
     /* -f FILE reads its fd, otherwise the archive is the filter input (stdin, a chain) */
@@ -430,6 +435,53 @@ tar_option(void* ctxv, int ch) {
 
     case '0': t->null_input = 1; break;
 
+    case '\006': /* --exclude */
+      if(!t->sel_init) { arc_sel_init(&t->sel); t->sel_init = 1; }
+      if(arc_sel_add(&t->sel, shell_optarg, 1, t->exc_flags) != 0)
+        return -1;
+      break;
+    case '\007': /* --wildcards */
+      t->inc_flags |= ARC_SEL_WILD;
+      t->exc_flags |= ARC_SEL_WILD;
+      break;
+    case '\010': /* --no-wildcards */
+      t->inc_flags &= ~ARC_SEL_WILD;
+      t->exc_flags &= ~ARC_SEL_WILD;
+      break;
+    case '\011': /* --anchored */
+      t->inc_flags |= ARC_SEL_ANCHORED;
+      t->exc_flags |= ARC_SEL_ANCHORED;
+      break;
+    case '\012': /* --no-anchored */
+      t->inc_flags &= ~ARC_SEL_ANCHORED;
+      t->exc_flags &= ~ARC_SEL_ANCHORED;
+      break;
+    case '\013': /* --wildcards-match-slash */
+      t->inc_flags |= ARC_SEL_SLASH;
+      t->exc_flags |= ARC_SEL_SLASH;
+      break;
+    case '\014': /* --no-wildcards-match-slash */
+      t->inc_flags &= ~ARC_SEL_SLASH;
+      t->exc_flags &= ~ARC_SEL_SLASH;
+      break;
+    case '\015': /* --recursion */
+      break;
+    case '\016': { /* --exclude-vcs */
+      static const char* vcs[] = {".git", ".svn", ".hg", ".bzr", "CVS", ".gitignore", ".gitattributes", ".cvsignore"};
+      if(!t->sel_init) { arc_sel_init(&t->sel); t->sel_init = 1; }
+      for(size_t i = 0; i < sizeof(vcs)/sizeof(vcs[0]); i++)
+        if(arc_sel_add(&t->sel, vcs[i], 1, 0) != 0)
+          return -1;
+      break;
+    }
+    case '\017': { /* --exclude-backups */
+      if(!t->sel_init) { arc_sel_init(&t->sel); t->sel_init = 1; }
+      if(arc_sel_add(&t->sel, "*~", 1, ARC_SEL_WILD) != 0 ||
+         arc_sel_add(&t->sel, ".#*", 1, ARC_SEL_WILD) != 0)
+        return -1;
+      break;
+    }
+
     case 'z': case 'j': case 'J': case 'Z': case 'a': case 'I': case 1: case 2: case 3: case 4: case 5:
       if(t->comp || t->prog || t->autoc) {
         tar_error(t, "tar: You may not specify more than one `-Ijzz' option");
@@ -459,21 +511,14 @@ tar_each(void* ctxv, const char* src) {
   struct tar_ctx* t = (struct tar_ctx*)ctxv;
 
   if(src) {
-    /* collect member operands for -x/-t */
-    int n = 0;
-    char** nm;
-
-    while(t->members && t->members[n])
-      n++;
-
-    if(!(nm = alloc_re(t->members, (n + 2) * sizeof(char*)))) {
+    if(!t->sel_init) {
+      arc_sel_init(&t->sel);
+      t->sel_init = 1;
+    }
+    if(arc_sel_add(&t->sel, src, 0, t->inc_flags) != 0) {
       tar_error(t, "tar: out of memory");
       return -1;
     }
-
-    t->members = nm;
-    t->members[n] = str_ndup(src, str_len(src));
-    t->members[n + 1] = NULL;
   }
 
   return 0;
@@ -492,6 +537,11 @@ tar_setup(void* ctxv) {
   }
 
   t->paths = t->in.files;
+
+  /* GNU defaults: an include pattern has no wildcards, an exclude has
+   * wildcards on and both match /; the --wildcards family toggles */
+  t->inc_flags = ARC_SEL_SLASH;
+  t->exc_flags = ARC_SEL_WILD | ARC_SEL_SLASH;
 
   if(t->mode != 'c' && t->paths) { /* -x/-t: the operands name members */
     for(; *t->paths; t->paths++)
@@ -575,6 +625,15 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
         t->status = 1;
       }
 
+      if(t->sel_init) {
+        size_t um = 0;
+        const char* unmatched;
+        while((unmatched = arc_sel_unmatched(&t->sel, &um)) != NULL) {
+          tar_error(t, "tar: %s: Not found in archive", unmatched);
+          t->status = 2;
+        }
+      }
+
       t->finished = 1;
       return 0;
     }
@@ -591,16 +650,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
     if(!(name = archive_entry_pathname(entry)))
       return 1;
 
-    if(!t->members || !t->members[0]) {
-      match = 1;
-    } else {
-      for(int i = 0; t->members[i]; i++) {
-        if(str_equal(name, t->members[i]) || str_diffn(name, t->members[i], str_len(t->members[i])) == 0) {
-          match = 1;
-          break;
-        }
-      }
-    }
+    match = t->sel_init ? arc_sel_match(&t->sel, name) > 0 : 1;
 
     if(match) {
       size_t nlen = str_len(name);
@@ -655,6 +705,15 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
         t->status = 1;
       }
 
+      if(t->sel_init) {
+        size_t um = 0;
+        const char* unmatched;
+        while((unmatched = arc_sel_unmatched(&t->sel, &um)) != NULL) {
+          tar_error(t, "tar: %s: Not found in archive", unmatched);
+          t->status = 2;
+        }
+      }
+
       t->finished = 1;
       return 0;
     }
@@ -671,16 +730,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
     if(!(name = archive_entry_pathname(entry)))
       return 1;
 
-    if(!t->members || !t->members[0]) {
-      match = 1;
-    } else {
-      for(int i = 0; t->members[i]; i++) {
-        if(str_equal(name, t->members[i]) || str_diffn(name, t->members[i], str_len(t->members[i])) == 0) {
-          match = 1;
-          break;
-        }
-      }
-    }
+    match = t->sel_init ? arc_sel_match(&t->sel, name) > 0 : 1;
 
     if(match) {
       if(t->verbose) {
@@ -788,12 +838,8 @@ tar_finish(void* ctxv) {
     t->cwdv = NULL;
   }
 
-  if(t->members) {
-    for(int i = 0; t->members[i]; i++)
-      alloc_free(t->members[i]);
-
-    alloc_free(t->members);
-  }
+  if(t->sel_init)
+    arc_sel_free(&t->sel);
 }
 
 static int

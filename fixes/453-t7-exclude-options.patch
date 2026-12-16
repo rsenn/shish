@@ -1,0 +1,346 @@
+diff --git a/src/archive.h b/src/archive.h
+index b1575709..aa80fa56 100644
+--- a/src/archive.h
++++ b/src/archive.h
+@@ -73,13 +73,14 @@ void arc_io_close(struct arc_io* io);
+  * arc_add_step() in slices, so a step() never holds more than a slice of one file */
+ struct arc_add {
+   struct arc_io* io;            /* the writer the entries go to */
++  struct arc_sel* sel;          /* pattern filter, or NULL for everything */
+   struct archive* da;           /* the disk reader; kept after a failure for err */
+   struct archive_entry* entry;  /* a regular file whose data is still to copy */
+   const char* err;              /* the libarchive message of the last failure (valid until the next arc_add_path) */
+   unsigned open : 1;            /* a root is being walked */
+ };
+ 
+-void arc_add_init(struct arc_add* add, struct arc_io* io);
++void arc_add_init(struct arc_add* add, struct arc_io* io, struct arc_sel* sel);
+ 
+ /* starts walking root (descending into directories). call it only when no root is
+  * being walked (arc_add_step() returned 0 or -1). 0 ok, -1 failed (add->err) */
+diff --git a/src/archive/arc_add_init.c b/src/archive/arc_add_init.c
+index 27f615e7..f218b371 100644
+--- a/src/archive/arc_add_init.c
++++ b/src/archive/arc_add_init.c
+@@ -5,9 +5,10 @@
+ #include "../../lib/byte.h"
+ 
+ void
+-arc_add_init(struct arc_add* add, struct arc_io* io) {
++arc_add_init(struct arc_add* add, struct arc_io* io, struct arc_sel* sel) {
+   byte_zero(add, sizeof(*add));
+   add->io = io;
++  add->sel = sel;
+ }
+ 
+ #endif
+diff --git a/src/archive/arc_add_step.c b/src/archive/arc_add_step.c
+index 0de76938..2fbb746d 100644
+--- a/src/archive/arc_add_step.c
++++ b/src/archive/arc_add_step.c
+@@ -53,6 +53,9 @@ arc_add_step(struct arc_add* add, size_t budget) {
+   if(r < ARCHIVE_OK)
+     return arc_add_fail(add, add->da);
+ 
++  if(add->sel && arc_sel_match(add->sel, archive_entry_pathname(e)) < 0)
++    return 1;
++
+   if(archive_read_disk_can_descend(add->da))
+     archive_read_disk_descend(add->da);
+ 
+diff --git a/src/archive/arc_sel_match.c b/src/archive/arc_sel_match.c
+index eedf36e8..e53d3df5 100644
+--- a/src/archive/arc_sel_match.c
++++ b/src/archive/arc_sel_match.c
+@@ -45,7 +45,9 @@ int arc_sel_match(struct arc_sel* sel, const char* name)
+       const char* cur = n;
+       size_t curlen = nlen;
+       for (;;) {
+-        if (path_fnmatch(pat, plen, cur, curlen, flags) == 0) {
++        int hit = sel->p[i].wild ? path_fnmatch(pat, plen, cur, curlen, flags) == 0
++                                 : (plen == curlen && byte_equal(pat, plen, cur));
++        if (hit) {
+           return -1;
+         }
+         if (anchored || curlen == 0) break;
+diff --git a/src/archive/arc_sel_unmatched.c b/src/archive/arc_sel_unmatched.c
+index b5a6d7f9..c23aecd4 100644
+--- a/src/archive/arc_sel_unmatched.c
++++ b/src/archive/arc_sel_unmatched.c
+@@ -6,7 +6,9 @@ const char* arc_sel_unmatched(struct arc_sel* sel, size_t* i)
+ {
+   for (; *i < sel->n; (*i)++) {
+     if (!sel->p[*i].excl && !sel->p[*i].used) {
+-      return sel->p[*i].pat;
++      const char* pat = sel->p[*i].pat;
++      (*i)++; /* the caller asks for the next unmatched after it */
++      return pat;
+     }
+   }
+   return 0;
+diff --git a/src/builtin/filter/builtin_tar.c b/src/builtin/filter/builtin_tar.c
+index b9229dfe..407d55e4 100644
+--- a/src/builtin/filter/builtin_tar.c
++++ b/src/builtin/filter/builtin_tar.c
+@@ -54,7 +54,10 @@ struct tar_ctx {
+   char** paths;        /* create: operands to add (NULL: read the list from stdin) */
+   int afd;             /* fd opened for -f file, closed with the archive */
+   char* archive_path;  /* archive file path for -f file (points into argv) */
+-  char** members;      /* member operands (for -x/-t), NULL-terminated */
++  struct arc_sel sel;  /* pattern selection: includes and excludes */
++  unsigned int inc_flags; /* current flags for include patterns */
++  unsigned int exc_flags; /* current flags for exclude patterns */
++  int sel_init;        /* whether sel has been initialized */
+   int null_input;      /* -0 / --null : NUL-delimited file list only */
+   const char* comp;    /* -z -j -J -Z --zstd ...: libarchive's filter name */
+   const char* prog;    /* -I PROG */
+@@ -145,7 +148,9 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
+ const struct filter_ops tar_ops = {
+     .opts = "cxtvC:f:0zjJZaI:",
+     .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+-                "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005",
++                "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
++                "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
++                "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
+     .size = sizeof(struct tar_ctx),
+     .prepare = tar_prepare,
+     .option = tar_option,
+@@ -227,7 +232,7 @@ tar_open_archive(struct tar_ctx* t) {
+     }
+ 
+     t->ar = t->io.ar;
+-    arc_add_init(&t->add, &t->io);
++    arc_add_init(&t->add, &t->io, &t->sel);
+     return 0;
+   } else {
+     /* -f FILE reads its fd, otherwise the archive is the filter input (stdin, a chain) */
+@@ -430,6 +435,53 @@ tar_option(void* ctxv, int ch) {
+ 
+     case '0': t->null_input = 1; break;
+ 
++    case '\006': /* --exclude */
++      if(!t->sel_init) { arc_sel_init(&t->sel); t->sel_init = 1; }
++      if(arc_sel_add(&t->sel, shell_optarg, 1, t->exc_flags) != 0)
++        return -1;
++      break;
++    case '\007': /* --wildcards */
++      t->inc_flags |= ARC_SEL_WILD;
++      t->exc_flags |= ARC_SEL_WILD;
++      break;
++    case '\010': /* --no-wildcards */
++      t->inc_flags &= ~ARC_SEL_WILD;
++      t->exc_flags &= ~ARC_SEL_WILD;
++      break;
++    case '\011': /* --anchored */
++      t->inc_flags |= ARC_SEL_ANCHORED;
++      t->exc_flags |= ARC_SEL_ANCHORED;
++      break;
++    case '\012': /* --no-anchored */
++      t->inc_flags &= ~ARC_SEL_ANCHORED;
++      t->exc_flags &= ~ARC_SEL_ANCHORED;
++      break;
++    case '\013': /* --wildcards-match-slash */
++      t->inc_flags |= ARC_SEL_SLASH;
++      t->exc_flags |= ARC_SEL_SLASH;
++      break;
++    case '\014': /* --no-wildcards-match-slash */
++      t->inc_flags &= ~ARC_SEL_SLASH;
++      t->exc_flags &= ~ARC_SEL_SLASH;
++      break;
++    case '\015': /* --recursion */
++      break;
++    case '\016': { /* --exclude-vcs */
++      static const char* vcs[] = {".git", ".svn", ".hg", ".bzr", "CVS", ".gitignore", ".gitattributes", ".cvsignore"};
++      if(!t->sel_init) { arc_sel_init(&t->sel); t->sel_init = 1; }
++      for(size_t i = 0; i < sizeof(vcs)/sizeof(vcs[0]); i++)
++        if(arc_sel_add(&t->sel, vcs[i], 1, 0) != 0)
++          return -1;
++      break;
++    }
++    case '\017': { /* --exclude-backups */
++      if(!t->sel_init) { arc_sel_init(&t->sel); t->sel_init = 1; }
++      if(arc_sel_add(&t->sel, "*~", 1, ARC_SEL_WILD) != 0 ||
++         arc_sel_add(&t->sel, ".#*", 1, ARC_SEL_WILD) != 0)
++        return -1;
++      break;
++    }
++
+     case 'z': case 'j': case 'J': case 'Z': case 'a': case 'I': case 1: case 2: case 3: case 4: case 5:
+       if(t->comp || t->prog || t->autoc) {
+         tar_error(t, "tar: You may not specify more than one `-Ijzz' option");
+@@ -459,21 +511,14 @@ tar_each(void* ctxv, const char* src) {
+   struct tar_ctx* t = (struct tar_ctx*)ctxv;
+ 
+   if(src) {
+-    /* collect member operands for -x/-t */
+-    int n = 0;
+-    char** nm;
+-
+-    while(t->members && t->members[n])
+-      n++;
+-
+-    if(!(nm = alloc_re(t->members, (n + 2) * sizeof(char*)))) {
++    if(!t->sel_init) {
++      arc_sel_init(&t->sel);
++      t->sel_init = 1;
++    }
++    if(arc_sel_add(&t->sel, src, 0, t->inc_flags) != 0) {
+       tar_error(t, "tar: out of memory");
+       return -1;
+     }
+-
+-    t->members = nm;
+-    t->members[n] = str_ndup(src, str_len(src));
+-    t->members[n + 1] = NULL;
+   }
+ 
+   return 0;
+@@ -493,6 +538,11 @@ tar_setup(void* ctxv) {
+ 
+   t->paths = t->in.files;
+ 
++  /* GNU defaults: an include pattern has no wildcards, an exclude has
++   * wildcards on and both match /; the --wildcards family toggles */
++  t->inc_flags = ARC_SEL_SLASH;
++  t->exc_flags = ARC_SEL_WILD | ARC_SEL_SLASH;
++
+   if(t->mode != 'c' && t->paths) { /* -x/-t: the operands name members */
+     for(; *t->paths; t->paths++)
+       if(tar_each(t, *t->paths) != 0)
+@@ -575,6 +625,15 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+         t->status = 1;
+       }
+ 
++      if(t->sel_init) {
++        size_t um = 0;
++        const char* unmatched;
++        while((unmatched = arc_sel_unmatched(&t->sel, &um)) != NULL) {
++          tar_error(t, "tar: %s: Not found in archive", unmatched);
++          t->status = 2;
++        }
++      }
++
+       t->finished = 1;
+       return 0;
+     }
+@@ -591,16 +650,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+     if(!(name = archive_entry_pathname(entry)))
+       return 1;
+ 
+-    if(!t->members || !t->members[0]) {
+-      match = 1;
+-    } else {
+-      for(int i = 0; t->members[i]; i++) {
+-        if(str_equal(name, t->members[i]) || str_diffn(name, t->members[i], str_len(t->members[i])) == 0) {
+-          match = 1;
+-          break;
+-        }
+-      }
+-    }
++    match = t->sel_init ? arc_sel_match(&t->sel, name) > 0 : 1;
+ 
+     if(match) {
+       size_t nlen = str_len(name);
+@@ -655,6 +705,15 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+         t->status = 1;
+       }
+ 
++      if(t->sel_init) {
++        size_t um = 0;
++        const char* unmatched;
++        while((unmatched = arc_sel_unmatched(&t->sel, &um)) != NULL) {
++          tar_error(t, "tar: %s: Not found in archive", unmatched);
++          t->status = 2;
++        }
++      }
++
+       t->finished = 1;
+       return 0;
+     }
+@@ -671,16 +730,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+     if(!(name = archive_entry_pathname(entry)))
+       return 1;
+ 
+-    if(!t->members || !t->members[0]) {
+-      match = 1;
+-    } else {
+-      for(int i = 0; t->members[i]; i++) {
+-        if(str_equal(name, t->members[i]) || str_diffn(name, t->members[i], str_len(t->members[i])) == 0) {
+-          match = 1;
+-          break;
+-        }
+-      }
+-    }
++    match = t->sel_init ? arc_sel_match(&t->sel, name) > 0 : 1;
+ 
+     if(match) {
+       if(t->verbose) {
+@@ -788,12 +838,8 @@ tar_finish(void* ctxv) {
+     t->cwdv = NULL;
+   }
+ 
+-  if(t->members) {
+-    for(int i = 0; t->members[i]; i++)
+-      alloc_free(t->members[i]);
+-
+-    alloc_free(t->members);
+-  }
++  if(t->sel_init)
++    arc_sel_free(&t->sel);
+ }
+ 
+ static int
+diff --git a/tests/fixed.sh b/tests/fixed.sh
+index abc767e5..1fa17299 100755
+--- a/tests/fixed.sh
++++ b/tests/fixed.sh
+@@ -7230,6 +7230,49 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
+   assert_equal 0 $? "tar -C applies positionally to the following operands"
+   assert_equal "a b" "$(cd "$TD2" && "$SHISH_SELF" -c 'tar tf p.tar' 2>&1 | sort | tr '\n' ' ' | sed 's/ $//')" "tar -C p.tar has names relative to the right -C"
+   rm -rf "$TD2"
++  TD3=$(mktemp -d)
++  mkdir -p "$TD3/d/sub" "$TD3/d/b"
++  echo a >"$TD3/d/a"
++  echo b >"$TD3/d/sub/b"
++  echo x >"$TD3/d/b/x"
++  (cd "$TD3" && "$SHISH_SELF" -c 'tar -cf a.tar --exclude=b d' 2>&1)
++  assert_equal 0 $? "tar -c --exclude=b creates the archive"
++  assert_equal "d/ d/a d/sub/" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf a.tar' 2>&1 | sort | tr '\n' ' ' | sed 's/ $//')" "tar -c --exclude=b drops d/sub/b and the d/b/ directory"
++  (cd "$TD3" && "$SHISH_SELF" -c 'tar -cf b.tar --exclude=sub/b d' 2>&1)
++  assert_equal "d/ d/a d/b/ d/b/x d/sub/" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf b.tar' 2>&1 | sort | tr '\n' ' ' | sed 's/ $//')" "tar -c --exclude=sub/b drops only d/sub/b and keeps d/b/x"
++  (cd "$TD3" && "$SHISH_SELF" -c 'tar -cf c.tar --anchored --exclude=d/b d' 2>&1)
++  assert_equal "d/ d/a d/sub/ d/sub/b" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf c.tar' 2>&1 | sort | tr '\n' ' ' | sed 's/ $//')" "tar -c --anchored --exclude=d/b drops d/b/ and d/b/x only"
++  (cd "$TD3" && "$SHISH_SELF" -c 'tar -cf e.tar --no-wildcards --exclude="*" d' 2>&1)
++  assert_equal "d/ d/a d/b/ d/b/x d/sub/ d/sub/b" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf e.tar' 2>&1 | sort | tr '\n' ' ' | sed 's/ $//')" "tar -c --no-wildcards --exclude='*' is a literal and keeps everything"
++  assert_equal "d/sub/" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf a.tar d/sub' 2>&1 | tr '\n' ' ' | sed 's/ $//')" "tar -t member selects the member as a pattern"
++  mkdir "$TD3/e2"
++  echo 1 >"$TD3/e2/abc"
++  (cd "$TD3" && "$SHISH_SELF" -c 'tar -cf f.tar e2' 2>&1)
++  assert_equal "" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf f.tar a' 2>/dev/null | tr -d ' ')" "tar -t operand a does not select e2/abc (no prefix match)"
++  M=$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf a.tar nomember' 2>&1 >/dev/null)
++  assert_equal "tar: nomember: Not found in archive" "$M" "tar -t with a missing member says Not found in archive"
++  (cd "$TD3" && "$SHISH_SELF" -c 'tar -tf a.tar nomember' >/dev/null 2>&1)
++  assert_equal 2 $? "tar -t with a missing member is status 2"
++  (cd "$TD3" && mkdir ex && "$SHISH_SELF" -c 'cd ex && tar -xf ../a.tar d/a' 2>&1)
++  assert_equal 0 $? "tar -x member extracts only that member"
++  assert_equal "a" "$(cat "$TD3/ex/d/a" 2>/dev/null)" "tar -x member wrote the file content"
++  [ -e "$TD3/ex/d/sub/b" ] && S1=1 || S1=0
++  assert_equal 0 "$S1" "tar -x member does not extract the other members"
++  if [ -x /usr/bin/tar ]; then
++    G=$(cd "$TD3" && /usr/bin/tar -cf - --exclude=b d | /usr/bin/tar -tf - | sort)
++    assert_equal "$G" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -cf - --exclude=b d | tar -tf -' | sort)" "tar -c --exclude=b lists the same members as GNU tar"
++    G=$(cd "$TD3" && /usr/bin/tar -cf - --exclude=sub/b d | /usr/bin/tar -tf - | sort)
++    assert_equal "$G" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -cf - --exclude=sub/b d | tar -tf -' | sort)" "tar -c --exclude=sub/b lists the same members as GNU tar"
++    G=$(cd "$TD3" && /usr/bin/tar -cf - --anchored --exclude=d/b d | /usr/bin/tar -tf - | sort)
++    assert_equal "$G" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -cf - --anchored --exclude=d/b d | tar -tf -' | sort)" "tar -c --anchored --exclude=d/b lists the same members as GNU tar"
++    G=$(cd "$TD3" && /usr/bin/tar -cf - --no-wildcards --exclude='*' d | /usr/bin/tar -tf - | sort)
++    assert_equal "$G" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -cf - --no-wildcards --exclude="*" d | tar -tf -' | sort)" "tar -c --no-wildcards --exclude='*' lists the same members as GNU tar"
++    G=$(cd "$TD3" && /usr/bin/tar -tf a.tar d/sub)
++    assert_equal "$G" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf a.tar d/sub')" "tar -t member lists the same members as GNU tar"
++    G=$(cd "$TD3" && /usr/bin/tar -tf f.tar a 2>/dev/null)
++    assert_equal "$G" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf f.tar a' 2>/dev/null)" "tar -t operand a selects nothing like GNU tar"
++  fi
++  rm -rf "$TD3"
+ fi
+ rm -rf "$TD"
+ 

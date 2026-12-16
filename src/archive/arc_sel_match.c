@@ -45,7 +45,9 @@ int arc_sel_match(struct arc_sel* sel, const char* name)
       const char* cur = n;
       size_t curlen = nlen;
       for (;;) {
-        if (path_fnmatch(pat, plen, cur, curlen, flags) == 0) {
+        int hit = sel->p[i].wild ? path_fnmatch(pat, plen, cur, curlen, flags) == 0
+                                 : (plen == curlen && byte_equal(pat, plen, cur));
+        if (hit) {
           return -1;
         }
         if (anchored || curlen == 0) break;
