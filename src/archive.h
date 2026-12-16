@@ -9,6 +9,7 @@
 
 #include "filter.h"
 #include <stddef.h>
+#include <time.h>
 
 struct archive;
 
@@ -90,6 +91,32 @@ int arc_add_step(struct arc_add* add, size_t budget);
 
 /* releases the disk reader. safe when idle */
 void arc_add_free(struct arc_add* add);
+
+/* selection: include/exclude patterns, --newer, --after-date, --before-date.
+ * flags for arc_sel_add: */
+#define ARC_SEL_ANCHORED (1 << 0)  /* pattern must match from the start */
+#define ARC_SEL_WILD (1 << 1)      /* wildcard expansion (default for --exclude) */
+#define ARC_SEL_SLASH (1 << 2)     /* * and ? match / (default, cleared by --no-wildcards-match-slash) */
+
+struct arc_sel {
+  struct {
+    char* pat;
+    unsigned excl : 1;
+    unsigned used : 1;
+    unsigned anchored : 1;
+    unsigned wild : 1;
+    unsigned slash : 1;
+  } *p;
+  size_t n, cap;
+  time_t newer;
+  unsigned has_newer : 1;
+};
+
+void arc_sel_init(struct arc_sel* sel);
+void arc_sel_free(struct arc_sel* sel);
+int arc_sel_add(struct arc_sel* sel, const char* pat, int excl, unsigned flags);
+int arc_sel_match(struct arc_sel* sel, const char* name);
+const char* arc_sel_unmatched(struct arc_sel* sel, size_t* i);
 
 #endif /* HAVE_LIBARCHIVE */
 #endif /* ARCHIVE_H */

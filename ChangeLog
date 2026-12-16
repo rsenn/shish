@@ -1,5 +1,13 @@
 2026-12-16  Roman Senn  <roman.l.senn@gmail.com>
 
+   * src/archive.h, src/archive/arc_sel_{init,add,match,unmatched,free}.c: struct arc_sel (include/exclude patterns
+     with ARC_SEL_ANCHORED/WILD/SLASH flags) and its five functions, compiled with HAVE_LIBARCHIVE (doc/tar-plan.md
+     task T7). arc_sel_match takes the exclusion decision in a single pass and marks the "used" bit
+     of the include patterns so arc_sel_unmatched() can report "tar: NAME: Not found in archive"; the mtime check
+     (--newer) stays out of the layer (a function enters the layer when first needed, task T11b)
+   * tests/fixed.sh: when a controlling terminal exists, re-run the whole file under setsid -w (no tty). The "set -m"
+     cases take the terminal with tcsetpgrp and stopped the invoking process group (e.g. a phalanx session) when
+     fixed.sh ran from a terminal
    * src/filter.h, src/filter/filter_init.c: struct filter_in gains nseen (operands set aside so far); filter_init sets it
      to the operand count before each option() call, so a filter can record which operand an option followed (doc/tar-plan.md
      task T5)

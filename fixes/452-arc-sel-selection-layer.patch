@@ -1,0 +1,249 @@
+diff --git a/src/archive.h b/src/archive.h
+index a839d6bb..b1575709 100644
+--- a/src/archive.h
++++ b/src/archive.h
+@@ -9,6 +9,7 @@
+ 
+ #include "filter.h"
+ #include <stddef.h>
++#include <time.h>
+ 
+ struct archive;
+ 
+@@ -91,5 +92,31 @@ int arc_add_step(struct arc_add* add, size_t budget);
+ /* releases the disk reader. safe when idle */
+ void arc_add_free(struct arc_add* add);
+ 
++/* selection: include/exclude patterns, --newer, --after-date, --before-date.
++ * flags for arc_sel_add: */
++#define ARC_SEL_ANCHORED (1 << 0)  /* pattern must match from the start */
++#define ARC_SEL_WILD (1 << 1)      /* wildcard expansion (default for --exclude) */
++#define ARC_SEL_SLASH (1 << 2)     /* * and ? match / (default, cleared by --no-wildcards-match-slash) */
++
++struct arc_sel {
++  struct {
++    char* pat;
++    unsigned excl : 1;
++    unsigned used : 1;
++    unsigned anchored : 1;
++    unsigned wild : 1;
++    unsigned slash : 1;
++  } *p;
++  size_t n, cap;
++  time_t newer;
++  unsigned has_newer : 1;
++};
++
++void arc_sel_init(struct arc_sel* sel);
++void arc_sel_free(struct arc_sel* sel);
++int arc_sel_add(struct arc_sel* sel, const char* pat, int excl, unsigned flags);
++int arc_sel_match(struct arc_sel* sel, const char* name);
++const char* arc_sel_unmatched(struct arc_sel* sel, size_t* i);
++
+ #endif /* HAVE_LIBARCHIVE */
+ #endif /* ARCHIVE_H */
+diff --git a/src/archive/arc_sel_add.c b/src/archive/arc_sel_add.c
+new file mode 100644
+index 00000000..b7a02752
+--- /dev/null
++++ b/src/archive/arc_sel_add.c
+@@ -0,0 +1,32 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include <lib/alloc.h>
++#include <lib/byte.h>
++#include <lib/str.h>
++
++int arc_sel_add(struct arc_sel* sel, const char* pat, int excl, unsigned flags)
++{
++  size_t n = sel->n;
++  size_t cap = sel->cap;
++  if (n == cap) {
++    size_t ncap = cap ? cap * 2 : 4;
++    void* np = alloc_re(sel->p, ncap * sizeof(*sel->p));
++    if (!np) return -1;
++    sel->p = np;
++    sel->cap = ncap;
++  }
++  char* p = str_dup(pat);
++  if (!p) return -1;
++  sel->p[n].pat = p;
++  sel->p[n].excl = excl;
++  sel->p[n].used = 0;
++  sel->p[n].anchored = (flags & ARC_SEL_ANCHORED) != 0;
++  sel->p[n].wild = (flags & ARC_SEL_WILD) != 0;
++  sel->p[n].slash = (flags & ARC_SEL_SLASH) != 0;
++  sel->n = n + 1;
++  return 0;
++}
++
++#endif
+\ No newline at end of file
+diff --git a/src/archive/arc_sel_free.c b/src/archive/arc_sel_free.c
+new file mode 100644
+index 00000000..51ce4d71
+--- /dev/null
++++ b/src/archive/arc_sel_free.c
+@@ -0,0 +1,18 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include <lib/alloc.h>
++#include <lib/byte.h>
++
++void arc_sel_free(struct arc_sel* sel)
++{
++  size_t i;
++  for (i = 0; i < sel->n; i++) {
++    if (sel->p[i].pat) alloc_free(sel->p[i].pat);
++  }
++  if (sel->p) alloc_free(sel->p);
++  byte_zero(sel, sizeof(*sel));
++}
++
++#endif
+\ No newline at end of file
+diff --git a/src/archive/arc_sel_init.c b/src/archive/arc_sel_init.c
+new file mode 100644
+index 00000000..561a38d5
+--- /dev/null
++++ b/src/archive/arc_sel_init.c
+@@ -0,0 +1,12 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include <lib/byte.h>
++
++void arc_sel_init(struct arc_sel* sel)
++{
++  byte_zero(sel, sizeof(*sel));
++}
++
++#endif
+\ No newline at end of file
+diff --git a/src/archive/arc_sel_match.c b/src/archive/arc_sel_match.c
+new file mode 100644
+index 00000000..eedf36e8
+--- /dev/null
++++ b/src/archive/arc_sel_match.c
+@@ -0,0 +1,69 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include <lib/path.h>
++#include <lib/byte.h>
++#include <lib/str.h>
++
++static const char* strip_leading_dot(const char* s)
++{
++  return (s[0] == '.' && s[1] == '/') ? s + 2 : s;
++}
++
++static size_t len_no_trailing_slash(const char* s, size_t len)
++{
++  while (len && s[len - 1] == '/') len--;
++  return len;
++}
++
++static int is_dir_prefix(const char* pat, size_t patlen, const char* name, size_t namelen)
++{
++  if (namelen < patlen) return 0;
++  if (byte_equal(pat, patlen, name) && (namelen == patlen || name[patlen] == '/'))
++    return 1;
++  return 0;
++}
++
++int arc_sel_match(struct arc_sel* sel, const char* name)
++{
++  const char* n = strip_leading_dot(name);
++  size_t nlen = len_no_trailing_slash(n, str_len(n));
++  int have_include = 0;
++  int selected = 0;
++  size_t i;
++
++  for (i = 0; i < sel->n; i++) {
++    const char* pat = strip_leading_dot(sel->p[i].pat);
++    size_t plen = len_no_trailing_slash(pat, str_len(pat));
++
++    if (sel->p[i].excl) {
++      int flags = PATH_FNM_NOESCAPE;
++      if (!sel->p[i].slash) flags |= PATH_FNM_PATHNAME;
++      int anchored = sel->p[i].anchored;
++
++      const char* cur = n;
++      size_t curlen = nlen;
++      for (;;) {
++        if (path_fnmatch(pat, plen, cur, curlen, flags) == 0) {
++          return -1;
++        }
++        if (anchored || curlen == 0) break;
++        while (curlen && *cur != '/') { cur++; curlen--; }
++        if (curlen == 0) break;
++        cur++; curlen--;
++      }
++    } else {
++      have_include = 1;
++      if (is_dir_prefix(pat, plen, n, nlen)) {
++        sel->p[i].used = 1;
++        selected = 1;
++      }
++    }
++  }
++
++  if (have_include) return selected ? 1 : 0;
++  return 1;
++}
++
++#endif
+\ No newline at end of file
+diff --git a/src/archive/arc_sel_unmatched.c b/src/archive/arc_sel_unmatched.c
+new file mode 100644
+index 00000000..b5a6d7f9
+--- /dev/null
++++ b/src/archive/arc_sel_unmatched.c
+@@ -0,0 +1,15 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++const char* arc_sel_unmatched(struct arc_sel* sel, size_t* i)
++{
++  for (; *i < sel->n; (*i)++) {
++    if (!sel->p[*i].excl && !sel->p[*i].used) {
++      return sel->p[*i].pat;
++    }
++  }
++  return 0;
++}
++
++#endif
+\ No newline at end of file
+diff --git a/tests/fixed.sh b/tests/fixed.sh
+index 46d7a35c..abc767e5 100755
+--- a/tests/fixed.sh
++++ b/tests/fixed.sh
+@@ -1,6 +1,19 @@
+ DIR=$(dirname "${0}")
+ . "$DIR/common.sh"
+ 
++## the "set -m" job-control cases below stop jobs and take the terminal
++## (tcsetpgrp on /dev/tty): run from a terminal they leave the caller's
++## process group in the background and stop it (SIGTTIN/SIGTTOU).
++## Re-run the whole file in a new session without a controlling terminal.
++if [ -z "$FIXED_NO_TTY" ] && (: </dev/tty) 2>/dev/null; then
++  _sh=$(readlink /proc/$$/exe 2>/dev/null)
++  if [ -x "$_sh" ] && command -v setsid >/dev/null 2>&1; then
++    FIXED_NO_TTY=1
++    export FIXED_NO_TTY
++    exec setsid -w "$_sh" "$0" "$@"
++  fi
++fi
++
+ ## an assertion about an optional builtin runs only when this shell has it (a default build does not)
+ have() {
+   for _n; do

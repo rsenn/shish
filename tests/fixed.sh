@@ -1,6 +1,19 @@
 DIR=$(dirname "${0}")
 . "$DIR/common.sh"
 
+## the "set -m" job-control cases below stop jobs and take the terminal
+## (tcsetpgrp on /dev/tty): run from a terminal they leave the caller's
+## process group in the background and stop it (SIGTTIN/SIGTTOU).
+## Re-run the whole file in a new session without a controlling terminal.
+if [ -z "$FIXED_NO_TTY" ] && (: </dev/tty) 2>/dev/null; then
+  _sh=$(readlink /proc/$$/exe 2>/dev/null)
+  if [ -x "$_sh" ] && command -v setsid >/dev/null 2>&1; then
+    FIXED_NO_TTY=1
+    export FIXED_NO_TTY
+    exec setsid -w "$_sh" "$0" "$@"
+  fi
+fi
+
 ## an assertion about an optional builtin runs only when this shell has it (a default build does not)
 have() {
   for _n; do
