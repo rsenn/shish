@@ -32,6 +32,11 @@
 /* ------------------------------------------------------------------ */
 /* context carried through the filter */
 
+struct tar_cwd {
+  char* dir;    /* -C directory (points into argv - do not free) */
+  int at;       /* nseen value when this -C was seen (operand index) */
+};
+
 struct tar_ctx {
   struct filter_in in; /* MUST BE FIRST: filter input state */
   struct archive* ar;  /* libarchive handle */
@@ -41,13 +46,14 @@ struct tar_ctx {
   int mode;            /* 'c' create, 'x' extract, 't' list */
   int verbose;         /* -v */
   int fd;              /* archive fd: -1=stdio, -3=file (path in archive_path), >=0=open fd */
-  char* cwd;           /* -C directory (or NULL), points into argv - do not free */
+  struct tar_cwd* cwdv; /* array of -C directories with their at positions */
+  int ncwd;            /* number of entries in cwdv */
+  int cwd_cap;         /* capacity of cwdv */
   stralloc lb;         /* -t: one listed name plus newline */
   stralloc pb;         /* -x -C: the member name below the directory */
   char** paths;        /* create: operands to add (NULL: read the list from stdin) */
   int afd;             /* fd opened for -f file, closed with the archive */
   char* archive_path;  /* archive file path for -f file (points into argv) */
-  char* old_cwd;       /* saved cwd for -C restore (must free) */
   char** members;      /* member operands (for -x/-t), NULL-terminated */
   int null_input;      /* -0 / --null : NUL-delimited file list only */
   const char* comp;    /* -z -j -J -Z --zstd ...: libarchive's filter name */
@@ -61,6 +67,7 @@ struct tar_ctx {
   int started;         /* create: started writing */
   int finished;        /* extract/list: finished reading */
   int had_error;       /* error flag */
+  int file_idx;        /* create: index into files for cwd matching */
 };
 
 /* ------------------------------------------------------------------ */
@@ -298,6 +305,15 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
   if(t->create_done)
     return 0;
 
+  /* -C paths are relative to the caller's directory: keep an fd to . for
+   * the whole step, fchdir back before each root and at the end */
+  int base_fd = open(".", O_RDONLY | O_DIRECTORY);
+
+  if(base_fd < 0) {
+    tar_error(t, "tar: %s", strerror(errno));
+    t->status = 1;
+    return 0;
+  }
   arc_io_reset(&t->io);
 
   do {
@@ -314,24 +330,52 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
         break;
       }
 
+      /* the last -C entry with at <= file_idx applies to this root */
+      if(t->ncwd > 0 && t->paths) {
+        int cwd_idx = -1;
+        for(int j = 0; j < t->ncwd; j++) {
+          if(t->cwdv[j].at <= t->file_idx)
+            cwd_idx = j;
+        }
+
+        fchdir(base_fd);
+        if(cwd_idx >= 0 && chdir(t->cwdv[cwd_idx].dir) != 0) {
+          tar_error(t, "tar: cannot chdir to %s: %s", t->cwdv[cwd_idx].dir, strerror(errno));
+          t->status = 2;
+          t->file_idx++;
+          continue;
+        }
+      }
+
       if(arc_add_path(&t->add, path) != 0) {
         tar_error(t, "tar: %s: %s", path, t->add.err);
         t->status = 1;
+        t->file_idx++;
         continue;
       }
 
       t->walking = 1;
+      t->file_idx++;
     }
 
     switch(arc_add_step(&t->add, 65536)) {
-      case 0: t->walking = 0; break;
+      case 0: /* root done: back to the base directory */
+        fchdir(base_fd);
+        t->walking = 0;
+        break;
       case -1:
         tar_error(t, "tar: %s", t->add.err);
         t->status = 1;
+        fchdir(base_fd);
         t->walking = 0;
         break;
     }
   } while(!sh_interrupt_poll() && !fdmode && t->io.len < 32768);
+
+  /* the step may end mid-walk (io.len >= 32 KiB): back to the base directory
+   * so the next step's open(".") is the caller's directory again */
+  fchdir(base_fd);
+  close(base_fd);
 
   *unit = t->io.out;
   *len = t->io.len;
@@ -358,7 +402,22 @@ tar_option(void* ctxv, int ch) {
       break;
 
     case 'v': t->verbose = 1; break;
-    case 'C': t->cwd = shell_optarg; break;
+    case 'C': {
+      if(t->ncwd >= t->cwd_cap) {
+        int ncap = t->cwd_cap ? t->cwd_cap * 2 : 4;
+        struct tar_cwd* nv = alloc_re(t->cwdv, ncap * sizeof(struct tar_cwd));
+        if(!nv) {
+          tar_error(t, "tar: out of memory");
+          return -1;
+        }
+        t->cwdv = nv;
+        t->cwd_cap = ncap;
+      }
+      t->cwdv[t->ncwd].dir = shell_optarg;
+      t->cwdv[t->ncwd].at = t->in.nseen;
+      t->ncwd++;
+      break;
+    }
     case 'f':
       if(str_equal(shell_optarg, "-")) {
         t->fd = -1; /* stdio */
@@ -453,25 +512,16 @@ tar_setup(void* ctxv) {
     }
   }
 
-  /* -x: -C is applied to the member names, not to the process: the archive may be
-     produced lazily by an upstream stage that still has to open files in the old cwd */
-  if(t->cwd && t->mode != 'c') {
+  if(t->ncwd > 0) {
+    /* -x/-t: -C applies to the member names, not to the process.
+       The archive may be produced lazily by an upstream stage that still
+       has to open files in the old cwd. Use the last -C for all members. */
+    const char* cwd = t->cwdv[t->ncwd - 1].dir;
     struct stat st;
-    int e = stat(t->cwd, &st) != 0 ? errno : S_ISDIR(st.st_mode) ? 0 : ENOTDIR;
+    int e = stat(cwd, &st) != 0 ? errno : S_ISDIR(st.st_mode) ? 0 : ENOTDIR;
 
     if(e) {
-      tar_error(t, "tar: cannot chdir to %s: %s", t->cwd, strerror(e));
-      return -1;
-    }
-  } else if(t->cwd) {
-    /* -c: chdir, saving getcwd() to restore in tar_finish */
-    if(!(t->old_cwd = getcwd(NULL, 0))) {
-      tar_error(t, "tar: getcwd failed: %s", strerror(errno));
-      return -1;
-    }
-
-    if(chdir(t->cwd) != 0) {
-      tar_error(t, "tar: cannot chdir to %s: %s", t->cwd, strerror(errno));
+      tar_error(t, "tar: cannot chdir to %s: %s", cwd, strerror(e));
       return -1;
     }
   }
@@ -558,11 +608,12 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
       if(name[0] == '/' || byte_findb(name, nlen, "..", 2) < nlen) {
         tar_error(t, "tar: skipping unsafe path %s", name);
       } else {
-        if(t->cwd) {
+        if(t->ncwd > 0) {
+          const char* cwd = t->cwdv[t->ncwd - 1].dir;
           const char* hl = archive_entry_hardlink(entry);
 
           t->pb.len = 0;
-          stralloc_cats(&t->pb, t->cwd);
+          stralloc_cats(&t->pb, cwd);
           stralloc_catc(&t->pb, '/');
           stralloc_cats(&t->pb, name);
           stralloc_nul(&t->pb);
@@ -570,7 +621,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
 
           if(hl) {
             t->pb.len = 0;
-            stralloc_cats(&t->pb, t->cwd);
+            stralloc_cats(&t->pb, cwd);
             stralloc_catc(&t->pb, '/');
             stralloc_cats(&t->pb, hl);
             stralloc_nul(&t->pb);
@@ -731,14 +782,12 @@ tar_finish(void* ctxv) {
   stralloc_free(&t->name);
   filter_in_close(&t->in);
 
-  if(t->old_cwd) {
-    if(chdir(t->old_cwd) != 0)
-      t->status = 1;
-
-    free(t->old_cwd); /* from getcwd(NULL, 0) */
+  /* t->cwdv entries point into shell_optarg (argv), do not free individual dirs */
+  if(t->cwdv) {
+    alloc_free(t->cwdv);
+    t->cwdv = NULL;
   }
 
-  /* t->cwd points into shell_optarg (argv), do not free */
   if(t->members) {
     for(int i = 0; t->members[i]; i++)
       alloc_free(t->members[i]);

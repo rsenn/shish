@@ -97,6 +97,7 @@ struct filter_in {
   char rbuf[4096];
   char** errargv; /* argv for builtin_error() */
   char** argv_own; /* argv rewritten by prepare(), freed by filter_in_close */
+  int nseen;      /* operands set aside so far; valid inside option() */
   char* spill;    /* filter_in_line(): a line that straddles two reads */
   size_t spill_len, spill_cap;
   const char *err_arg, *err_msg; /* option()/setup() usage error: printed by filter_run as "cmd: err_arg: err_msg" */

@@ -30,6 +30,9 @@ filter_init(const struct filter_ops* ops, void* ctx, int argc, char* argv[], buf
           return FILTER_HELP;
         }
 
+        /* nseen: how many operands were set aside before this option */
+        in->nseen = nv;
+
         if(!ops->option || ops->option(ctx, ch) < 0) {
           alloc_free(idx);
           return -1;

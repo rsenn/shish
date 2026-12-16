@@ -1663,7 +1663,10 @@ one function each, `#if HAVE_LIBARCHIVE`, declared in `src/archive.h`. Test comm
   `filter_init` before each `option()` call), `src/filter/filter_init.c`, `builtin_tar.c`: `tar_option('C')` stores `(nseen,
   dir)`; the walker `chdir`s when it reaches that operand index, the cwd is restored at the end. Test: `tar -c -C a x -C
   b y -f - | tar -t` lists `x...` and `y...`; `-C` before any operand keeps today's meaning; `-C` into a missing dir is
-  `tar: dir: Cannot open: No such file or directory`, status 2. S. Deps: T3.
+  `tar: dir: Cannot open: No such file or directory`, status 2. S. Deps: T3. Done: `filter_in.nseen` set by `filter_init`;
+  `tar_option('C')` stores `(nseen, dir)` in a growable `cwdv`; `tar_step_create` keeps an fd to `.` per step, `chdir`s to
+  the last matching `-C` only around its own reads, and `fchdir`s back between roots and at the end; a missing `-C` dir is
+  status 2; `tests/fixed.sh` covers `tar -cf p.tar -C d a -C d/sub b`.
 - **A3 `arc_sel` matcher.** New: `arc_sel_add.c`, `arc_sel_match.c`, `arc_sel_unmatched.c`, `arc_sel_newer.c`,
   `arc_sel_free.c`. Own matcher on `path_fnmatch` (D5): inclusion default anchored + verbatim, exclusion default wildcard +
   unanchored (matches at any `/`-component boundary, and as a directory prefix), flags `anchored`, `wildcards`,

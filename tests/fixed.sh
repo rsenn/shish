@@ -7213,6 +7213,9 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
   (cd "$TD2" && "$SHISH_SELF" -c 'tar cvf a.tar d' 2>&1)
   assert_equal 0 $? "tar cvf old-style creates archive"
   assert_equal "d/ d/a d/sub/ d/sub/b" "$(cd "$TD2" && "$SHISH_SELF" -c 'tar tf a.tar' 2>&1 | sort | tr '\n' ' ' | sed 's/ $//')" "tar tf lists old-style archive"
+  (cd "$TD2" && "$SHISH_SELF" -c 'tar -cf p.tar -C d a -C d/sub b' 2>&1)
+  assert_equal 0 $? "tar -C applies positionally to the following operands"
+  assert_equal "a b" "$(cd "$TD2" && "$SHISH_SELF" -c 'tar tf p.tar' 2>&1 | sort | tr '\n' ' ' | sed 's/ $//')" "tar -C p.tar has names relative to the right -C"
   rm -rf "$TD2"
 fi
 rm -rf "$TD"

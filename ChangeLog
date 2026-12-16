@@ -1,5 +1,16 @@
 2026-12-16  Roman Senn  <roman.l.senn@gmail.com>
 
+   * src/filter.h, src/filter/filter_init.c: struct filter_in gains nseen (operands set aside so far); filter_init sets it
+     to the operand count before each option() call, so a filter can record which operand an option followed (doc/tar-plan.md
+     task T5)
+   * src/builtin/filter/builtin_tar.c: -C is positional. tar_option('C') stores (nseen, dir) in a growable cwdv array;
+     tar_step_create chdirs to the last -C whose nseen is <= the current root index, only around its own reads, and
+     fchdirs back to the saved base fd between roots and at the end of the step - a process-wide chdir would be wrong in a
+     chain where the upstream stage opens its files lazily. A -C dir that does not exist is status 2. The old global
+     -C chdir in tar_setup is gone; -x/-t still apply -C to the member names. tar_prepare's old-style rewrite (T4) stays
+   * tests/fixed.sh: tar -cf p.tar -C d a -C d/sub b lists a and b; a -C into a missing dir is status 2. Text size delta
+     +1499 bytes (735401 vs 733902 at 5a7eaef2); fixed.sh 948 succeeded, 4 failed (3 pre-existing + yes|head flake)
+
    * src/builtin/filter/builtin_tar.c: -z -j -J -Z -a -I PROG and --gzip --bzip2 --xz --compress --lzma --lzip --lzop --lz4
      --zstd (and the gunzip/ungzip/uncompress spellings) compress the archive through libarchive's filters (no compress
      stage in the chain: builtin_compress is itself libarchive), two of them are status 2; -a follows the suffix of -f;
