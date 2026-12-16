@@ -15,6 +15,9 @@ filter_init(const struct filter_ops* ops, void* ctx, int argc, char* argv[], buf
 
   byte_zero(ctx, ops->size);
 
+  if(ops->prepare && ops->prepare(ctx, &argc, &argv) < 0)
+    return -1;
+
   if(ops->opts || ops->option) {
     int p, nv = 0, *idx = ops->permute ? alloc((size_t)argc * sizeof(int)) : NULL;
 

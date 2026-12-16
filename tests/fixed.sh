@@ -7206,6 +7206,14 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
   assert_equal "1f 8b" "$("$SHISH_SELF" -c 'cd "$1" && tar -czf a.tgz d && head -c 2 a.tgz | od -An -tx1' sh "$TD" | sed 's/^ *//')" "tar -czf writes a gzip stream (magic 1f 8b)"
   "$SHISH_SELF" -c 'cd "$1" && tar -cz -j -f b.tgz d' sh "$TD" 2>/dev/null
   assert_equal "2" "$?" "tar -z -j together is status 2"
+  TD2=$(mktemp -d)
+  mkdir -p "$TD2/d/sub"
+  echo a >"$TD2/d/a"
+  echo b >"$TD2/d/sub/b"
+  (cd "$TD2" && "$SHISH_SELF" -c 'tar cvf a.tar d' 2>&1)
+  assert_equal 0 $? "tar cvf old-style creates archive"
+  assert_equal "d/ d/a d/sub/ d/sub/b" "$(cd "$TD2" && "$SHISH_SELF" -c 'tar tf a.tar' 2>&1 | sort | tr '\n' ' ' | sed 's/ $//')" "tar tf lists old-style archive"
+  rm -rf "$TD2"
 fi
 rm -rf "$TD"
 

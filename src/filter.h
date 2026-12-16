@@ -19,6 +19,7 @@
  *
  *   opts    shell_getopt() string; NULL: no options
  *   longopts  long option names for opts (and long-only options), see doc/getopt-long.md; NULL: none
+ *   prepare  rewrites argv before getopt; the new vector is owned by ctx->in.argv_own; -1: usage error
  *   size    sizeof(ctx)
  *   option  one parsed option; -1 rejects it (usage error)
  *   setup   after options and operands are known (ctx->in is initialised;
@@ -56,6 +57,7 @@ struct filter_ops {
   int err_status;                          /* exit status of a usage error (0: 1) */
   const char* longopts;                    /* shell_getopt_long() table, "name=X name:=X ..."; NULL: none */
   unsigned permute : 1;                    /* options may follow operands, as in GNU: "grep -r pat --include=*.c ." */
+  int (*prepare)(void* ctx, int* argc, char*** argv); /* rewrites argv before getopt; the new vector is owned by ctx->in.argv_own; -1: usage error */
 };
 
 /* filter_init() returns this when --help was asked for: nothing to run, filter_run() prints the help */
@@ -94,6 +96,7 @@ struct filter_in {
   buffer inb;
   char rbuf[4096];
   char** errargv; /* argv for builtin_error() */
+  char** argv_own; /* argv rewritten by prepare(), freed by filter_in_close */
   char* spill;    /* filter_in_line(): a line that straddles two reads */
   size_t spill_len, spill_cap;
   const char *err_arg, *err_msg; /* option()/setup() usage error: printed by filter_run as "cmd: err_arg: err_msg" */

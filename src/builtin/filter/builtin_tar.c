@@ -72,6 +72,65 @@ static void tar_finish(void* ctxv);
 static int tar_status(void* ctxv);
 static int tar_option(void* ctxv, int ch);
 static int tar_each(void* ctxv, const char* src);
+static int tar_prepare(void* ctxv, int* argc, char*** argv);
+
+/* ------------------------------------------------------------------ */
+/* prepare: rewrite old-style "tar cvf ..." to "-c -v -f ..." */
+/* ------------------------------------------------------------------ */
+static int
+tar_prepare(void* ctxv, int* argc, char*** argv) {
+    char** av = *argv;
+    if(*argc <= 1)
+        return 0;
+
+    /* old-style: first arg does not start with '-' and contains option letters */
+    if(av[1][0] != '-') {
+        const char* p = av[1];
+        int n = 0;
+        /* count new argc: each letter -> one arg, plus args for f/C/I (these take args) */
+        while(*p) {
+            if(*p == 'f' || *p == 'C' || *p == 'I')
+                n += 2;  /* option + its argument */
+            else
+                n += 1;  /* flag only (c, x, t, v, z, j, J, Z, a, 0) */
+            p++;
+        }
+        n += *argc - 2;  /* remaining original args */
+        char** nv = alloc((n + 1) * sizeof(char*));
+        int ni = 0;
+        nv[ni++] = av[0];  /* command name */
+
+        p = av[1];
+        int ai = 2;  /* index in original argv for option arguments */
+        while(*p) {
+            char ch = *p++;
+            if(ch == 'f' || ch == 'C' || ch == 'I') {
+                if(ai >= *argc) {
+                    alloc_free(nv);
+                    return -1;  /* missing argument */
+                }
+                nv[ni++] = (ch == 'C') ? "-C" : (ch == 'I' ? "-I" : "-f");
+                nv[ni++] = av[ai++];
+            } else {
+                char* opt = alloc(3);
+                opt[0] = '-';
+                opt[1] = ch;
+                opt[2] = '\0';
+                nv[ni++] = opt;
+            }
+        }
+        /* copy remaining args */
+        while(ai < *argc)
+            nv[ni++] = av[ai++];
+        nv[ni] = NULL;
+
+        struct tar_ctx* ctx = ctxv;
+        ctx->in.argv_own = nv;
+        *argv = nv;
+        *argc = ni;
+    }
+    return 0;
+}
 
 /* ------------------------------------------------------------------ */
 /* filter_ops table */
@@ -81,6 +140,7 @@ const struct filter_ops tar_ops = {
     .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005",
     .size = sizeof(struct tar_ctx),
+    .prepare = tar_prepare,
     .option = tar_option,
     .setup = tar_setup,
     .step = tar_step,
