@@ -387,16 +387,22 @@ wget https://host/x.tar                      # saved as x.tar; -O - writes to st
 tar -cf - dir | fetch -T - https://host/up   # PUT (curl -T)
 curl -d @x.tar -H 'Content-Type: application/x-tar' https://host/upload   # POST
 wput x.tar https://host/up/x.tar             # PUT
+wget -c https://host/big.tar                 # resume (curl -C -, fetch -r): sends Range: bytes=N-
 ```
 
-The request is one host import group, `wasi_net` (`fetch(method, url, headers, body)` returns the HTTP status or minus
-a WASI errno, `read` takes the response body, `head` the response headers). The default host runs a synchronous
-`XMLHttpRequest`, which a worker may do, so `http://` and `https://` cost no code in the module. The tab's CORS rules
-apply: the server must send `Access-Control-Allow-Origin`, and a POST/PUT with a custom header needs a preflight answer.
-`raw.githubusercontent.com` and GitHub Pages send it, so they work for downloads; Pages cannot receive an upload. A
-refused request prints `network error or blocked by CORS` (the browser does not say which). The response is held in the
-host until it is read, so a big download needs that much memory twice. `createHost({fetch})` replaces the transport
-(`fetch(method, url, [[name, value]...], body|null)` returns `{status, head, body}` or `null`), which is how Bun tests it.
+The request is one host import group, `wasi_net`: `start(method, url, headers, body)`, `wait(ms, progress)`, `abort()`,
+`read` (response body) and `head` (response headers). The transfer is an `XMLHttpRequest` in a helper worker the host
+spawns, so `http://` and `https://` cost no code in the module and progress events arrive while the shell is blocked in
+`wait` (Atomics on a SharedArrayBuffer; the body comes back in a growable one). On a terminal `fetch` draws
+`dn [#########-----------]  45% 1.2M/2.7M` on stderr (`up` for an upload; `-s`/`-q` turn it off), and Ctrl-C aborts.
+Without Worker/SharedArrayBuffer, or with `createHost({fetch})`, the request runs synchronously inside `start` and there
+is no bar (`fetch(method, url, [[name, value]...], body|null)` returns `{status, head, body}` or `null`: how Bun and Node
+test it).
+
+The tab's CORS rules apply: the server must send `Access-Control-Allow-Origin`, and a POST/PUT with a custom header needs
+a preflight answer. `raw.githubusercontent.com` and GitHub Pages send it, so they work for downloads; Pages cannot
+receive an upload. A refused request prints `network error or blocked by CORS` (the browser does not say which). The
+response is held in memory until it is read, so a big download needs that much twice.
 
 ### Test
 

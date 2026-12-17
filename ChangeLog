@@ -1,4 +1,12 @@
 2026-12-17  Roman Senn  <roman.l.senn@gmail.com>
+   * src/builtin/extra/builtin_fetch.c, tests/wasi-fetch.mjs: resume a download: wget -c/--continue, curl -C -|offset,
+     fetch -r. Sends "Range: bytes=N-" (N = size of the -o file, or the offset); 206 appends, 200 restarts the file,
+     416 means it is complete.
+   * src/builtin/extra/builtin_fetch.c, web/wasi-host.js, doc/wasm.md: a one-line progress bar for fetch/curl/wget/wput
+     ("dn [#########-----------]  45% 1.2M/2.7M" on a terminal stderr, none with -s/-q). The request moved to a helper
+     worker (async XHR, progress through a SharedArrayBuffer) because a synchronous XHR blocks the worker until the
+     whole response is there. wasi_net is now start/wait/abort/read/head; Ctrl-C aborts the transfer (status 130).
+     opts.fetch (tests) and hosts without Worker/SharedArrayBuffer still run synchronously, with no bar.
    * cmake/Checks.cmake, cmake/deps/BuildLibArchive.cmake, cmake/LibArchive.cmake, cmake/patches/libarchive-wasi-dup.patch:
      tar -c works in the web build. It trapped with "memory access out of bounds" (the 64 KiB wasm stack overflowed in
      libarchive's disk reader; WASI_TTY now links with a 1 MiB stack), then failed with "statvfs failed" (wasi-libc's

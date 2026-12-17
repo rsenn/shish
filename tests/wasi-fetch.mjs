@@ -17,6 +17,9 @@ async function run(script) {
     onStderr: b => (out += dec.decode(b)),
     fetch: (m, u, h, b) => {
       log.push([m, u, h.map(x => x.join(':')).join(','), b ? dec.decode(b) : null]);
+      const ranged = h.some(x => x[0] === 'Range');
+      if(ranged && u.endsWith('/part')) return { status: 206, head: '', body: enc.encode('DEF') };
+      if(ranged && u.endsWith('/done')) return { status: 416, head: '', body: new Uint8Array() };
       if(u.endsWith('/404')) return { status: 404, head: '', body: new Uint8Array() };
       if(u.endsWith('/down')) return null;
       return { status: 200, head: 'content-type: text/plain\r\n', body: enc.encode('hello body\n') };
@@ -47,5 +50,8 @@ check(/HTTP 404\n22\n.*CORS\n1\n/s.test(r.out), 'HTTP error with -f is 22, netwo
 
 r = await run('mkdir /d; echo hi >/d/f; tar -cf - d | fetch -T - http://h/up; tar -cf /x.tar d && mkdir /e && tar -xf /x.tar -C /e && cat /e/d/f');
 check(r.out.endsWith('hi\n') && r.log[0][3].startsWith('d/') && r.log[0][3].includes('hi'), 'tar create (stdout and file), extract, pipe into fetch -T -', r.out);
+
+r = await run("printf abc >/f; wget -c -O /f http://h/part; cat /f; printf abc >/g; fetch -r -o /g http://h/other; cat /g; printf abc >/k; curl -C - -o /k http://h/done; echo st=$?; printf abcdef >/m; curl -C 2 -o /m http://h/part; cat /m");
+check(/^abcDEFhello body\n.*curl: \/k: already complete\nst=0\nabcdefDEF$/s.test(r.out) && r.log.map(l => l[2]).join(' ') === 'Range:bytes=3- Range:bytes=3- Range:bytes=3- Range:bytes=2-', 'resume: -c/-r/-C send Range, 206 appends, 200 restarts, 416 is done', r.out);
 
 process.exit(failed ? 1 : 0);

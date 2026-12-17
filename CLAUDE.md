@@ -223,6 +223,15 @@ to `cmake`):
   these; a new coreutils replacement goes in `core/`, and is only compiled
   when enabled.
 
+**Build directories: always `build/<host-triple-or-build-name>/`, nothing else.** Every configure and
+build goes into one directory directly under `build/` named after the host triple
+(`build/x86_64-linux-gnu`) or the flavour (`build/wasi-tty`, `build/emscripten-all`, `build/cosmopolitan`),
+as `cfg-cmake.sh` creates them. Never run `cmake` in `build/` itself or in the source tree, never invent a
+variant directory (no `build/wasi-tty-dbg`, `build-debug/`, `build2/`) and never put build trees in
+`/tmp` or elsewhere. For a debug or sanitizer variant reconfigure the one existing directory
+(`-DCMAKE_BUILD_TYPE=...`) and put it back afterwards, or ask first. Delete a directory you created by
+mistake, with its `.lock`.
+
 ### Autotools (alternative)
 
 ```sh
