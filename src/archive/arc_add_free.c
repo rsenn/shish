@@ -12,6 +12,7 @@ arc_add_free(struct arc_add* add) {
 
   add->da = NULL;
   stralloc_free(&add->src);
+  stralloc_free(&add->tb);
   stralloc_free(&add->dirs);
   add->entry = NULL;
   add->open = 0;

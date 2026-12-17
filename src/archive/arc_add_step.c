@@ -128,6 +128,13 @@ arc_add_step(struct arc_add* add, size_t budget) {
   if(!add->absolute)
     arc_add_strip(add, e);
 
+  if(add->xf && add->xf->n) {
+    const char* nn = arc_xform_apply(add->xf, &add->tb, archive_entry_pathname(e));
+
+    if(nn == add->tb.s)
+      archive_entry_set_pathname(e, nn);
+  }
+
   if(add->newer_than) { /* -u: the stored member is as new or newer */
     time_t m;
 

@@ -12,6 +12,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "lib/stralloc.h"
+#include "../text/dfa.h"
 
 struct archive;
 struct archive_entry;
@@ -160,6 +161,8 @@ struct arc_add {
   unsigned open : 1;            /* a root is being walked */
   const char* warn;             /* a message that is no failure ("Removing leading `/' ..."), given once */
   struct arc_override ov;       /* owner, group, mode and mtime of what is written */
+  struct arc_xform* xf;         /* --transform, or NULL */
+  stralloc tb;                  /* a name after --transform */
   const struct arc_idx* newer_than; /* -u: only what is newer than the member of that name is written */
   stralloc src;                 /* --remove-files: the source path of the member being copied */
   stralloc dirs;                /* --remove-files: directories written, NUL separated, removed when the root is done */
@@ -228,6 +231,8 @@ struct arc_ext {
   const char* warn;             /* a message that is no failure: leading "/" stripped, printed once */
   stralloc pb;                  /* base + name */
   stralloc xb;                  /* a name after arc_name_xform */
+  stralloc tb;                  /* a name after --transform */
+  struct arc_xform* xf;         /* --transform, or NULL */
   int strip;                    /* --strip-components */
   stralloc nb;                  /* the member name as the messages show it (no base) */
   const void* ubuf;             /* to_unit: the block arc_ext_data() just read (valid until the next call) */
@@ -245,6 +250,26 @@ struct arc_ext {
  * *status to level: 0 ok, 1 files differ or changed, 2 fatal. returns level */
 int arc_write_err(const char* s, size_t n);
 int arc_err(int* status, int level, const char* who, const char* name, const char* msg);
+
+/* --transform 's/re/repl/[gixN]': a list applied to member names in turn */
+struct arc_xform_item {
+  struct dfa d;
+  struct dfa_repl* r;
+  unsigned nth;
+  unsigned global : 1;
+};
+
+struct arc_xform {
+  struct arc_xform_item* item;
+  size_t n, cap;
+};
+
+/* adds one expression. 0 ok, -1 invalid (*err says why) */
+int arc_xform_add(struct arc_xform* x, const char* expr, const char** err);
+
+/* name through every transform: the result in out when one matched, else name itself */
+const char* arc_xform_apply(struct arc_xform* x, stralloc* out, const char* name);
+void arc_xform_free(struct arc_xform* x);
 
 /* the name without its first strip components (and a leading "/"). flags is for the
  * name transforms to come. 1 ok in out, 0 the name has too few components */

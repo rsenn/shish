@@ -1,0 +1,424 @@
+diff --git a/src/archive.h b/src/archive.h
+index f1ebce51..e7ee4805 100644
+--- a/src/archive.h
++++ b/src/archive.h
+@@ -12,6 +12,7 @@
+ #include <time.h>
+ #include <unistd.h>
+ #include "lib/stralloc.h"
++#include "../text/dfa.h"
+ 
+ struct archive;
+ struct archive_entry;
+@@ -160,6 +161,8 @@ struct arc_add {
+   unsigned open : 1;            /* a root is being walked */
+   const char* warn;             /* a message that is no failure ("Removing leading `/' ..."), given once */
+   struct arc_override ov;       /* owner, group, mode and mtime of what is written */
++  struct arc_xform* xf;         /* --transform, or NULL */
++  stralloc tb;                  /* a name after --transform */
+   const struct arc_idx* newer_than; /* -u: only what is newer than the member of that name is written */
+   stralloc src;                 /* --remove-files: the source path of the member being copied */
+   stralloc dirs;                /* --remove-files: directories written, NUL separated, removed when the root is done */
+@@ -228,6 +231,8 @@ struct arc_ext {
+   const char* warn;             /* a message that is no failure: leading "/" stripped, printed once */
+   stralloc pb;                  /* base + name */
+   stralloc xb;                  /* a name after arc_name_xform */
++  stralloc tb;                  /* a name after --transform */
++  struct arc_xform* xf;         /* --transform, or NULL */
+   int strip;                    /* --strip-components */
+   stralloc nb;                  /* the member name as the messages show it (no base) */
+   const void* ubuf;             /* to_unit: the block arc_ext_data() just read (valid until the next call) */
+@@ -246,6 +251,26 @@ struct arc_ext {
+ int arc_write_err(const char* s, size_t n);
+ int arc_err(int* status, int level, const char* who, const char* name, const char* msg);
+ 
++/* --transform 's/re/repl/[gixN]': a list applied to member names in turn */
++struct arc_xform_item {
++  struct dfa d;
++  struct dfa_repl* r;
++  unsigned nth;
++  unsigned global : 1;
++};
++
++struct arc_xform {
++  struct arc_xform_item* item;
++  size_t n, cap;
++};
++
++/* adds one expression. 0 ok, -1 invalid (*err says why) */
++int arc_xform_add(struct arc_xform* x, const char* expr, const char** err);
++
++/* name through every transform: the result in out when one matched, else name itself */
++const char* arc_xform_apply(struct arc_xform* x, stralloc* out, const char* name);
++void arc_xform_free(struct arc_xform* x);
++
+ /* the name without its first strip components (and a leading "/"). flags is for the
+  * name transforms to come. 1 ok in out, 0 the name has too few components */
+ int arc_name_xform(stralloc* out, const char* name, unsigned flags, int strip);
+diff --git a/src/archive/arc_add_free.c b/src/archive/arc_add_free.c
+index 55700749..49cc6469 100644
+--- a/src/archive/arc_add_free.c
++++ b/src/archive/arc_add_free.c
+@@ -12,6 +12,7 @@ arc_add_free(struct arc_add* add) {
+ 
+   add->da = NULL;
+   stralloc_free(&add->src);
++  stralloc_free(&add->tb);
+   stralloc_free(&add->dirs);
+   add->entry = NULL;
+   add->open = 0;
+diff --git a/src/archive/arc_add_step.c b/src/archive/arc_add_step.c
+index e44ba47f..213083ba 100644
+--- a/src/archive/arc_add_step.c
++++ b/src/archive/arc_add_step.c
+@@ -128,6 +128,13 @@ arc_add_step(struct arc_add* add, size_t budget) {
+   if(!add->absolute)
+     arc_add_strip(add, e);
+ 
++  if(add->xf && add->xf->n) {
++    const char* nn = arc_xform_apply(add->xf, &add->tb, archive_entry_pathname(e));
++
++    if(nn == add->tb.s)
++      archive_entry_set_pathname(e, nn);
++  }
++
+   if(add->newer_than) { /* -u: the stored member is as new or newer */
+     time_t m;
+ 
+diff --git a/src/archive/arc_ext_begin.c b/src/archive/arc_ext_begin.c
+index 87ecc017..c057b102 100644
+--- a/src/archive/arc_ext_begin.c
++++ b/src/archive/arc_ext_begin.c
+@@ -73,6 +73,9 @@ arc_ext_begin(struct arc_ext* ext, struct archive_entry* entry) {
+ 
+   nm = archive_entry_pathname(entry);
+ 
++  if(ext->xf && ext->xf->n)
++    nm = arc_xform_apply(ext->xf, &ext->tb, nm);
++
+   if(ext->strip) { /* too few components: the member is skipped without a word */
+     if(!arc_name_xform(&ext->xb, nm, 0, ext->strip))
+       return 0;
+diff --git a/src/archive/arc_ext_free.c b/src/archive/arc_ext_free.c
+index 3a926098..3ab5aaab 100644
+--- a/src/archive/arc_ext_free.c
++++ b/src/archive/arc_ext_free.c
+@@ -13,6 +13,7 @@ arc_ext_free(struct arc_ext* ext) {
+   stralloc_free(&ext->pb);
+   stralloc_free(&ext->nb);
+   stralloc_free(&ext->xb);
++  stralloc_free(&ext->tb);
+   ext->dw = NULL;
+   ext->open = 0;
+ }
+diff --git a/src/archive/arc_xform_add.c b/src/archive/arc_xform_add.c
+new file mode 100644
+index 00000000..fcd6eb0e
+--- /dev/null
++++ b/src/archive/arc_xform_add.c
+@@ -0,0 +1,127 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include "../../lib/alloc.h"
++#include "../../lib/byte.h"
++#include "../../lib/scan.h"
++#include "../../lib/stralloc.h"
++#include "../../lib/str.h"
++#include "../../text/dfa.h"
++
++/* the text up to the next unescaped delim, "\delim" becoming delim. NULL: no closing delim */
++static const char*
++arc_xform_part(const char* p, char delim, stralloc* out) {
++  out->len = 0;
++
++  for(; *p; p++) {
++    if(*p == delim)
++      return p;
++
++    if(*p == '\\' && p[1] == delim) {
++      p++;
++    } else if(*p == '\\' && p[1]) {
++      stralloc_catc(out, *p++);
++    }
++
++    stralloc_catc(out, *p);
++  }
++
++  return NULL;
++}
++
++/* one s/re/repl/flags, *end after it (at the ';' that follows or at the NUL) */
++static int
++arc_xform_one(struct arc_xform* x, const char* expr, const char** err, const char** end) {
++  stralloc re = {0}, rp = {0};
++  struct arc_xform_item* it;
++  unsigned flags = 0;
++  const char* p = expr;
++  char delim;
++  int r = -1;
++
++  *err = "Invalid transform expression";
++
++  if(p[0] != 's' || !(delim = p[1]))
++    return -1;
++
++  if(!(p = arc_xform_part(p + 2, delim, &re)) || !(p = arc_xform_part(p + 1, delim, &rp)))
++    goto out;
++
++  if(x->n == x->cap) {
++    size_t ncap = x->cap ? x->cap * 2 : 4;
++    struct arc_xform_item* ni = alloc_zero(ncap * sizeof(*ni));
++
++    if(!ni) {
++      *err = "out of memory";
++      goto out;
++    }
++
++    if(x->n)
++      byte_copy(ni, x->n * sizeof(*ni), x->item);
++
++    alloc_free(x->item);
++    x->item = ni;
++    x->cap = ncap;
++  }
++
++  it = &x->item[x->n];
++  it->nth = 1;
++
++  for(p++; *p && *p != ';' && *p != '\n'; p++) { /* flags: g i x N; s r h H S R say which names and are accepted */
++    if(*p == 'g') {
++      it->global = 1;
++    } else if(*p == 'i') {
++      flags |= DFA_ICASE;
++    } else if(*p == 'x') {
++      flags |= DFA_ERE;
++    } else if(*p >= '0' && *p <= '9') {
++      unsigned u = 0;
++
++      p += scan_uint(p, &u) - 1;
++      it->nth = u ? u : 1;
++    } else if(!"srhHSR"[str_chr("srhHSR", *p)]) {
++      goto out;
++    }
++  }
++
++  stralloc_nul(&re);
++  stralloc_nul(&rp);
++
++  if(dfa_compile(&it->d, re.s, re.len, flags) != DFA_OK) {
++    *err = "Invalid regular expression in the transform";
++    goto out;
++  }
++
++  if(dfa_repl_compile(&it->r, rp.s, rp.len, DFA_REPL_BACKREF) != DFA_OK) {
++    dfa_free(&it->d);
++    goto out;
++  }
++
++  x->n++;
++  *end = p;
++  r = 0;
++
++out:
++  stralloc_free(&re);
++  stralloc_free(&rp);
++  return r;
++}
++
++/* "s/a/b/;s/c/d/" is two transforms, in order */
++int
++arc_xform_add(struct arc_xform* x, const char* expr, const char** err) {
++  const char* end;
++
++  for(;;) {
++    if(arc_xform_one(x, expr, err, &end) != 0)
++      return -1;
++
++    if(!*end)
++      return 0;
++
++    expr = end + 1;
++  }
++}
++
++#endif
+diff --git a/src/archive/arc_xform_apply.c b/src/archive/arc_xform_apply.c
+new file mode 100644
+index 00000000..ad0fd2a7
+--- /dev/null
++++ b/src/archive/arc_xform_apply.c
+@@ -0,0 +1,41 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include "../../lib/stralloc.h"
++#include "../../lib/str.h"
++#include "../../text/dfa.h"
++
++static int
++arc_xform_out(void* ctx, const char* s, size_t n) {
++  return stralloc_catb(ctx, s, n) ? 0 : -1;
++}
++
++/* name through every transform in turn: the result in out when one matched, else name itself */
++const char*
++arc_xform_apply(struct arc_xform* x, stralloc* out, const char* name) {
++  stralloc tmp = {0};
++  const char* cur = name;
++  size_t i;
++
++  for(i = 0; i < x->n; i++) {
++    struct arc_xform_item* it = &x->item[i];
++    unsigned done = 0;
++
++    tmp.len = 0;
++
++    if(dfa_replace(&it->d, it->r, cur, str_len(cur), it->nth, it->global, arc_xform_out, &tmp, &done) != 0 || !done)
++      continue;
++
++    stralloc_nul(&tmp);
++    out->len = 0;
++    stralloc_catb(out, tmp.s, tmp.len);
++    stralloc_nul(out);
++    cur = out->s;
++  }
++
++  stralloc_free(&tmp);
++  return cur;
++}
++
++#endif
+diff --git a/src/archive/arc_xform_free.c b/src/archive/arc_xform_free.c
+new file mode 100644
+index 00000000..08d43a9b
+--- /dev/null
++++ b/src/archive/arc_xform_free.c
+@@ -0,0 +1,22 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include "../../lib/alloc.h"
++#include "../../lib/byte.h"
++#include "../../text/dfa.h"
++
++void
++arc_xform_free(struct arc_xform* x) {
++  size_t i;
++
++  for(i = 0; i < x->n; i++) {
++    dfa_free(&x->item[i].d);
++    dfa_repl_free(x->item[i].r);
++  }
++
++  alloc_free(x->item);
++  byte_zero(x, sizeof(*x));
++}
++
++#endif
+diff --git a/src/builtin/filter/builtin_tar.c b/src/builtin/filter/builtin_tar.c
+index ad2aa94b..423b697d 100644
+--- a/src/builtin/filter/builtin_tar.c
++++ b/src/builtin/filter/builtin_tar.c
+@@ -82,6 +82,7 @@ struct tar_ctx {
+   struct arc_sel sel;  /* pattern selection: includes and excludes */
+   struct arc_ext ext;  /* -x: the disk writer and the member being extracted */
+   struct arc_idx idx;  /* -u: the members the archive has */
++  struct arc_xform xf; /* --transform */
+   struct arc_rewrite rw; /* -r: the old archive being copied to the new one */
+   unsigned rewriting : 1; /* -r: archive_path is rewritten through rw */
+   unsigned int inc_flags; /* current flags for include patterns */
+@@ -176,7 +177,7 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
+ 
+ const struct filter_ops tar_ops = {
+     .opts = "cxtruAdvlwC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:b:V:",
+-    .longopts = "create=c extract=x list=t append=r update=u delete=D catenate=A concatenate=A diff=d compare=d difference=d warning:=K utc=E occurrence?=F quoting-style:=G check-links=l interactive=w confirmation=w verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H blocking-factor:=b label:=V totals=\036 remove-files=\037 ignore-failed-read=\032 owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
++    .longopts = "create=c extract=x list=t append=r update=u delete=D catenate=A concatenate=A diff=d compare=d difference=d warning:=K transform:=Y xform:=Y show-transformed-names=e utc=E occurrence?=F quoting-style:=G check-links=l interactive=w confirmation=w verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H blocking-factor:=b label:=V totals=\036 remove-files=\037 ignore-failed-read=\032 owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
+                 "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
+                 "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
+@@ -283,6 +284,7 @@ static void
+ tar_add_setup(struct tar_ctx* t) {
+   arc_add_init(&t->add, &t->io, &t->sel);
+   t->add.ov = t->ov;
++  t->add.xf = &t->xf;
+   t->add.remove = t->remove;
+   t->add.deref = t->deref;
+   t->add.one_fs = t->one_fs;
+@@ -379,6 +381,7 @@ tar_close_archive(struct tar_ctx* t) {
+   arc_ext_free(&t->ext);
+   arc_rewrite_abort(&t->rw);
+   arc_idx_free(&t->idx);
++  arc_xform_free(&t->xf);
+   arc_io_close(&t->io);
+   t->ar = NULL;
+ 
+@@ -756,8 +759,18 @@ tar_option(void* ctxv, int ch) {
+     case 'O': t->to_stdout = 1; break;
+     case 'H': t->format = shell_optarg; break;
+     case 'h': t->deref = 1; break;
+-    case 'K': case 'G': case 'l': break; /* --warning, --quoting-style, --check-links: accepted, no effect */
++    case 'e': case 'K': case 'G': case 'l': break; /* --warning, --quoting-style, --check-links: accepted, no effect */
+     case 'E': t->utc = 1; break;
++    case 'Y': {
++      const char* err;
++
++      if(arc_xform_add(&t->xf, shell_optarg, &err) != 0) {
++        tar_error(t, "tar: %s: %s", shell_optarg, err);
++        return -1;
++      }
++
++      break;
++    }
+     case 'F': {
+       unsigned u = 1;
+       size_t n = shell_optarg ? scan_uint(shell_optarg, &u) : 0;
+@@ -1202,6 +1215,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+     }
+ 
+     t->ext.keep = t->keep;
++    t->ext.xf = &t->xf;
+     t->ext.strip = t->strip;
+     t->ext.absolute = t->absolute;
+     t->ext.to_unit = t->to_stdout;
+@@ -1386,6 +1400,7 @@ const char help_tar[] =
+     "    --recursion --no-recursion   descend into directories (default) or archive the directory alone\n"
+     "    -h --dereference   follow symlinks;  --hard-dereference  accepted (hard links are stored as copies)\n"
+     "    --one-file-system  stay on one file system;  -P --absolute-names  keep a leading / and ../\n"
++    "    --transform=s/re/repl/[gixN] --xform=...   rewrite member names (create and extract);  --show-transformed-names\n"
+     "    -N date --newer=date --after-date=date --newer-mtime=date   only files newer than a date or ./file\n"
+     "    --strip-components=N   drop N leading name components on extraction\n"
+     "\n"
+@@ -1409,7 +1424,7 @@ const char help_tar[] =
+     "\n"
+     "    Not implemented (documented omissions): multi-volume (-M -L), -g --listed-incremental, --to-command,\n"
+     "    --checkpoint*, --rsh-command and host:file archives, -W --verify, --sparse-version, --index-file,\n"
+-    "    --atime-preserve, --transform, -s.  Exit status 0 ok, 1 differences or changed files, 2 fatal.\n"
++    "    --atime-preserve.  Exit status 0 ok, 1 differences or changed files, 2 fatal.\n"
+     "\n"
+     "    Examples:\n"
+     "      tar -cf archive.tar dir/\n"
+diff --git a/tests/fixed.sh b/tests/fixed.sh
+index c63f2417..24ba3dbf 100755
+--- a/tests/fixed.sh
++++ b/tests/fixed.sh
+@@ -7435,6 +7435,16 @@ tar: Exiting with failure status due to previous errors" "$M" "tar -t with a mis
+   assert_equal "1" "$("$SHISH_SELF" -c 'cd "$1" && mkdir o && echo second >a && tar -rf u.tar a && echo first >a && tar -cf v.tar a && tar -Af v.tar u.tar && tar -xOf v.tar --occurrence=2 a' sh "$UD" | tr -d '\n' | grep -c .)" "tar -x --occurrence=N prints one member"
+   assert_equal "2" "$("$SHISH_SELF" -c 'tar -cf - -w x 2>/dev/null </dev/null; echo $?' sh)" "tar -w (--interactive) is refused with status 2"
+   assert_equal "0" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf /dev/null --warning=no-all --check-links --quoting-style=literal a; echo $?' sh "$UD")" "tar --warning, --check-links and --quoting-style are accepted"
++  ## --transform: names rewritten on create and on extract
++  if [ -x /usr/bin/tar ]; then
++    XD="$TD/xf" && mkdir -p "$XD/d/sub" && echo a >"$XD/d/a" && echo b >"$XD/d/sub/b"
++    for XE in 's,^d/,new/,' 's/a/X/g' 's|sub|S|;s|^|pre/|' 's/B/q/i' 's,\(d\)/\(.\),\2/\1,' 's/(a)/[\1]/x'; do
++      assert_equal "$(cd "$XD" && /usr/bin/tar -cf - --transform="$XE" d | /usr/bin/tar -tf - | sort | tr '\n' ' ')" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf - --transform="$2" d | tar -tf -' sh "$XD" "$XE" | sort | tr '\n' ' ')" "tar -c --transform=$XE names the members like GNU tar"
++    done
++    mkdir "$XD/o" && "$SHISH_SELF" -c 'cd "$1" && tar -cf x.tar d && tar -xf x.tar --transform="s,^,pre/," -C o' sh "$XD"
++    assert_equal "pre/d/a" "$(cd "$XD/o" && find . -name a | sed 's|^\./||')" "tar -x --transform renames the extracted member"
++    assert_equal "2" "$("$SHISH_SELF" -c 'tar -cf - --transform=bad x 2>/dev/null </dev/null; echo $?' sh)" "tar --transform with a bad expression is status 2"
++  fi
+   ## --strip-components=N (hard links included), compared with GNU tar
+   if [ -x /usr/bin/tar ]; then
+     SD="$TD/sc" && mkdir -p "$SD/w/d/sub" && echo a >"$SD/w/d/a" && echo b >"$SD/w/d/sub/b" && ln "$SD/w/d/a" "$SD/w/d/hl" && /usr/bin/tar -cf "$SD/a.tar" -C "$SD/w" d

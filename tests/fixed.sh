@@ -7435,6 +7435,16 @@ tar: Exiting with failure status due to previous errors" "$M" "tar -t with a mis
   assert_equal "1" "$("$SHISH_SELF" -c 'cd "$1" && mkdir o && echo second >a && tar -rf u.tar a && echo first >a && tar -cf v.tar a && tar -Af v.tar u.tar && tar -xOf v.tar --occurrence=2 a' sh "$UD" | tr -d '\n' | grep -c .)" "tar -x --occurrence=N prints one member"
   assert_equal "2" "$("$SHISH_SELF" -c 'tar -cf - -w x 2>/dev/null </dev/null; echo $?' sh)" "tar -w (--interactive) is refused with status 2"
   assert_equal "0" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf /dev/null --warning=no-all --check-links --quoting-style=literal a; echo $?' sh "$UD")" "tar --warning, --check-links and --quoting-style are accepted"
+  ## --transform: names rewritten on create and on extract
+  if [ -x /usr/bin/tar ]; then
+    XD="$TD/xf" && mkdir -p "$XD/d/sub" && echo a >"$XD/d/a" && echo b >"$XD/d/sub/b"
+    for XE in 's,^d/,new/,' 's/a/X/g' 's|sub|S|;s|^|pre/|' 's/B/q/i' 's,\(d\)/\(.\),\2/\1,' 's/(a)/[\1]/x'; do
+      assert_equal "$(cd "$XD" && /usr/bin/tar -cf - --transform="$XE" d | /usr/bin/tar -tf - | sort | tr '\n' ' ')" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf - --transform="$2" d | tar -tf -' sh "$XD" "$XE" | sort | tr '\n' ' ')" "tar -c --transform=$XE names the members like GNU tar"
+    done
+    mkdir "$XD/o" && "$SHISH_SELF" -c 'cd "$1" && tar -cf x.tar d && tar -xf x.tar --transform="s,^,pre/," -C o' sh "$XD"
+    assert_equal "pre/d/a" "$(cd "$XD/o" && find . -name a | sed 's|^\./||')" "tar -x --transform renames the extracted member"
+    assert_equal "2" "$("$SHISH_SELF" -c 'tar -cf - --transform=bad x 2>/dev/null </dev/null; echo $?' sh)" "tar --transform with a bad expression is status 2"
+  fi
   ## --strip-components=N (hard links included), compared with GNU tar
   if [ -x /usr/bin/tar ]; then
     SD="$TD/sc" && mkdir -p "$SD/w/d/sub" && echo a >"$SD/w/d/a" && echo b >"$SD/w/d/sub/b" && ln "$SD/w/d/a" "$SD/w/d/hl" && /usr/bin/tar -cf "$SD/a.tar" -C "$SD/w" d

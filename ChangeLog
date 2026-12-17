@@ -81,6 +81,12 @@
      multi-volume, -g, --to-command, --checkpoint, remote archives, -W, --sparse-version, --index-file,
      --atime-preserve. The synopsis in the builtin table names the operations. Text size 763374 with the help text.
      tests/fixed.sh: every long option is in --help, --utc, --occurrence, the refused and accepted ones.
+   * src/archive/arc_xform_*.c, arc_add_step.c, arc_ext_begin.c, src/archive.h, src/builtin/filter/builtin_tar.c:
+     --transform/--xform=EXPR and --show-transformed-names (task T17). EXPR is "s/re/repl/[gixN]" with any delimiter,
+     several joined by ';', run through text/dfa (dfa_compile, dfa_replace; BRE, x = ERE, i = ignore case, g, N);
+     the s r h H S R flags are accepted. The names are rewritten on create (after the leading "/" is stripped) and on
+     extraction (before --strip-components). A bad expression is status 2. Text size 766142.
+     tests/fixed.sh: six expressions compared with GNU tar on create, one on extract.
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter

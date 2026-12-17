@@ -82,6 +82,7 @@ struct tar_ctx {
   struct arc_sel sel;  /* pattern selection: includes and excludes */
   struct arc_ext ext;  /* -x: the disk writer and the member being extracted */
   struct arc_idx idx;  /* -u: the members the archive has */
+  struct arc_xform xf; /* --transform */
   struct arc_rewrite rw; /* -r: the old archive being copied to the new one */
   unsigned rewriting : 1; /* -r: archive_path is rewritten through rw */
   unsigned int inc_flags; /* current flags for include patterns */
@@ -176,7 +177,7 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
 
 const struct filter_ops tar_ops = {
     .opts = "cxtruAdvlwC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:b:V:",
-    .longopts = "create=c extract=x list=t append=r update=u delete=D catenate=A concatenate=A diff=d compare=d difference=d warning:=K utc=E occurrence?=F quoting-style:=G check-links=l interactive=w confirmation=w verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H blocking-factor:=b label:=V totals=\036 remove-files=\037 ignore-failed-read=\032 owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+    .longopts = "create=c extract=x list=t append=r update=u delete=D catenate=A concatenate=A diff=d compare=d difference=d warning:=K transform:=Y xform:=Y show-transformed-names=e utc=E occurrence?=F quoting-style:=G check-links=l interactive=w confirmation=w verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H blocking-factor:=b label:=V totals=\036 remove-files=\037 ignore-failed-read=\032 owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
                 "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
                 "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
@@ -283,6 +284,7 @@ static void
 tar_add_setup(struct tar_ctx* t) {
   arc_add_init(&t->add, &t->io, &t->sel);
   t->add.ov = t->ov;
+  t->add.xf = &t->xf;
   t->add.remove = t->remove;
   t->add.deref = t->deref;
   t->add.one_fs = t->one_fs;
@@ -379,6 +381,7 @@ tar_close_archive(struct tar_ctx* t) {
   arc_ext_free(&t->ext);
   arc_rewrite_abort(&t->rw);
   arc_idx_free(&t->idx);
+  arc_xform_free(&t->xf);
   arc_io_close(&t->io);
   t->ar = NULL;
 
@@ -756,8 +759,18 @@ tar_option(void* ctxv, int ch) {
     case 'O': t->to_stdout = 1; break;
     case 'H': t->format = shell_optarg; break;
     case 'h': t->deref = 1; break;
-    case 'K': case 'G': case 'l': break; /* --warning, --quoting-style, --check-links: accepted, no effect */
+    case 'e': case 'K': case 'G': case 'l': break; /* --warning, --quoting-style, --check-links: accepted, no effect */
     case 'E': t->utc = 1; break;
+    case 'Y': {
+      const char* err;
+
+      if(arc_xform_add(&t->xf, shell_optarg, &err) != 0) {
+        tar_error(t, "tar: %s: %s", shell_optarg, err);
+        return -1;
+      }
+
+      break;
+    }
     case 'F': {
       unsigned u = 1;
       size_t n = shell_optarg ? scan_uint(shell_optarg, &u) : 0;
@@ -1202,6 +1215,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
     }
 
     t->ext.keep = t->keep;
+    t->ext.xf = &t->xf;
     t->ext.strip = t->strip;
     t->ext.absolute = t->absolute;
     t->ext.to_unit = t->to_stdout;
@@ -1386,6 +1400,7 @@ const char help_tar[] =
     "    --recursion --no-recursion   descend into directories (default) or archive the directory alone\n"
     "    -h --dereference   follow symlinks;  --hard-dereference  accepted (hard links are stored as copies)\n"
     "    --one-file-system  stay on one file system;  -P --absolute-names  keep a leading / and ../\n"
+    "    --transform=s/re/repl/[gixN] --xform=...   rewrite member names (create and extract);  --show-transformed-names\n"
     "    -N date --newer=date --after-date=date --newer-mtime=date   only files newer than a date or ./file\n"
     "    --strip-components=N   drop N leading name components on extraction\n"
     "\n"
@@ -1409,7 +1424,7 @@ const char help_tar[] =
     "\n"
     "    Not implemented (documented omissions): multi-volume (-M -L), -g --listed-incremental, --to-command,\n"
     "    --checkpoint*, --rsh-command and host:file archives, -W --verify, --sparse-version, --index-file,\n"
-    "    --atime-preserve, --transform, -s.  Exit status 0 ok, 1 differences or changed files, 2 fatal.\n"
+    "    --atime-preserve.  Exit status 0 ok, 1 differences or changed files, 2 fatal.\n"
     "\n"
     "    Examples:\n"
     "      tar -cf archive.tar dir/\n"

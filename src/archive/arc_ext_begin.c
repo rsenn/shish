@@ -73,6 +73,9 @@ arc_ext_begin(struct arc_ext* ext, struct archive_entry* entry) {
 
   nm = archive_entry_pathname(entry);
 
+  if(ext->xf && ext->xf->n)
+    nm = arc_xform_apply(ext->xf, &ext->tb, nm);
+
   if(ext->strip) { /* too few components: the member is skipped without a word */
     if(!arc_name_xform(&ext->xb, nm, 0, ext->strip))
       return 0;
