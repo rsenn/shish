@@ -35,6 +35,13 @@
      named format). An unknown format is status 2; an archive that cannot be opened is status 2 now (GNU), tests
      adjusted (garbage archive). Text size 746888. tests/fixed.sh: the magic of each format, a 120-byte name and a long
      link target against GNU tar. Known: pax cannot store a non-UTF-8 name in the C locale ("Can't translate pathname").
+   * src/archive/arc_sel_old.c, arc_add_*.c, arc_ext_begin.c, src/archive.h, src/builtin/filter/builtin_tar.c: -h/
+     --dereference, -P/--absolute-names, --one-file-system, -N/--newer/--after-date/--newer-mtime, -S/--sparse and
+     --hard-dereference (task T11b). On create a leading "/" and "../" are removed with "Removing leading `X' from member
+     names" (once, status unchanged) unless -P; -P also keeps an absolute name on extraction and ignores -C for it.
+     DATE is a file name when it starts with / or ., else date_parse. --newer compares mtime and ctime, --newer-mtime the
+     mtime only; an old directory is walked but not stored (arc_sel_old). Text size 749000.
+     Hard links are still stored as copies (BUGS). tests/fixed.sh: -P, -h, -N.
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter

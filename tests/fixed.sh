@@ -7353,6 +7353,16 @@ tar: Exiting with failure status due to previous errors" "$M" "tar -t with a mis
     assert_equal "d/$LN$LN" "$(/usr/bin/tar -tvf "$FD/gnu.tar" | sed -n 's/.* -> //p')" "a gnu archive stores a link target longer than 100 bytes"
   fi
   assert_equal "2" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf z.tar -H bogus d 2>/dev/null; echo $?' sh "$FD")" "tar -H with an unknown format is status 2"
+  ## -P, -h, -N/--newer-mtime
+  AD="$TD/ad" && mkdir -p "$AD" && echo a >"$AD/f" && ln -s f "$AD/sl" && echo o >"$AD/old" && touch -d 2000-01-01 "$AD/old"
+  assert_equal "${AD#/}/f" "$("$SHISH_SELF" -c 'tar -cf - "$1/f" 2>/dev/null | tar -tf -' sh "$AD")" "tar -c strips the leading / from a member name"
+  assert_equal "tar: Removing leading \`/' from member names" "$("$SHISH_SELF" -c 'tar -cf - "$1/f" 2>&1 >/dev/null' sh "$AD")" "tar -c says Removing leading / once"
+  assert_equal "$AD/f|" "$("$SHISH_SELF" -c 'tar -cPf - "$1/f" 2>"$1/err" | tar -tf -; echo "|$(cat "$1/err")"' sh "$AD" | tr -d '\n')" "tar -cP keeps the leading / and prints nothing"
+  assert_equal "l" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf - sl | tar -tvf - | cut -c1' sh "$AD")" "tar -c stores a symlink as a link"
+  assert_equal "-" "$("$SHISH_SELF" -c 'cd "$1" && tar -chf - sl | tar -tvf - | cut -c1' sh "$AD")" "tar -ch stores what the symlink points at"
+  assert_equal "f" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf - --newer-mtime=2010-01-01 f old | tar -tf -' sh "$AD")" "tar -c --newer-mtime=DATE leaves out an older file"
+  assert_equal "f" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf - --newer-mtime=./old f old | tar -tf -' sh "$AD")" "tar -c --newer-mtime=./file compares with that file's mtime"
+  assert_equal "2" "$("$SHISH_SELF" -c 'tar -cf - -N bogus x 2>/dev/null; echo $?' sh)" "tar -N with a bad date is status 2"
   ## --strip-components=N (hard links included), compared with GNU tar
   if [ -x /usr/bin/tar ]; then
     SD="$TD/sc" && mkdir -p "$SD/w/d/sub" && echo a >"$SD/w/d/a" && echo b >"$SD/w/d/sub/b" && ln "$SD/w/d/a" "$SD/w/d/hl" && /usr/bin/tar -cf "$SD/a.tar" -C "$SD/w" d

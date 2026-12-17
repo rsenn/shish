@@ -8,23 +8,38 @@
 #include "../../lib/str.h"
 #include <sys/stat.h>
 
+/* 1: a ".." component ("a..b" is fine) */
+static int
+arc_ext_dotdot(const char* p) {
+  while(*p) {
+    if(p[0] == '.' && p[1] == '.' && (p[2] == '/' || !p[2]))
+      return 1;
+
+    while(*p && *p++ != '/') {}
+  }
+
+  return 0;
+}
+
 /* name below the base directory: leading "/" stripped, a ".." component refused
  * ("a..b" is fine). 0 ok, -1 refused */
 static int
 arc_ext_path(struct arc_ext* ext, const char* name) {
-  const char* p;
+  if(ext->absolute && *name == '/') {
+    ext->pb.len = 0;
+    ext->rel = 0;
+    stralloc_cats(&ext->pb, name);
+    stralloc_nul(&ext->pb);
+    return arc_ext_dotdot(name) ? -1 : 0;
+  }
 
   while(*name == '/') {
     name++;
     ext->stripped = 1;
   }
 
-  for(p = name; *p;) {
-    if(p[0] == '.' && p[1] == '.' && (p[2] == '/' || !p[2]))
-      return -1;
-
-    while(*p && *p++ != '/') {}
-  }
+  if(arc_ext_dotdot(name))
+    return -1;
 
   ext->pb.len = 0;
 

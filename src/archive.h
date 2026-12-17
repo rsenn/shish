@@ -90,7 +90,13 @@ struct arc_add {
   int errnum;                   /* soft failure: its errno */
   unsigned soft : 1;            /* arc_add_step() returned 1 after a failure on one member (err, errname) */
   unsigned open : 1;            /* a root is being walked */
+  const char* warn;             /* a message that is no failure ("Removing leading `/' ..."), given once */
   unsigned no_recurse : 1;      /* do not descend into a directory root */
+  unsigned deref : 1;           /* -h: a symlink is archived as what it points at */
+  unsigned one_fs : 1;          /* --one-file-system: do not cross into another mount */
+  unsigned absolute : 1;        /* -P: names keep their leading "/" and "../" */
+  unsigned warned : 1;          /* warn was given */
+  char wbuf[96];                /* the text of warn */
 };
 
 void arc_add_init(struct arc_add* add, struct arc_io* io, struct arc_sel* sel);
@@ -124,12 +130,14 @@ struct arc_sel {
   size_t n, cap;
   time_t newer;
   unsigned has_newer : 1;
+  unsigned newer_mtime : 1; /* the date is for the mtime only (--newer-mtime) */
 };
 
 void arc_sel_init(struct arc_sel* sel);
 void arc_sel_free(struct arc_sel* sel);
 int arc_sel_add(struct arc_sel* sel, const char* pat, int excl, unsigned flags);
 int arc_sel_match(struct arc_sel* sel, const char* name);
+int arc_sel_old(struct arc_sel* sel, time_t mtime, time_t ctime);
 const char* arc_sel_unmatched(struct arc_sel* sel, size_t* i);
 
 /* resumable extraction of the reader's members to disk (archive_write_disk),
@@ -152,6 +160,7 @@ struct arc_ext {
   unsigned open : 1;            /* the data of entry is not copied yet */
   unsigned stripped : 1;        /* the name just checked had a leading "/" */
   unsigned warned : 1;          /* warn was given */
+  unsigned absolute : 1;        /* -P: a leading "/" stays and ignores the base */
   unsigned keep : 1;            /* an existing non-directory is an error (tar -k) */
   unsigned to_unit : 1;         /* -O: the data goes to ubuf/ulen, nothing is written to disk */
 };

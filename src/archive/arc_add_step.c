@@ -5,6 +5,32 @@
 #include <archive.h>
 #include <archive_entry.h>
 #include <sys/stat.h>
+#include "../../lib/byte.h"
+
+/* the name without its leading "/" and "../" (not with -P): "../d/a" -> "d/a", warn names the prefix */
+static void
+arc_add_strip(struct arc_add* add, struct archive_entry* e) {
+  const char *name = archive_entry_pathname(e), *p = name;
+  static const char pre[] = "Removing leading `";
+  static const char post[] = "' from member names";
+  size_t n;
+
+  while(*p == '/' || (p[0] == '.' && p[1] == '.' && p[2] == '/'))
+    p += *p == '/' ? 1 : 3;
+
+  if(p == name)
+    return;
+
+  if(!add->warned && (n = (size_t)(p - name)) < 40) {
+    add->warned = 1;
+    byte_copy(add->wbuf, sizeof(pre) - 1, pre);
+    byte_copy(add->wbuf + sizeof(pre) - 1, n, name);
+    byte_copy(add->wbuf + sizeof(pre) - 1 + n, sizeof(post), post);
+    add->warn = add->wbuf;
+  }
+
+  archive_entry_set_pathname(e, *p ? p : ".");
+}
 
 /* a failure abandons the root; the message stays in add->err */
 static int
@@ -22,6 +48,7 @@ arc_add_step(struct arc_add* add, size_t budget) {
 
   add->last = NULL;
   add->soft = 0;
+  add->warn = NULL;
 
   if(!add->open)
     return 0;
@@ -69,6 +96,12 @@ arc_add_step(struct arc_add* add, size_t budget) {
 
   if(!add->no_recurse && archive_read_disk_can_descend(add->da))
     archive_read_disk_descend(add->da);
+
+  if(add->sel && arc_sel_old(add->sel, archive_entry_mtime(e), archive_entry_ctime(e)))
+    return 1; /* too old: not archived, but a directory is still walked */
+
+  if(!add->absolute)
+    arc_add_strip(add, e);
 
   if(archive_write_header(add->io->ar, e) != ARCHIVE_OK)
     return arc_add_fail(add, add->io->ar);

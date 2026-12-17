@@ -29,6 +29,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include "../../lib/scan.h"
+#include "../../lib/date.h"
 
 /* ------------------------------------------------------------------ */
 /* context carried through the filter */
@@ -61,6 +62,7 @@ struct tar_ctx {
   int xset, xclr;      /* -x: flags the options force on / off over the defaults */
   int strip;           /* --strip-components */
   const char* format;  /* -H/--format, NULL: gnu */
+  unsigned deref : 1, absolute : 1, one_fs : 1; /* -h, -P, --one-file-system */
   unsigned pax_attrs : 1; /* --xattrs --acls --selinux: needs pax */
   int nnames;          /* -c: roots read so far (none: refuse to write an empty archive) */
   unsigned errmsg : 1; /* "Exiting with failure status" was printed */
@@ -161,8 +163,8 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
 /* filter_ops table */
 
 const struct filter_ops tar_ops = {
-    .opts = "cxtvC:f:0T:X:zjJZaI:kUpmOH:",
-    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+    .opts = "cxtvC:f:0T:X:zjJZaI:kUpmOH:hPSN:",
+    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
                 "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
                 "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
@@ -231,15 +233,20 @@ tar_vline(struct tar_ctx* t, int to_unit, const char** unit, size_t* len) {
   }
 }
 
+/* a message that is no failure: the status stays */
+static void
+tar_warn(struct tar_ctx* t, const char* msg) {
+  int st = t->status;
+
+  tar_error(t, "tar: %s", msg);
+  t->status = st;
+}
+
 /* prints what the last arc_ext call reported; a warning leaves the status alone */
 static void
 tar_ext_report(struct tar_ctx* t) {
-  if(t->ext.warn) {
-    int st = t->status;
-
-    tar_error(t, "tar: %s", t->ext.warn);
-    t->status = st;
-  }
+  if(t->ext.warn)
+    tar_warn(t, t->ext.warn);
 
   if(t->ext.err)
     tar_error(t, "tar: %s: %s", t->ext.nb.s, t->ext.err);
@@ -278,6 +285,9 @@ tar_open_archive(struct tar_ctx* t) {
 
     t->ar = t->io.ar;
     arc_add_init(&t->add, &t->io, &t->sel);
+    t->add.deref = t->deref;
+    t->add.one_fs = t->one_fs;
+    t->add.absolute = t->absolute;
     t->add.no_recurse = t->no_recurse;
     return 0;
   } else {
@@ -415,6 +425,9 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
             tar_error(t, "tar: %s: Cannot stat: %s", t->add.root, e);
         }
 
+        if(t->add.warn)
+          tar_warn(t, t->add.warn);
+
         if(t->add.last && t->verbose)
 {
           t->lb.len = 0;
@@ -442,6 +455,22 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
 
 /* ------------------------------------------------------------------ */
 /* option handler */
+
+/* a --newer DATE: the mtime of the file it names (starts with / or .), else a date string */
+static int
+tar_date(const char* s, time_t* out) {
+  struct stat st;
+
+  if(*s == '/' || *s == '.') {
+    if(stat(s, &st) != 0)
+      return -1;
+
+    *out = st.st_mtime;
+    return 0;
+  }
+
+  return date_parse(s, time(NULL), out);
+}
 
 static int
 tar_option(void* ctxv, int ch) {
@@ -502,6 +531,24 @@ tar_option(void* ctxv, int ch) {
     case 'm': t->xclr |= ARCHIVE_EXTRACT_TIME; break;
     case 'O': t->to_stdout = 1; break;
     case 'H': t->format = shell_optarg; break;
+    case 'h': t->deref = 1; break;
+    case 'P': t->absolute = 1; break;
+    case '\035': t->one_fs = 1; break;
+    case '\034': case 'S': break; /* hard links are stored as files; sparse files are kept sparse */
+    case 'N': case '\033': {
+      time_t when;
+
+      if(tar_date(shell_optarg, &when) != 0) {
+        tar_error(t, "tar: %s: Invalid date format", shell_optarg);
+        return -1;
+      }
+
+      if(!t->sel_init) { arc_sel_init(&t->sel); t->sel_init = 1; }
+      t->sel.newer = when;
+      t->sel.has_newer = 1;
+      t->sel.newer_mtime = ch == '\033';
+      break;
+    }
     case '\031': t->pax_attrs = 1; break;
     case '\021': {
       unsigned u = 0;
@@ -776,6 +823,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
 
     t->ext.keep = t->keep;
     t->ext.strip = t->strip;
+    t->ext.absolute = t->absolute;
     t->ext.to_unit = t->to_stdout;
 
     if(t->ext.open) { /* the data of the member, one block */
