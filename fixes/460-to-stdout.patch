@@ -1,0 +1,125 @@
+diff --git a/src/archive.h b/src/archive.h
+index 22f8aaa4..e78fe2ae 100644
+--- a/src/archive.h
++++ b/src/archive.h
+@@ -135,11 +135,14 @@ struct arc_ext {
+   const char* warn;             /* a message that is no failure: leading "/" stripped, printed once */
+   stralloc pb;                  /* base + name */
+   stralloc nb;                  /* the member name as the messages show it (no base) */
++  const void* ubuf;             /* to_unit: the block arc_ext_data() just read (valid until the next call) */
++  size_t ulen;
+   size_t rel;                   /* where the member name starts in pb */
+   unsigned open : 1;            /* the data of entry is not copied yet */
+   unsigned stripped : 1;        /* the name just checked had a leading "/" */
+   unsigned warned : 1;          /* warn was given */
+   unsigned keep : 1;            /* an existing non-directory is an error (tar -k) */
++  unsigned to_unit : 1;         /* -O: the data goes to ubuf/ulen, nothing is written to disk */
+ };
+ 
+ /* flags: ARCHIVE_EXTRACT_* (PERM | TIME ...), plus ARC_EXT_NUMERIC: user and group
+diff --git a/src/archive/arc_ext_begin.c b/src/archive/arc_ext_begin.c
+index 0fbd53fc..4f900998 100644
+--- a/src/archive/arc_ext_begin.c
++++ b/src/archive/arc_ext_begin.c
+@@ -46,6 +46,12 @@ arc_ext_begin(struct arc_ext* ext, struct archive_entry* entry) {
+ 
+   ext->entry = entry;
+   ext->err = ext->warn = NULL;
++
++  if(ext->to_unit) {
++    ext->open = 1;
++    return 1;
++  }
++
+   ext->nb.len = 0;
+   stralloc_cats(&ext->nb, archive_entry_pathname(entry));
+   stralloc_nul(&ext->nb);
+diff --git a/src/archive/arc_ext_data.c b/src/archive/arc_ext_data.c
+index c079c35a..028deea9 100644
+--- a/src/archive/arc_ext_data.c
++++ b/src/archive/arc_ext_data.c
+@@ -13,8 +13,15 @@ arc_ext_data(struct arc_ext* ext) {
+   int r;
+ 
+   ext->err = ext->warn = NULL;
++  ext->ulen = 0;
+ 
+   if((r = archive_read_data_block(ext->ar, &buf, &n, &off)) == ARCHIVE_OK) {
++    if(ext->to_unit) {
++      ext->ubuf = buf;
++      ext->ulen = n;
++      return 1;
++    }
++
+     if(archive_write_data_block(ext->dw, buf, n, off) < ARCHIVE_WARN) {
+       ext->err = archive_error_string(ext->dw);
+       ext->open = 0;
+@@ -29,7 +36,7 @@ arc_ext_data(struct arc_ext* ext) {
+ 
+   if(r != ARCHIVE_EOF)
+     ext->err = archive_error_string(ext->ar);
+-  else if(archive_write_finish_entry(ext->dw) < ARCHIVE_WARN)
++  else if(!ext->to_unit && archive_write_finish_entry(ext->dw) < ARCHIVE_WARN)
+     ext->err = archive_error_string(ext->dw);
+ 
+   return 0;
+diff --git a/src/builtin/filter/builtin_tar.c b/src/builtin/filter/builtin_tar.c
+index f068a12f..9de5f368 100644
+--- a/src/builtin/filter/builtin_tar.c
++++ b/src/builtin/filter/builtin_tar.c
+@@ -58,6 +58,7 @@ struct tar_ctx {
+   unsigned no_recurse : 1; /* --no-recursion: a directory root is archived alone */
+   int xflags;          /* -x: ARCHIVE_EXTRACT_* flags handed to arc_ext */
+   int xset, xclr;      /* -x: flags the options force on / off over the defaults */
++  unsigned to_stdout : 1; /* -O: extracted data is the output */
+   unsigned keep : 1;   /* -k: an existing file is an error, not skipped */
+   int afd;             /* fd opened for -f file, closed with the archive */
+   char* archive_path;  /* archive file path for -f file (points into argv) */
+@@ -154,8 +155,8 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
+ /* filter_ops table */
+ 
+ const struct filter_ops tar_ops = {
+-    .opts = "cxtvC:f:0T:X:zjJZaI:kUpm",
+-    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
++    .opts = "cxtvC:f:0T:X:zjJZaI:kUpmO",
++    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
+                 "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
+                 "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
+@@ -452,6 +453,7 @@ tar_option(void* ctxv, int ch) {
+     case '\027': t->xclr |= ARCHIVE_EXTRACT_OWNER; t->xset &= ~ARCHIVE_EXTRACT_OWNER; break;
+     case '\030': t->xset |= ARC_EXT_NUMERIC; break;
+     case 'm': t->xclr |= ARCHIVE_EXTRACT_TIME; break;
++    case 'O': t->to_stdout = 1; break;
+ 
+     case '\006': /* --exclude */
+       if(!t->sel_init) { arc_sel_init(&t->sel); t->sel_init = 1; }
+@@ -702,10 +704,13 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+     }
+ 
+     t->ext.keep = t->keep;
++    t->ext.to_unit = t->to_stdout;
+ 
+     if(t->ext.open) { /* the data of the member, one block */
+       arc_ext_data(&t->ext);
+       tar_ext_report(t);
++      *unit = t->ext.ulen ? (const char*)t->ext.ubuf : "";
++      *len = t->ext.ulen;
+       return 1;
+     }
+ 
+diff --git a/tests/fixed.sh b/tests/fixed.sh
+index 078b3aa5..31fb4910 100755
+--- a/tests/fixed.sh
++++ b/tests/fixed.sh
+@@ -7319,6 +7319,10 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
+     T=$(stat -c %Y "$PD/o/d/m"); [ "$3" = now ] && { [ "$T" -gt 1000000000 ] && [ "$T" != 978303600 ] && T=now; }
+     assert_equal "$2 $3" "$(stat -c %a "$PD/o/d/m") $T" "tar -x $PO: mode and mtime"
+   done
++  ## -O: the member data is the output, nothing is written to disk
++  assert_equal "4" "$("$SHISH_SELF" -c 'cd "$1" && tar -xOf a.tar d/a | wc -c' sh "$KD" | tr -d ' ')" "tar -xOf prints the data of one member"
++  assert_equal "new" "$("$SHISH_SELF" -c 'cd "$1/s" && tar -cf - d | tar -xOf - d/a' sh "$KD")" "tar -cf - d | tar -xOf - d/a is the member data"
++  assert_equal "9" "$("$SHISH_SELF" -c 'cd "$1" && tar -xOf a.tar | wc -c' sh "$KD" | tr -d ' ')" "tar -xO of several members concatenates them"
+   ## -tv prints GNU's line: mode string, user/group, size column that only grows, date, link targets
+   if [ -x /usr/bin/tar ]; then
+     mkdir "$TD/tv" && (cd "$TD/tv" && mkdir -p d/sub && echo a >d/a && head -c 1234567 /dev/zero >d/sub/big && ln -s a d/sl && ln d/a d/hl && /usr/bin/tar -cf ../tv.tar d)

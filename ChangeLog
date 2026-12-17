@@ -7,6 +7,9 @@
      --no-same-permissions, --same-owner, --no-same-owner, --numeric-owner and -m/--touch (task T10b). A normal user
      gets the member's mode under the umask and its mtime; root keeps mode and owner. ARC_EXT_NUMERIC skips the user
      and group name lookup. Text size 743215. tests/fixed.sh: mode and mtime under umask 077 with and without -p, -m.
+   * src/builtin/filter/builtin_tar.c, src/archive.h, src/archive/arc_ext_*.c: -O/--to-stdout (task T10c). With
+     arc_ext.to_unit the data blocks of the selected members are returned as the step unit (the libarchive pointer,
+     no copy) and nothing is written to disk. Text size 743519. tests/fixed.sh: -xO one member, through a chain, several.
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter

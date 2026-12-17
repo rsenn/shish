@@ -7319,6 +7319,10 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
     T=$(stat -c %Y "$PD/o/d/m"); [ "$3" = now ] && { [ "$T" -gt 1000000000 ] && [ "$T" != 978303600 ] && T=now; }
     assert_equal "$2 $3" "$(stat -c %a "$PD/o/d/m") $T" "tar -x $PO: mode and mtime"
   done
+  ## -O: the member data is the output, nothing is written to disk
+  assert_equal "4" "$("$SHISH_SELF" -c 'cd "$1" && tar -xOf a.tar d/a | wc -c' sh "$KD" | tr -d ' ')" "tar -xOf prints the data of one member"
+  assert_equal "new" "$("$SHISH_SELF" -c 'cd "$1/s" && tar -cf - d | tar -xOf - d/a' sh "$KD")" "tar -cf - d | tar -xOf - d/a is the member data"
+  assert_equal "9" "$("$SHISH_SELF" -c 'cd "$1" && tar -xOf a.tar | wc -c' sh "$KD" | tr -d ' ')" "tar -xO of several members concatenates them"
   ## -tv prints GNU's line: mode string, user/group, size column that only grows, date, link targets
   if [ -x /usr/bin/tar ]; then
     mkdir "$TD/tv" && (cd "$TD/tv" && mkdir -p d/sub && echo a >d/a && head -c 1234567 /dev/zero >d/sub/big && ln -s a d/sl && ln d/a d/hl && /usr/bin/tar -cf ../tv.tar d)

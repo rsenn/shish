@@ -135,11 +135,14 @@ struct arc_ext {
   const char* warn;             /* a message that is no failure: leading "/" stripped, printed once */
   stralloc pb;                  /* base + name */
   stralloc nb;                  /* the member name as the messages show it (no base) */
+  const void* ubuf;             /* to_unit: the block arc_ext_data() just read (valid until the next call) */
+  size_t ulen;
   size_t rel;                   /* where the member name starts in pb */
   unsigned open : 1;            /* the data of entry is not copied yet */
   unsigned stripped : 1;        /* the name just checked had a leading "/" */
   unsigned warned : 1;          /* warn was given */
   unsigned keep : 1;            /* an existing non-directory is an error (tar -k) */
+  unsigned to_unit : 1;         /* -O: the data goes to ubuf/ulen, nothing is written to disk */
 };
 
 /* flags: ARCHIVE_EXTRACT_* (PERM | TIME ...), plus ARC_EXT_NUMERIC: user and group

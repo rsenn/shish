@@ -46,6 +46,12 @@ arc_ext_begin(struct arc_ext* ext, struct archive_entry* entry) {
 
   ext->entry = entry;
   ext->err = ext->warn = NULL;
+
+  if(ext->to_unit) {
+    ext->open = 1;
+    return 1;
+  }
+
   ext->nb.len = 0;
   stralloc_cats(&ext->nb, archive_entry_pathname(entry));
   stralloc_nul(&ext->nb);

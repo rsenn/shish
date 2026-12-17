@@ -13,8 +13,15 @@ arc_ext_data(struct arc_ext* ext) {
   int r;
 
   ext->err = ext->warn = NULL;
+  ext->ulen = 0;
 
   if((r = archive_read_data_block(ext->ar, &buf, &n, &off)) == ARCHIVE_OK) {
+    if(ext->to_unit) {
+      ext->ubuf = buf;
+      ext->ulen = n;
+      return 1;
+    }
+
     if(archive_write_data_block(ext->dw, buf, n, off) < ARCHIVE_WARN) {
       ext->err = archive_error_string(ext->dw);
       ext->open = 0;
@@ -29,7 +36,7 @@ arc_ext_data(struct arc_ext* ext) {
 
   if(r != ARCHIVE_EOF)
     ext->err = archive_error_string(ext->ar);
-  else if(archive_write_finish_entry(ext->dw) < ARCHIVE_WARN)
+  else if(!ext->to_unit && archive_write_finish_entry(ext->dw) < ARCHIVE_WARN)
     ext->err = archive_error_string(ext->dw);
 
   return 0;

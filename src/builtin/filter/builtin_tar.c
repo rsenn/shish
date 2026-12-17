@@ -58,6 +58,7 @@ struct tar_ctx {
   unsigned no_recurse : 1; /* --no-recursion: a directory root is archived alone */
   int xflags;          /* -x: ARCHIVE_EXTRACT_* flags handed to arc_ext */
   int xset, xclr;      /* -x: flags the options force on / off over the defaults */
+  unsigned to_stdout : 1; /* -O: extracted data is the output */
   unsigned keep : 1;   /* -k: an existing file is an error, not skipped */
   int afd;             /* fd opened for -f file, closed with the archive */
   char* archive_path;  /* archive file path for -f file (points into argv) */
@@ -154,8 +155,8 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
 /* filter_ops table */
 
 const struct filter_ops tar_ops = {
-    .opts = "cxtvC:f:0T:X:zjJZaI:kUpm",
-    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+    .opts = "cxtvC:f:0T:X:zjJZaI:kUpmO",
+    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
                 "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
                 "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
@@ -452,6 +453,7 @@ tar_option(void* ctxv, int ch) {
     case '\027': t->xclr |= ARCHIVE_EXTRACT_OWNER; t->xset &= ~ARCHIVE_EXTRACT_OWNER; break;
     case '\030': t->xset |= ARC_EXT_NUMERIC; break;
     case 'm': t->xclr |= ARCHIVE_EXTRACT_TIME; break;
+    case 'O': t->to_stdout = 1; break;
 
     case '\006': /* --exclude */
       if(!t->sel_init) { arc_sel_init(&t->sel); t->sel_init = 1; }
@@ -702,10 +704,13 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
     }
 
     t->ext.keep = t->keep;
+    t->ext.to_unit = t->to_stdout;
 
     if(t->ext.open) { /* the data of the member, one block */
       arc_ext_data(&t->ext);
       tar_ext_report(t);
+      *unit = t->ext.ulen ? (const char*)t->ext.ubuf : "";
+      *len = t->ext.ulen;
       return 1;
     }
 
