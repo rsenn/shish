@@ -14,6 +14,7 @@
 #include "lib/stralloc.h"
 
 struct archive;
+struct archive_entry;
 
 /* one archive stream: the libarchive handle and how its bytes move.
  * read side: a read callback over struct filter_in (zero-copy), or an fd */
@@ -122,6 +123,35 @@ int arc_sel_add(struct arc_sel* sel, const char* pat, int excl, unsigned flags);
 int arc_sel_match(struct arc_sel* sel, const char* name);
 const char* arc_sel_unmatched(struct arc_sel* sel, size_t* i);
 
+/* resumable extraction of the reader's members to disk (archive_write_disk),
+ * one header or one data block per call. refuses what escapes the base:
+ * "..", absolute names (the "/" is stripped), writes through symlinks */
+struct arc_ext {
+  struct archive* ar;           /* the reader that owns entry */
+  struct archive* dw;           /* the disk writer */
+  struct archive_entry* entry;  /* the member being extracted */
+  const char* base;             /* directory the names are below, or NULL */
+  const char* err;              /* last failure of this call, NULL: none (valid until the next call) */
+  const char* warn;             /* a message that is no failure: leading "/" stripped, printed once */
+  stralloc pb;                  /* base + name */
+  unsigned open : 1;            /* the data of entry is not copied yet */
+  unsigned stripped : 1;        /* the name just checked had a leading "/" */
+  unsigned warned : 1;          /* warn was given */
+};
+
+/* flags: ARCHIVE_EXTRACT_* (PERM | TIME ...). 0 ok, -1 failed */
+int arc_ext_init(struct arc_ext* ext, struct archive* ar, const char* base, int flags);
+
+/* starts extracting the member the reader is at: 1 its data follows (call arc_ext_data
+ * until 0), 0 refused or failed (err), the reader still has to skip its data */
+int arc_ext_begin(struct arc_ext* ext, struct archive_entry* entry);
+
+/* copies one block of the member's data: 1 call again, 0 the member is done (err on failure) */
+int arc_ext_data(struct arc_ext* ext);
+
+/* frees the writer. safe on a zeroed or freed ext */
+void arc_ext_free(struct arc_ext* ext);
+
 /* one line of a listing, ending in a newline, appended to out.
  *   ARC_LIST_NAME    d/a
  *   ARC_LIST_GNU_TV  -rw-r--r-- user/group      2 2026-12-17 02:54 d/a
@@ -129,7 +159,7 @@ const char* arc_sel_unmatched(struct arc_sel* sel, size_t* i);
  * 0 ok, -1 out of memory */
 #define ARC_LIST_NAME 0
 #define ARC_LIST_GNU_TV 1
-struct archive_entry;
+
 int arc_list_line(stralloc* out, struct archive_entry* e, int style, size_t* ugw);
 
 /* name list reader for -T / --files-from / -0

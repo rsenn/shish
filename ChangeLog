@@ -20,6 +20,11 @@
      date "%Y-%m-%d %H:%M", " -> target" for a symlink and " link to x" for a hard link. tar -t and -tv use it in
      place of the hand-built line (6-digit octal mode). libc localtime/strftime stay: lib/ has no date formatter.
      Text size 741136. tests/fixed.sh: -tv equals GNU tar's output on a tree with a symlink and a hard link.
+   * src/archive/arc_ext_*.c, src/archive.h, src/builtin/filter/builtin_tar.c: arc_ext, extraction through
+     archive_write_disk, one header or one data block per step (tasks A6, T9). -C is the base of the names. A leading
+     "/" is stripped with one "Removing leading `/' from member names"; a ".." component ("a..b" is fine) is
+     "Member name contains '..'" and the member is skipped; ARCHIVE_EXTRACT_SECURE_* refuses writes through symlinks.
+     Errors are status 2. Text size 742311. tests/fixed.sh: a hostile archive (../evil, /abs, ln/x through a symlink).
 
 2026-12-16  Roman Senn  <roman.l.senn@gmail.com>
 

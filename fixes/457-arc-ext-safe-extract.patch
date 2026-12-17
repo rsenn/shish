@@ -1,0 +1,374 @@
+diff --git a/src/archive.h b/src/archive.h
+index 44f439e2..5edc857f 100644
+--- a/src/archive.h
++++ b/src/archive.h
+@@ -14,6 +14,7 @@
+ #include "lib/stralloc.h"
+ 
+ struct archive;
++struct archive_entry;
+ 
+ /* one archive stream: the libarchive handle and how its bytes move.
+  * read side: a read callback over struct filter_in (zero-copy), or an fd */
+@@ -122,6 +123,35 @@ int arc_sel_add(struct arc_sel* sel, const char* pat, int excl, unsigned flags);
+ int arc_sel_match(struct arc_sel* sel, const char* name);
+ const char* arc_sel_unmatched(struct arc_sel* sel, size_t* i);
+ 
++/* resumable extraction of the reader's members to disk (archive_write_disk),
++ * one header or one data block per call. refuses what escapes the base:
++ * "..", absolute names (the "/" is stripped), writes through symlinks */
++struct arc_ext {
++  struct archive* ar;           /* the reader that owns entry */
++  struct archive* dw;           /* the disk writer */
++  struct archive_entry* entry;  /* the member being extracted */
++  const char* base;             /* directory the names are below, or NULL */
++  const char* err;              /* last failure of this call, NULL: none (valid until the next call) */
++  const char* warn;             /* a message that is no failure: leading "/" stripped, printed once */
++  stralloc pb;                  /* base + name */
++  unsigned open : 1;            /* the data of entry is not copied yet */
++  unsigned stripped : 1;        /* the name just checked had a leading "/" */
++  unsigned warned : 1;          /* warn was given */
++};
++
++/* flags: ARCHIVE_EXTRACT_* (PERM | TIME ...). 0 ok, -1 failed */
++int arc_ext_init(struct arc_ext* ext, struct archive* ar, const char* base, int flags);
++
++/* starts extracting the member the reader is at: 1 its data follows (call arc_ext_data
++ * until 0), 0 refused or failed (err), the reader still has to skip its data */
++int arc_ext_begin(struct arc_ext* ext, struct archive_entry* entry);
++
++/* copies one block of the member's data: 1 call again, 0 the member is done (err on failure) */
++int arc_ext_data(struct arc_ext* ext);
++
++/* frees the writer. safe on a zeroed or freed ext */
++void arc_ext_free(struct arc_ext* ext);
++
+ /* one line of a listing, ending in a newline, appended to out.
+  *   ARC_LIST_NAME    d/a
+  *   ARC_LIST_GNU_TV  -rw-r--r-- user/group      2 2026-12-17 02:54 d/a
+@@ -129,7 +159,7 @@ const char* arc_sel_unmatched(struct arc_sel* sel, size_t* i);
+  * 0 ok, -1 out of memory */
+ #define ARC_LIST_NAME 0
+ #define ARC_LIST_GNU_TV 1
+-struct archive_entry;
++
+ int arc_list_line(stralloc* out, struct archive_entry* e, int style, size_t* ugw);
+ 
+ /* name list reader for -T / --files-from / -0
+diff --git a/src/archive/arc_ext_begin.c b/src/archive/arc_ext_begin.c
+new file mode 100644
+index 00000000..476d2617
+--- /dev/null
++++ b/src/archive/arc_ext_begin.c
+@@ -0,0 +1,80 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include <archive.h>
++#include <archive_entry.h>
++#include "../../lib/stralloc.h"
++#include "../../lib/str.h"
++
++/* name below the base directory: leading "/" stripped, a ".." component refused
++ * ("a..b" is fine). 0 ok, -1 refused */
++static int
++arc_ext_path(struct arc_ext* ext, const char* name) {
++  const char* p;
++
++  while(*name == '/') {
++    name++;
++    ext->stripped = 1;
++  }
++
++  for(p = name; *p;) {
++    if(p[0] == '.' && p[1] == '.' && (p[2] == '/' || !p[2]))
++      return -1;
++
++    while(*p && *p++ != '/') {}
++  }
++
++  ext->pb.len = 0;
++
++  if(ext->base) {
++    stralloc_cats(&ext->pb, ext->base);
++    stralloc_catc(&ext->pb, '/');
++  }
++
++  stralloc_cats(&ext->pb, name);
++  stralloc_nul(&ext->pb);
++  return 0;
++}
++
++int
++arc_ext_begin(struct arc_ext* ext, struct archive_entry* entry) {
++  const char* hl = archive_entry_hardlink(entry);
++  int r;
++
++  ext->entry = entry;
++  ext->err = ext->warn = NULL;
++
++  if(arc_ext_path(ext, archive_entry_pathname(entry)) != 0) {
++    ext->err = "Member name contains '..'";
++    return 0;
++  }
++
++  archive_entry_set_pathname(entry, ext->pb.s);
++
++  if(hl) {
++    if(arc_ext_path(ext, hl) != 0) {
++      ext->err = "Member name contains '..'";
++      return 0;
++    }
++
++    archive_entry_set_hardlink(entry, ext->pb.s);
++  }
++
++  if(ext->stripped && !ext->warned) {
++    ext->warned = 1;
++    ext->warn = "Removing leading `/' from member names";
++  }
++
++  ext->stripped = 0;
++
++  if((r = archive_write_header(ext->dw, entry)) < ARCHIVE_WARN) {
++    ext->err = archive_error_string(ext->dw);
++    return 0;
++  }
++
++  ext->open = 1;
++  return 1;
++}
++
++#endif
+diff --git a/src/archive/arc_ext_data.c b/src/archive/arc_ext_data.c
+new file mode 100644
+index 00000000..c079c35a
+--- /dev/null
++++ b/src/archive/arc_ext_data.c
+@@ -0,0 +1,38 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include <archive.h>
++#include <archive_entry.h>
++
++int
++arc_ext_data(struct arc_ext* ext) {
++  const void* buf;
++  size_t n;
++  la_int64_t off;
++  int r;
++
++  ext->err = ext->warn = NULL;
++
++  if((r = archive_read_data_block(ext->ar, &buf, &n, &off)) == ARCHIVE_OK) {
++    if(archive_write_data_block(ext->dw, buf, n, off) < ARCHIVE_WARN) {
++      ext->err = archive_error_string(ext->dw);
++      ext->open = 0;
++      archive_read_data_skip(ext->ar);
++      return 0;
++    }
++
++    return 1;
++  }
++
++  ext->open = 0;
++
++  if(r != ARCHIVE_EOF)
++    ext->err = archive_error_string(ext->ar);
++  else if(archive_write_finish_entry(ext->dw) < ARCHIVE_WARN)
++    ext->err = archive_error_string(ext->dw);
++
++  return 0;
++}
++
++#endif
+diff --git a/src/archive/arc_ext_free.c b/src/archive/arc_ext_free.c
+new file mode 100644
+index 00000000..0e4c2127
+--- /dev/null
++++ b/src/archive/arc_ext_free.c
+@@ -0,0 +1,18 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include <archive.h>
++#include "../../lib/stralloc.h"
++
++void
++arc_ext_free(struct arc_ext* ext) {
++  if(ext->dw)
++    archive_write_free(ext->dw);
++
++  stralloc_free(&ext->pb);
++  ext->dw = NULL;
++  ext->open = 0;
++}
++
++#endif
+diff --git a/src/archive/arc_ext_init.c b/src/archive/arc_ext_init.c
+new file mode 100644
+index 00000000..7b884e61
+--- /dev/null
++++ b/src/archive/arc_ext_init.c
+@@ -0,0 +1,27 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include <archive.h>
++#include "../../lib/byte.h"
++
++/* the checks libarchive repeats under our own name test: nothing is written
++ * through a symlink, below "..", or to an absolute path */
++#define ARC_EXT_SECURE \
++  (ARCHIVE_EXTRACT_SECURE_NODOTDOT | ARCHIVE_EXTRACT_SECURE_SYMLINKS | ARCHIVE_EXTRACT_SECURE_NOABSOLUTEPATHS)
++
++int
++arc_ext_init(struct arc_ext* ext, struct archive* ar, const char* base, int flags) {
++  byte_zero(ext, sizeof(*ext));
++  ext->ar = ar;
++  ext->base = base;
++
++  if(!(ext->dw = archive_write_disk_new()))
++    return -1;
++
++  archive_write_disk_set_options(ext->dw, flags | ARC_EXT_SECURE);
++  archive_write_disk_set_standard_lookup(ext->dw);
++  return 0;
++}
++
++#endif
+diff --git a/src/builtin/filter/builtin_tar.c b/src/builtin/filter/builtin_tar.c
+index c8540970..e4b84cb8 100644
+--- a/src/builtin/filter/builtin_tar.c
++++ b/src/builtin/filter/builtin_tar.c
+@@ -59,6 +59,7 @@ struct tar_ctx {
+   int afd;             /* fd opened for -f file, closed with the archive */
+   char* archive_path;  /* archive file path for -f file (points into argv) */
+   struct arc_sel sel;  /* pattern selection: includes and excludes */
++  struct arc_ext ext;  /* -x: the disk writer and the member being extracted */
+   unsigned int inc_flags; /* current flags for include patterns */
+   unsigned int exc_flags; /* current flags for exclude patterns */
+   int sel_init;        /* whether sel has been initialized */
+@@ -210,6 +211,22 @@ tar_error(struct tar_ctx* t, const char* fmt, ...) {
+   t->status = 2;
+ }
+ 
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++/* prints what the last arc_ext call reported; a warning leaves the status alone */
++static void
++tar_ext_report(struct tar_ctx* t, const char* name) {
++  if(t->ext.warn) {
++    int st = t->status;
++
++    tar_error(t, "tar: %s", t->ext.warn);
++    t->status = st;
++  }
++
++  if(t->ext.err)
++    tar_error(t, "tar: %s: %s", name, t->ext.err);
++}
++#endif
++
+ static int
+ tar_open_archive(struct tar_ctx* t) {
+ #if !defined(HAVE_LIBARCHIVE) || !HAVE_LIBARCHIVE
+@@ -259,6 +276,7 @@ static void
+ tar_close_archive(struct tar_ctx* t) {
+ #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
+   arc_add_free(&t->add);
++  arc_ext_free(&t->ext);
+   arc_io_close(&t->io);
+   t->ar = NULL;
+ 
+@@ -660,6 +678,19 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+     if(t->finished)
+       return 0;
+ 
++    if(!t->ext.dw && arc_ext_init(&t->ext, t->ar, t->ncwd > 0 ? t->cwdv[t->ncwd - 1].dir : NULL,
++                                  ARCHIVE_EXTRACT_PERM | ARCHIVE_EXTRACT_TIME) != 0) {
++      tar_error(t, "tar: out of memory");
++      return -1;
++    }
++
++    if(t->ext.open) { /* the data of the member, one block */
++      arc_ext_data(&t->ext);
++      tar_ext_report(t, archive_entry_pathname(t->ext.entry));
++      return 1;
++    }
++
++
+     if((r = archive_read_next_header(t->ar, &entry)) == ARCHIVE_EOF) {
+       if(!t->nent && archive_filter_bytes(t->ar, -1) == 0) {
+         tar_error(t, "tar: empty archive file");
+@@ -694,39 +725,10 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+     match = t->sel_init ? arc_sel_match(&t->sel, name) > 0 : 1;
+ 
+     if(match) {
+-      size_t nlen = str_len(name);
++      if(!arc_ext_begin(&t->ext, entry))
++        archive_read_data_skip(t->ar);
+ 
+-      if(name[0] == '/' || byte_findb(name, nlen, "..", 2) < nlen) {
+-        tar_error(t, "tar: skipping unsafe path %s", name);
+-      } else {
+-        if(t->ncwd > 0) {
+-          const char* cwd = t->cwdv[t->ncwd - 1].dir;
+-          const char* hl = archive_entry_hardlink(entry);
+-
+-          t->pb.len = 0;
+-          stralloc_cats(&t->pb, cwd);
+-          stralloc_catc(&t->pb, '/');
+-          stralloc_cats(&t->pb, name);
+-          stralloc_nul(&t->pb);
+-          archive_entry_set_pathname(entry, t->pb.s);
+-
+-          if(hl) {
+-            t->pb.len = 0;
+-            stralloc_cats(&t->pb, cwd);
+-            stralloc_catc(&t->pb, '/');
+-            stralloc_cats(&t->pb, hl);
+-            stralloc_nul(&t->pb);
+-            archive_entry_set_hardlink(entry, t->pb.s);
+-          }
+-
+-          name = archive_entry_pathname(entry); /* the old string is gone */
+-        }
+-
+-        if(archive_read_extract(t->ar, entry, ARCHIVE_EXTRACT_PERM | ARCHIVE_EXTRACT_TIME) != ARCHIVE_OK) {
+-          tar_error(t, "tar: extract %s failed: %s", name, archive_error_string(t->ar));
+-          t->status = 1;
+-        }
+-      }
++      tar_ext_report(t, name);
+     } else {
+       archive_read_data_skip(t->ar);
+     }
+diff --git a/tests/fixed.sh b/tests/fixed.sh
+index 5e2665b7..44a386ca 100755
+--- a/tests/fixed.sh
++++ b/tests/fixed.sh
+@@ -7286,6 +7286,19 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
+   printf 'a\n' >"$TD/exl"
+   assert_equal "d/" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf - -X exl d | tar -tf -' sh "$TD")" "tar -c -X file excludes the listed patterns"
+   assert_equal "2" "$("$SHISH_SELF" -c 'cd "$1" && tar -tf - -T - <a.tar 2>/dev/null; echo $?' sh "$TD" | tail -1)" "tar -t -T - -f - is a usage error"
++  ## extraction is safe: "..", a leading "/" and a write through a symlink stay inside the target, a..b is a name
++  if [ -x /usr/bin/tar ]; then
++    HX="$TD/hx" && mkdir -p "$HX/src/sub" "$HX/tgt" "$HX/out" && echo e >"$HX/src/evil" && echo x >"$HX/src/sub/f"
++    (cd "$HX/src/sub" && ln -s "$HX/tgt" ln && echo y >"$HX/tgt/x" && echo abs >"$HX/abs" &&
++     /usr/bin/tar -cPf "$HX/evil.tar" ../evil f 2>/dev/null && /usr/bin/tar -rPf "$HX/evil.tar" ln ln/x "$HX/abs" 2>/dev/null)
++    rm -f "$HX/tgt/x" "$HX/abs"
++    assert_equal "2" "$("$SHISH_SELF" -c 'cd "$1/out" && tar -xf ../evil.tar 2>/dev/null; echo $?' sh "$HX")" "tar -x of a hostile archive ends with status 2"
++    assert_equal "f ln tmp" "$(ls "$HX/out" | tr '\n' ' ' | sed 's/ $//')" "tar -x keeps ../evil and the symlink write out; the absolute name lands below the target"
++    assert_equal "" "$(ls "$HX/tgt")" "tar -x does not write through a symlink"
++    assert_equal "" "$(ls "$HX/src/evil" >/dev/null 2>&1; ls "$HX/evil" 2>/dev/null)" "tar -x does not write ../evil"
++    printf 'a\n' >"$HX/src/a..b" && (cd "$HX/src" && /usr/bin/tar -cf ../ab.tar a..b) && mkdir "$HX/o2"
++    assert_equal "a" "$("$SHISH_SELF" -c 'cd "$1/o2" && tar -xf ../ab.tar && cat a..b' sh "$HX")" "tar -x extracts a name that merely contains .."
++  fi
+   ## -tv prints GNU's line: mode string, user/group, size column that only grows, date, link targets
+   if [ -x /usr/bin/tar ]; then
+     mkdir "$TD/tv" && (cd "$TD/tv" && mkdir -p d/sub && echo a >d/a && head -c 1234567 /dev/zero >d/sub/big && ln -s a d/sl && ln d/a d/hl && /usr/bin/tar -cf ../tv.tar d)

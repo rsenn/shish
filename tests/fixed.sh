@@ -7286,6 +7286,19 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
   printf 'a\n' >"$TD/exl"
   assert_equal "d/" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf - -X exl d | tar -tf -' sh "$TD")" "tar -c -X file excludes the listed patterns"
   assert_equal "2" "$("$SHISH_SELF" -c 'cd "$1" && tar -tf - -T - <a.tar 2>/dev/null; echo $?' sh "$TD" | tail -1)" "tar -t -T - -f - is a usage error"
+  ## extraction is safe: "..", a leading "/" and a write through a symlink stay inside the target, a..b is a name
+  if [ -x /usr/bin/tar ]; then
+    HX="$TD/hx" && mkdir -p "$HX/src/sub" "$HX/tgt" "$HX/out" && echo e >"$HX/src/evil" && echo x >"$HX/src/sub/f"
+    (cd "$HX/src/sub" && ln -s "$HX/tgt" ln && echo y >"$HX/tgt/x" && echo abs >"$HX/abs" &&
+     /usr/bin/tar -cPf "$HX/evil.tar" ../evil f 2>/dev/null && /usr/bin/tar -rPf "$HX/evil.tar" ln ln/x "$HX/abs" 2>/dev/null)
+    rm -f "$HX/tgt/x" "$HX/abs"
+    assert_equal "2" "$("$SHISH_SELF" -c 'cd "$1/out" && tar -xf ../evil.tar 2>/dev/null; echo $?' sh "$HX")" "tar -x of a hostile archive ends with status 2"
+    assert_equal "f ln tmp" "$(ls "$HX/out" | tr '\n' ' ' | sed 's/ $//')" "tar -x keeps ../evil and the symlink write out; the absolute name lands below the target"
+    assert_equal "" "$(ls "$HX/tgt")" "tar -x does not write through a symlink"
+    assert_equal "" "$(ls "$HX/src/evil" >/dev/null 2>&1; ls "$HX/evil" 2>/dev/null)" "tar -x does not write ../evil"
+    printf 'a\n' >"$HX/src/a..b" && (cd "$HX/src" && /usr/bin/tar -cf ../ab.tar a..b) && mkdir "$HX/o2"
+    assert_equal "a" "$("$SHISH_SELF" -c 'cd "$1/o2" && tar -xf ../ab.tar && cat a..b' sh "$HX")" "tar -x extracts a name that merely contains .."
+  fi
   ## -tv prints GNU's line: mode string, user/group, size column that only grows, date, link targets
   if [ -x /usr/bin/tar ]; then
     mkdir "$TD/tv" && (cd "$TD/tv" && mkdir -p d/sub && echo a >d/a && head -c 1234567 /dev/zero >d/sub/big && ln -s a d/sl && ln d/a d/hl && /usr/bin/tar -cf ../tv.tar d)

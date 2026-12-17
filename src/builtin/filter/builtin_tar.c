@@ -59,6 +59,7 @@ struct tar_ctx {
   int afd;             /* fd opened for -f file, closed with the archive */
   char* archive_path;  /* archive file path for -f file (points into argv) */
   struct arc_sel sel;  /* pattern selection: includes and excludes */
+  struct arc_ext ext;  /* -x: the disk writer and the member being extracted */
   unsigned int inc_flags; /* current flags for include patterns */
   unsigned int exc_flags; /* current flags for exclude patterns */
   int sel_init;        /* whether sel has been initialized */
@@ -210,6 +211,22 @@ tar_error(struct tar_ctx* t, const char* fmt, ...) {
   t->status = 2;
 }
 
+#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
+/* prints what the last arc_ext call reported; a warning leaves the status alone */
+static void
+tar_ext_report(struct tar_ctx* t, const char* name) {
+  if(t->ext.warn) {
+    int st = t->status;
+
+    tar_error(t, "tar: %s", t->ext.warn);
+    t->status = st;
+  }
+
+  if(t->ext.err)
+    tar_error(t, "tar: %s: %s", name, t->ext.err);
+}
+#endif
+
 static int
 tar_open_archive(struct tar_ctx* t) {
 #if !defined(HAVE_LIBARCHIVE) || !HAVE_LIBARCHIVE
@@ -259,6 +276,7 @@ static void
 tar_close_archive(struct tar_ctx* t) {
 #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
   arc_add_free(&t->add);
+  arc_ext_free(&t->ext);
   arc_io_close(&t->io);
   t->ar = NULL;
 
@@ -660,6 +678,19 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
     if(t->finished)
       return 0;
 
+    if(!t->ext.dw && arc_ext_init(&t->ext, t->ar, t->ncwd > 0 ? t->cwdv[t->ncwd - 1].dir : NULL,
+                                  ARCHIVE_EXTRACT_PERM | ARCHIVE_EXTRACT_TIME) != 0) {
+      tar_error(t, "tar: out of memory");
+      return -1;
+    }
+
+    if(t->ext.open) { /* the data of the member, one block */
+      arc_ext_data(&t->ext);
+      tar_ext_report(t, archive_entry_pathname(t->ext.entry));
+      return 1;
+    }
+
+
     if((r = archive_read_next_header(t->ar, &entry)) == ARCHIVE_EOF) {
       if(!t->nent && archive_filter_bytes(t->ar, -1) == 0) {
         tar_error(t, "tar: empty archive file");
@@ -694,39 +725,10 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
     match = t->sel_init ? arc_sel_match(&t->sel, name) > 0 : 1;
 
     if(match) {
-      size_t nlen = str_len(name);
+      if(!arc_ext_begin(&t->ext, entry))
+        archive_read_data_skip(t->ar);
 
-      if(name[0] == '/' || byte_findb(name, nlen, "..", 2) < nlen) {
-        tar_error(t, "tar: skipping unsafe path %s", name);
-      } else {
-        if(t->ncwd > 0) {
-          const char* cwd = t->cwdv[t->ncwd - 1].dir;
-          const char* hl = archive_entry_hardlink(entry);
-
-          t->pb.len = 0;
-          stralloc_cats(&t->pb, cwd);
-          stralloc_catc(&t->pb, '/');
-          stralloc_cats(&t->pb, name);
-          stralloc_nul(&t->pb);
-          archive_entry_set_pathname(entry, t->pb.s);
-
-          if(hl) {
-            t->pb.len = 0;
-            stralloc_cats(&t->pb, cwd);
-            stralloc_catc(&t->pb, '/');
-            stralloc_cats(&t->pb, hl);
-            stralloc_nul(&t->pb);
-            archive_entry_set_hardlink(entry, t->pb.s);
-          }
-
-          name = archive_entry_pathname(entry); /* the old string is gone */
-        }
-
-        if(archive_read_extract(t->ar, entry, ARCHIVE_EXTRACT_PERM | ARCHIVE_EXTRACT_TIME) != ARCHIVE_OK) {
-          tar_error(t, "tar: extract %s failed: %s", name, archive_error_string(t->ar));
-          t->status = 1;
-        }
-      }
+      tar_ext_report(t, name);
     } else {
       archive_read_data_skip(t->ar);
     }
