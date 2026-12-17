@@ -1073,6 +1073,37 @@ function scatter(m, iov, data) {
   return o;
 }
 
+/* the helper worker of wasi_net (see createHost): one async XHR at a time, progress and result in shared memory */
+const NET_WORKER = `
+let ctl, head, body, x;
+const tick = () => { Atomics.add(ctl, 7, 1); Atomics.notify(ctl, 7); };
+const end = (state, v) => { ctl[1] = v; Atomics.store(ctl, 0, state); tick(); };
+const prog = phase => e => { ctl[2] = phase; ctl[3] = e.loaded; ctl[4] = e.lengthComputable ? e.total : -1; tick(); };
+onmessage = ev => {
+  const m = ev.data;
+  if(m.init) { ctl = new Int32Array(m.ctl); head = new Uint8Array(m.head); body = m.body; return; }
+  if(m.abort) { if(x) x.abort(); return; }
+  x = new XMLHttpRequest();
+  try {
+    x.open(m.method, m.url, true);
+    x.responseType = 'arraybuffer';
+    for(const [k, v] of m.hdrs) try { x.setRequestHeader(k, v); } catch(e) {}
+  } catch(e) { return end(2, 28); }
+  x.upload.onprogress = prog(0);
+  x.onprogress = prog(1);
+  x.onload = () => {
+    const b = new Uint8Array(x.response), h = new TextEncoder().encode(x.getAllResponseHeaders()).subarray(0, head.length);
+    body.grow(b.length);
+    new Uint8Array(body).set(b);
+    head.set(h);
+    ctl[5] = b.length;
+    ctl[6] = h.length;
+    end(1, x.status);
+  };
+  x.onerror = x.ontimeout = x.onabort = () => end(2, 29);
+  x.send(m.body);
+};`;
+
 export function createHost(opts = {}) {
   const vfs = opts.vfs || createVfs();
   const tree = vfs.tree;
@@ -1670,12 +1701,13 @@ export function createHost(opts = {}) {
           },
         };
 
-    /* wasi_net: one request at a time, the response is held here until it is read.
-     * opts.fetch(method, url, [[name, value]...], body|null) -> {status, head, body}|null
-     * defaults to a synchronous XMLHttpRequest, which a worker may use. */
-    let reply = null,
-      rpos = 0;
-    const doFetch =
+    /* wasi_net: one request at a time. start() begins it, wait() blocks for progress, read()/head() take the
+     * response. The transfer runs in a helper worker (async XHR, so progress events arrive while this worker
+     * is blocked in wasm) and reports through shared memory; without Worker/SharedArrayBuffer, or with
+     * opts.fetch(method, url, [[name, value]...], body|null) -> {status, head, body}|null, it runs
+     * synchronously inside start() and wait() answers at once. */
+    const net = { ctl: null, head: null, body: null, worker: null, reply: null, pos: 0, tick: 0 };
+    const netSync =
       opts.fetch ||
       ((method, url, hdrs, body) => {
         if(typeof XMLHttpRequest === "undefined") throw err(E.ENOSYS);
@@ -1689,12 +1721,25 @@ export function createHost(opts = {}) {
         x.send(body);
         return x.status ? { status: x.status, head: x.getAllResponseHeaders(), body: new Uint8Array(x.response) } : null;
       });
+    const netAsync = !opts.fetch && typeof Worker !== "undefined" && typeof SharedArrayBuffer !== "undefined" && typeof Blob !== "undefined";
+    function netInit() {
+      if(net.worker) return;
+      /* ctl: [0] state 0 busy, 1 done, 2 failed  [1] HTTP status or errno  [2] phase 0 up, 1 down
+       *      [3] loaded  [4] total or -1  [5] body length  [6] head length  [7] change counter */
+      net.ctl = new Int32Array(new SharedArrayBuffer(32));
+      net.head = new Uint8Array(new SharedArrayBuffer(65536));
+      net.body = new SharedArrayBuffer(0, { maxByteLength: 1 << 30 });
+      net.worker = new Worker(URL.createObjectURL(new Blob([NET_WORKER], { type: "text/javascript" })));
+      net.worker.postMessage({ init: true, ctl: net.ctl.buffer, head: net.head.buffer, body: net.body });
+    }
     const netApi = {
-      /* HTTP status, or minus a WASI errno (EIO: network error or CORS) */
-      fetch(mp, ml, up, ul, hp, hl, bp, bl) {
-        reply = null;
-        rpos = 0;
+      /* 0, or minus a WASI errno */
+      start(mp, ml, up, ul, hp, hl, bp, bl) {
+        net.reply = null;
+        net.pos = 0;
         try {
+          const method = str(mp, ml),
+            url = str(up, ul);
           const hdrs = str(hp, hl)
             .split("\n")
             .filter(Boolean)
@@ -1703,28 +1748,64 @@ export function createHost(opts = {}) {
               return [l.slice(0, i), l.slice(i + 1).trim()];
             });
           const body = bl ? u8().slice(bp, bp + bl) : null;
-          reply = doFetch(str(mp, ml), str(up, ul), hdrs, body);
-          return reply ? reply.status : -E.EIO;
+          if(netAsync) {
+            netInit();
+            Atomics.store(net.ctl, 0, 0);
+            net.ctl[2] = 0;
+            net.ctl[3] = 0;
+            net.ctl[4] = body ? body.length : -1;
+            net.tick = Atomics.load(net.ctl, 7);
+            net.worker.postMessage({ method, url, hdrs, body });
+          } else {
+            net.reply = netSync(method, url, hdrs, body);
+          }
+          return 0;
         } catch(e) {
-          /* open() throws SyntaxError for an unusable URL */
           return -(e && e.errno ? e.errno : e && e.name === "SyntaxError" ? E.EINVAL : E.EIO);
         }
       },
 
+      /* waits up to ms for the transfer to change; fills 5 ints at ptr: state (0 busy, 1 done, 2 failed),
+       * phase (0 upload, 1 download), loaded, total or -1, HTTP status (the errno when failed); returns the state */
+      wait(ms, ptr) {
+        let st, phase, loaded, total, status;
+        if(!netAsync) {
+          st = net.reply ? 1 : 2;
+          [phase, loaded, total, status] = net.reply ? [1, net.reply.body.length, net.reply.body.length, net.reply.status] : [0, 0, -1, E.EIO];
+        } else {
+          if(Atomics.load(net.ctl, 0) === 0) Atomics.wait(net.ctl, 7, net.tick, ms);
+          net.tick = Atomics.load(net.ctl, 7);
+          st = Atomics.load(net.ctl, 0);
+          [phase, loaded, total, status] = [net.ctl[2], net.ctl[3], net.ctl[4], net.ctl[1]];
+          if(st === 1 && !net.reply) {
+            const n = net.ctl[5];
+            net.reply = { status, head: dec.decode(net.head.slice(0, net.ctl[6])), body: new Uint8Array(net.body, 0, n).slice() };
+          }
+        }
+        chk(u8(), ptr, 20);
+        const d = dv();
+        [st, phase, loaded, total, status].forEach((v, i) => d.setInt32(ptr + 4 * i, v, true));
+        return st;
+      },
+
+      abort() {
+        if(netAsync && net.worker) net.worker.postMessage({ abort: true });
+      },
+
       /* up to len body bytes; 0 at the end */
       read(ptr, len) {
-        if(!reply) return 0;
+        if(!net.reply) return 0;
         chk(u8(), ptr, len);
-        const n = Math.min(len, reply.body.length - rpos);
-        u8().set(reply.body.subarray(rpos, rpos + n), ptr);
-        rpos += n;
+        const n = Math.min(len, net.reply.body.length - net.pos);
+        u8().set(net.reply.body.subarray(net.pos, net.pos + n), ptr);
+        net.pos += n;
         return n;
       },
 
       /* the response header block; returns its full length, copies up to len */
       head(ptr, len) {
-        if(!reply) return 0;
-        const b = new TextEncoder().encode(reply.head);
+        if(!net.reply) return 0;
+        const b = new TextEncoder().encode(net.reply.head);
         chk(u8(), ptr, Math.min(len, b.length));
         u8().set(b.subarray(0, len), ptr);
         return b.length;

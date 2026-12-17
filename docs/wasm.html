@@ -315,15 +315,20 @@ native builds leave it out (they have the real tools).</p>
 <span class="t-id">wget</span> <span class="t-id">https</span>://<span class="t-id">host</span>/<span class="t-id">x.tar</span>                      <span class="t-cm"># saved as x.tar; -O - writes to stdout</span>
 <span class="t-id">tar</span> <span class="t-op">-cf</span> - <span class="t-id">dir</span> | <span class="t-id">fetch</span> <span class="t-op">-T</span> - <span class="t-id">https</span>://<span class="t-id">host</span>/<span class="t-id">up</span>   <span class="t-cm"># PUT (curl -T)</span>
 <span class="t-id">curl</span> <span class="t-op">-d</span> @<span class="t-id">x.tar</span> <span class="t-op">-H</span> <span class="t-str">'Content-Type: application/x-tar'</span> <span class="t-id">https</span>://<span class="t-id">host</span>/<span class="t-id">upload</span>   <span class="t-cm"># POST</span>
-<span class="t-id">wput</span> <span class="t-id">x.tar</span> <span class="t-id">https</span>://<span class="t-id">host</span>/<span class="t-id">up</span>/<span class="t-id">x.tar</span>             <span class="t-cm"># PUT</span></code></pre></div>
-<p>The request is one host import group, <code>wasi_net</code> (<code>fetch(method, url, headers, body)</code> returns the HTTP status or minus
-a WASI errno, <code>read</code> takes the response body, <code>head</code> the response headers). The default host runs a synchronous
-<code>XMLHttpRequest</code>, which a worker may do, so <code>http://</code> and <code>https://</code> cost no code in the module. The tab's CORS rules
-apply: the server must send <code>Access-Control-Allow-Origin</code>, and a POST/PUT with a custom header needs a preflight answer.
-<code>raw.githubusercontent.com</code> and GitHub Pages send it, so they work for downloads; Pages cannot receive an upload. A
-refused request prints <code>network error or blocked by CORS</code> (the browser does not say which). The response is held in the
-host until it is read, so a big download needs that much memory twice. <code>createHost({fetch})</code> replaces the transport
-(<code>fetch(method, url, [[name, value]...], body|null)</code> returns <code>{status, head, body}</code> or <code>null</code>), which is how Bun tests it.</p>
+<span class="t-id">wput</span> <span class="t-id">x.tar</span> <span class="t-id">https</span>://<span class="t-id">host</span>/<span class="t-id">up</span>/<span class="t-id">x.tar</span>             <span class="t-cm"># PUT</span>
+<span class="t-id">wget</span> <span class="t-op">-c</span> <span class="t-id">https</span>://<span class="t-id">host</span>/<span class="t-id">big.tar</span>                 <span class="t-cm"># resume (curl -C -, fetch -r): sends Range: bytes=N-</span></code></pre></div>
+<p>The request is one host import group, <code>wasi_net</code>: <code>start(method, url, headers, body)</code>, <code>wait(ms, progress)</code>, <code>abort()</code>,
+<code>read</code> (response body) and <code>head</code> (response headers). The transfer is an <code>XMLHttpRequest</code> in a helper worker the host
+spawns, so <code>http://</code> and <code>https://</code> cost no code in the module and progress events arrive while the shell is blocked in
+<code>wait</code> (Atomics on a SharedArrayBuffer; the body comes back in a growable one). On a terminal <code>fetch</code> draws
+<code>dn [#########-----------]  45% 1.2M/2.7M</code> on stderr (<code>up</code> for an upload; <code>-s</code>/<code>-q</code> turn it off), and Ctrl-C aborts.
+Without Worker/SharedArrayBuffer, or with <code>createHost({fetch})</code>, the request runs synchronously inside <code>start</code> and there
+is no bar (<code>fetch(method, url, [[name, value]...], body|null)</code> returns <code>{status, head, body}</code> or <code>null</code>: how Bun and Node
+test it).</p>
+<p>The tab's CORS rules apply: the server must send <code>Access-Control-Allow-Origin</code>, and a POST/PUT with a custom header needs
+a preflight answer. <code>raw.githubusercontent.com</code> and GitHub Pages send it, so they work for downloads; Pages cannot
+receive an upload. A refused request prints <code>network error or blocked by CORS</code> (the browser does not say which). The
+response is held in memory until it is read, so a big download needs that much twice.</p>
 <h3 id="test"><a class="anchor" href="#test" aria-hidden="true">#</a>Test</h3>
 <p><code>node tests/wasi-fetch.mjs</code> runs <code>fetch</code>/<code>curl</code>/<code>wget</code>/<code>wput</code> and <code>tar</code> in <code>shish-web.wasm</code> against a stub transport.</p>
 <p>The host has no DOM, so Bun runs it (Bun is the test runtime, not Node.js; Bun 1.4.2 is installed; the tests may use
