@@ -78,6 +78,11 @@ const char* arc_filter_ext(const char* path);
 void arc_io_close(struct arc_io* io);
 
 /* what --owner --group --numeric-owner --mode --mtime make of an entry that is written */
+/* no user and group database on these (builtin_id.c does the same) */
+#if defined(_WIN32) || defined(__wasi__) || defined(__wasm__)
+#define ARC_NO_PASSWD 1
+#endif
+
 struct arc_override {
   const char* uname;   /* --owner NAME (NULL: look the id up) */
   const char* gname;   /* --group NAME */

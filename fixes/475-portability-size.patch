@@ -1,0 +1,179 @@
+diff --git a/src/archive.h b/src/archive.h
+index e7ee4805..754dca68 100644
+--- a/src/archive.h
++++ b/src/archive.h
+@@ -78,6 +78,11 @@ const char* arc_filter_ext(const char* path);
+ void arc_io_close(struct arc_io* io);
+ 
+ /* what --owner --group --numeric-owner --mode --mtime make of an entry that is written */
++/* no user and group database on these (builtin_id.c does the same) */
++#if defined(_WIN32) || defined(__wasi__) || defined(__wasm__)
++#define ARC_NO_PASSWD 1
++#endif
++
+ struct arc_override {
+   const char* uname;   /* --owner NAME (NULL: look the id up) */
+   const char* gname;   /* --group NAME */
+diff --git a/src/archive/arc_add_override.c b/src/archive/arc_add_override.c
+index be35358d..7f1c678d 100644
+--- a/src/archive/arc_add_override.c
++++ b/src/archive/arc_add_override.c
+@@ -3,8 +3,18 @@
+ #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
+ 
+ #include <archive_entry.h>
++#ifndef ARC_NO_PASSWD
+ #include <grp.h>
+ #include <pwd.h>
++#endif
++
++#ifndef ARC_NO_PASSWD
++#define ARC_PWNAME(p) ((struct passwd*)(p))->pw_name
++#define ARC_GRNAME(g) ((struct group*)(g))->gr_name
++#else
++#define ARC_PWNAME(p) ""
++#define ARC_GRNAME(g) ""
++#endif
+ 
+ /* --owner --group --numeric-owner --mode --mtime on the entry about to be written */
+ void
+@@ -12,17 +22,25 @@ arc_add_override(struct arc_add* add, struct archive_entry* e) {
+   struct arc_override* o = &add->ov;
+ 
+   if(o->set_uid) {
++#ifndef ARC_NO_PASSWD
+     struct passwd* pw = o->numeric ? NULL : getpwuid((uid_t)o->uid);
++#else
++    void* pw = NULL;
++#endif
+ 
+     archive_entry_set_uid(e, o->uid);
+-    archive_entry_set_uname(e, o->uname ? o->uname : pw ? pw->pw_name : "");
++    archive_entry_set_uname(e, o->uname ? o->uname : pw ? ARC_PWNAME(pw) : "");
+   }
+ 
+   if(o->set_gid) {
++#ifndef ARC_NO_PASSWD
+     struct group* gr = o->numeric ? NULL : getgrgid((gid_t)o->gid);
++#else
++    void* gr = NULL;
++#endif
+ 
+     archive_entry_set_gid(e, o->gid);
+-    archive_entry_set_gname(e, o->gname ? o->gname : gr ? gr->gr_name : "");
++    archive_entry_set_gname(e, o->gname ? o->gname : gr ? ARC_GRNAME(gr) : "");
+   }
+ 
+   if(o->numeric) {
+diff --git a/src/builtin/filter/builtin_tar.c b/src/builtin/filter/builtin_tar.c
+index 423b697d..6c42d82b 100644
+--- a/src/builtin/filter/builtin_tar.c
++++ b/src/builtin/filter/builtin_tar.c
+@@ -28,10 +28,12 @@
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <unistd.h>
++#ifndef ARC_NO_PASSWD
+ #include <grp.h>
+ #include <pwd.h>
+-#include "../../lib/scan.h"
+-#include "../../lib/date.h"
++#endif
++#include "../../../lib/scan.h"
++#include "../../../lib/date.h"
+ 
+ /* ------------------------------------------------------------------ */
+ /* context carried through the filter */
+@@ -197,6 +199,19 @@ FILTER_BUILTIN(tar)
+ const struct builtin_filter filter_tar = {&tar_ops};
+ 
+ /* ------------------------------------------------------------------ */
++/* the -C bracket (fchdir back to the starting directory) and the user database do not exist on these */
++#if defined(ARC_NO_PASSWD)
++#define tar_fchdir(fd) 0
++#define tar_open_cwd() 0
++#define tar_close_cwd(fd) ((void)(fd))
++#define tar_euid() 1
++#else
++#define tar_fchdir(fd) fchdir(fd)
++#define tar_open_cwd() open(".", O_RDONLY | O_DIRECTORY)
++#define tar_close_cwd(fd) close(fd)
++#define tar_euid() geteuid()
++#endif
++
+ /* helpers */
+ 
+ /* -c, -r: the operands are roots to archive */
+@@ -525,7 +540,7 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+ 
+   /* -C paths are relative to the caller's directory: keep an fd to . for
+    * the whole step, fchdir back before each root and at the end */
+-  int base_fd = open(".", O_RDONLY | O_DIRECTORY);
++  int base_fd = tar_open_cwd();
+ 
+   if(base_fd < 0) {
+     tar_error(t, "tar: %s", strerror(errno));
+@@ -600,7 +615,7 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+             cwd_idx = j;
+         }
+ 
+-        fchdir(base_fd);
++        tar_fchdir(base_fd);
+         if(cwd_idx >= 0 && chdir(t->cwdv[cwd_idx].dir) != 0) {
+           tar_error(t, "tar: cannot chdir to %s: %s", t->cwdv[cwd_idx].dir, strerror(errno));
+           t->status = 2;
+@@ -623,12 +638,12 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+ 
+     switch(arc_add_step(&t->add, 65536)) {
+       case 0: /* root done: back to the base directory */
+-        fchdir(base_fd);
++        tar_fchdir(base_fd);
+         t->walking = 0;
+         break;
+       case -1:
+         tar_error(t, "tar: %s", t->add.err);
+-        fchdir(base_fd);
++        tar_fchdir(base_fd);
+         t->walking = 0;
+         break;
+       default:
+@@ -663,8 +678,8 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+ 
+   /* the step may end mid-walk (io.len >= 32 KiB): back to the base directory
+    * so the next step's open(".") is the caller's directory again */
+-  fchdir(base_fd);
+-  close(base_fd);
++  tar_fchdir(base_fd);
++  tar_close_cwd(base_fd);
+ 
+   if(!fdmode) {
+     *unit = t->io.out;
+@@ -810,6 +825,11 @@ tar_option(void* ctxv, int ch) {
+       if(n && !shell_optarg[n]) {
+         if(is_uid) t->ov.uid = u, t->ov.set_uid = 1;
+         else t->ov.gid = u, t->ov.set_gid = 1;
++#ifdef ARC_NO_PASSWD
++      } else if(1) {
++        tar_error(t, "tar: %s: Invalid %s (only numbers here)", shell_optarg, is_uid ? "owner" : "group");
++        return -1;
++#else
+       } else if(is_uid) {
+         struct passwd* pw = getpwnam(shell_optarg);
+ 
+@@ -820,6 +840,7 @@ tar_option(void* ctxv, int ch) {
+ 
+         if(!gr) { tar_error(t, "tar: %s: Invalid group", shell_optarg); return -1; }
+         t->ov.gid = gr->gr_gid, t->ov.set_gid = 1, t->ov.gname = shell_optarg;
++#endif
+       }
+ 
+       break;
+@@ -1027,7 +1048,7 @@ tar_setup(void* ctxv) {
+     t->format = "pax";
+   }
+   /* GNU: root keeps permissions and ownership by default, others get the mode under their umask */
+-  t->xflags |= ARCHIVE_EXTRACT_TIME | (geteuid() == 0 ? ARCHIVE_EXTRACT_PERM | ARCHIVE_EXTRACT_OWNER : 0);
++  t->xflags |= ARCHIVE_EXTRACT_TIME | (tar_euid() == 0 ? ARCHIVE_EXTRACT_PERM | ARCHIVE_EXTRACT_OWNER : 0);
+   t->xflags = (t->xflags | t->xset) & ~t->xclr;
+ 
+   /* GNU defaults: an include pattern has no wildcards, an exclude has

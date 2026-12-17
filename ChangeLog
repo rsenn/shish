@@ -93,6 +93,14 @@
      zstd, lz4, lzip, lzop) is written by shish and read by the codec's own program, and read back by shish; GNU's
      archives are read by shish; lzop is only read by "lzop -dc". Bytes are not compared. Skips when GNU tar or a
      codec is missing; 0.4 s, so ctest runs it with the other tests/*.sh.
+   * src/archive.h, src/archive/arc_add_override.c, src/builtin/filter/builtin_tar.c: portability and the size gate
+     (task T16). Without a user database (ARC_NO_PASSWD: Windows, WASI) --owner/--group take numbers only and listed
+     names are empty; the -C bracket (open ".", fchdir) is skipped on Windows, which only chdirs. The tar sources
+     (builtin_tar.c and src/archive/*.c) compile without a diagnostic for x86_64-w64-mingw32 (-fsyntax-only with that
+     build's flags, implicit declarations checked), wasi and emscripten. The lib/scan.h and lib/date.h includes
+     were wrong relative paths that only the native include path hid. Size of MinSizeRel with every builtin, text:
+     461375 with BUILTIN_TAR=ON, 429254 with OFF (tar costs 32121 bytes, libarchive linked dynamically).
+     Not done: a full mingw64 link (the bundled zstd fails to configure there, unrelated to tar).
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter

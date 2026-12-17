@@ -28,10 +28,12 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
+#ifndef ARC_NO_PASSWD
 #include <grp.h>
 #include <pwd.h>
-#include "../../lib/scan.h"
-#include "../../lib/date.h"
+#endif
+#include "../../../lib/scan.h"
+#include "../../../lib/date.h"
 
 /* ------------------------------------------------------------------ */
 /* context carried through the filter */
@@ -197,6 +199,19 @@ FILTER_BUILTIN(tar)
 const struct builtin_filter filter_tar = {&tar_ops};
 
 /* ------------------------------------------------------------------ */
+/* the -C bracket (fchdir back to the starting directory) and the user database do not exist on these */
+#if defined(ARC_NO_PASSWD)
+#define tar_fchdir(fd) 0
+#define tar_open_cwd() 0
+#define tar_close_cwd(fd) ((void)(fd))
+#define tar_euid() 1
+#else
+#define tar_fchdir(fd) fchdir(fd)
+#define tar_open_cwd() open(".", O_RDONLY | O_DIRECTORY)
+#define tar_close_cwd(fd) close(fd)
+#define tar_euid() geteuid()
+#endif
+
 /* helpers */
 
 /* -c, -r: the operands are roots to archive */
@@ -525,7 +540,7 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
 
   /* -C paths are relative to the caller's directory: keep an fd to . for
    * the whole step, fchdir back before each root and at the end */
-  int base_fd = open(".", O_RDONLY | O_DIRECTORY);
+  int base_fd = tar_open_cwd();
 
   if(base_fd < 0) {
     tar_error(t, "tar: %s", strerror(errno));
@@ -600,7 +615,7 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
             cwd_idx = j;
         }
 
-        fchdir(base_fd);
+        tar_fchdir(base_fd);
         if(cwd_idx >= 0 && chdir(t->cwdv[cwd_idx].dir) != 0) {
           tar_error(t, "tar: cannot chdir to %s: %s", t->cwdv[cwd_idx].dir, strerror(errno));
           t->status = 2;
@@ -623,12 +638,12 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
 
     switch(arc_add_step(&t->add, 65536)) {
       case 0: /* root done: back to the base directory */
-        fchdir(base_fd);
+        tar_fchdir(base_fd);
         t->walking = 0;
         break;
       case -1:
         tar_error(t, "tar: %s", t->add.err);
-        fchdir(base_fd);
+        tar_fchdir(base_fd);
         t->walking = 0;
         break;
       default:
@@ -663,8 +678,8 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
 
   /* the step may end mid-walk (io.len >= 32 KiB): back to the base directory
    * so the next step's open(".") is the caller's directory again */
-  fchdir(base_fd);
-  close(base_fd);
+  tar_fchdir(base_fd);
+  tar_close_cwd(base_fd);
 
   if(!fdmode) {
     *unit = t->io.out;
@@ -810,6 +825,11 @@ tar_option(void* ctxv, int ch) {
       if(n && !shell_optarg[n]) {
         if(is_uid) t->ov.uid = u, t->ov.set_uid = 1;
         else t->ov.gid = u, t->ov.set_gid = 1;
+#ifdef ARC_NO_PASSWD
+      } else if(1) {
+        tar_error(t, "tar: %s: Invalid %s (only numbers here)", shell_optarg, is_uid ? "owner" : "group");
+        return -1;
+#else
       } else if(is_uid) {
         struct passwd* pw = getpwnam(shell_optarg);
 
@@ -820,6 +840,7 @@ tar_option(void* ctxv, int ch) {
 
         if(!gr) { tar_error(t, "tar: %s: Invalid group", shell_optarg); return -1; }
         t->ov.gid = gr->gr_gid, t->ov.set_gid = 1, t->ov.gname = shell_optarg;
+#endif
       }
 
       break;
@@ -1027,7 +1048,7 @@ tar_setup(void* ctxv) {
     t->format = "pax";
   }
   /* GNU: root keeps permissions and ownership by default, others get the mode under their umask */
-  t->xflags |= ARCHIVE_EXTRACT_TIME | (geteuid() == 0 ? ARCHIVE_EXTRACT_PERM | ARCHIVE_EXTRACT_OWNER : 0);
+  t->xflags |= ARCHIVE_EXTRACT_TIME | (tar_euid() == 0 ? ARCHIVE_EXTRACT_PERM | ARCHIVE_EXTRACT_OWNER : 0);
   t->xflags = (t->xflags | t->xset) & ~t->xclr;
 
   /* GNU defaults: an include pattern has no wildcards, an exclude has

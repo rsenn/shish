@@ -3,8 +3,18 @@
 #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
 
 #include <archive_entry.h>
+#ifndef ARC_NO_PASSWD
 #include <grp.h>
 #include <pwd.h>
+#endif
+
+#ifndef ARC_NO_PASSWD
+#define ARC_PWNAME(p) ((struct passwd*)(p))->pw_name
+#define ARC_GRNAME(g) ((struct group*)(g))->gr_name
+#else
+#define ARC_PWNAME(p) ""
+#define ARC_GRNAME(g) ""
+#endif
 
 /* --owner --group --numeric-owner --mode --mtime on the entry about to be written */
 void
@@ -12,17 +22,25 @@ arc_add_override(struct arc_add* add, struct archive_entry* e) {
   struct arc_override* o = &add->ov;
 
   if(o->set_uid) {
+#ifndef ARC_NO_PASSWD
     struct passwd* pw = o->numeric ? NULL : getpwuid((uid_t)o->uid);
+#else
+    void* pw = NULL;
+#endif
 
     archive_entry_set_uid(e, o->uid);
-    archive_entry_set_uname(e, o->uname ? o->uname : pw ? pw->pw_name : "");
+    archive_entry_set_uname(e, o->uname ? o->uname : pw ? ARC_PWNAME(pw) : "");
   }
 
   if(o->set_gid) {
+#ifndef ARC_NO_PASSWD
     struct group* gr = o->numeric ? NULL : getgrgid((gid_t)o->gid);
+#else
+    void* gr = NULL;
+#endif
 
     archive_entry_set_gid(e, o->gid);
-    archive_entry_set_gname(e, o->gname ? o->gname : gr ? gr->gr_name : "");
+    archive_entry_set_gname(e, o->gname ? o->gname : gr ? ARC_GRNAME(gr) : "");
   }
 
   if(o->numeric) {
