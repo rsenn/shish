@@ -101,6 +101,9 @@
      were wrong relative paths that only the native include path hid. Size of MinSizeRel with every builtin, text:
      461375 with BUILTIN_TAR=ON, 429254 with OFF (tar costs 32121 bytes, libarchive linked dynamically).
      Not done: a full mingw64 link (the bundled zstd fails to configure there, unrelated to tar).
+   * TODO.md, doc/tar-plan.md: tar is done (task docs). Section 23a lists only cpio, zip, pax, ar and the locked seek
+     builtin; tar-plan.md section 0 describes the state now. The open tar defects stay in BUGS because they are true:
+     list "-C" lines, -T with operands, pax with non-UTF-8 names, hard links stored as copies.
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter

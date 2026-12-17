@@ -11,21 +11,22 @@ Design specification: tar has no POSIX page (POSIX.1-2024 standardises `pax`, se
 
 ## 0. Where things stand
 
-`src/builtin/filter/builtin_tar.c` (moved from `extra/` by T1; 736 lines before it, libarchive, `BUILTIN_TAR`):
+`src/builtin/filter/builtin_tar.c` (libarchive, `BUILTIN_TAR`) is finished against GNU tar 1.35 (state of 2026-12-17):
 
-| Aspect | Today |
+| Aspect | Now |
 |---|---|
-| Options | `-c -x -t -v -C -f -0` and the long names of those; nothing else |
-| Format | `pax_restricted` always |
-| Filter chain | **broken**: reads `fd_in->e` and writes `fd_out->e` instead of the chain's buffers |
-| Compression | read side auto-detects; no `-z -j -J -Z -a` for writing |
-| Selection | no `--exclude`, `--no-recursion`, `-T`, `-X`, no wildcards in member names |
-| Extract | `archive_read_extract` with `PERM\|TIME` only; no security flags, no `-k -p -O` |
-| Messages / status | own `tar_error()`; every error is status 2 except a bad archive (1) |
-| Command line | no old style (`tar cvf a.tar d`), `-C` is global instead of positional |
+| Operations | `-c -x -t -r -u -d -A --delete`, old style (`tar cvf a.tar d`), positional `-C` |
+| Format | `-H v7\|ustar\|oldgnu\|gnu\|pax\|posix`, default gnu; compression `-z -j -J -Z -a -I` and `--lzma --lzip --lzop --lz4 --zstd` |
+| Filter chain | reads the archive from the chain or stdin, writes it as step units; `tar -cf - d \| tar -tf -` works |
+| Selection | `--exclude` family, wildcard flags, `-T -X -0`, `--no-recursion`, `-N --newer-mtime`, `--transform`, `--strip-components` |
+| Extract | `arc_ext` (archive_write_disk): leading `/` stripped, `..` and writes through symlinks refused; `-k -U -p -m -O --occurrence` |
+| Create | `-h -P --one-file-system --owner --group --mode --mtime --remove-files -b --totals`; `-r/-u/--delete/-A` rewrite through a temp file |
+| Messages / status | GNU wording, status 0/1/2, "Exiting with failure status due to previous errors", `2>file` honoured |
+| Tests | `tests/builtin-tar.sh`, the tar block of `tests/fixed.sh`, `tests/archive-compat.sh` (GNU tar both ways) |
 
-Measured failures: `tar -cf - d | tar -tf -` says `Can't stat fd -1`; `tar -cf - d | wc -c` prints the
-archive on the terminal and `wc` counts 0; `-z`, `--no-recursion`, `--exclude`, `-T`, `-O` are "invalid option".
+Open: `BUGS` (list `-C` lines, `-T` together with operands, pax with non-UTF-8 names, hard links stored as copies) and the documented
+omissions in `help_tar` (multi-volume, `-g`, `--to-command`, `--checkpoint`, remote archives, `-W`, `--sparse-version`, `--index-file`,
+`--atime-preserve`). The text below is the design as it was when the work started.
 
 ## 0.1 Decisions taken (investigation, reviewed with the Opus advisor)
 
