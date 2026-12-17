@@ -87,6 +87,12 @@
      the s r h H S R flags are accepted. The names are rewritten on create (after the leading "/" is stripped) and on
      extraction (before --strip-components). A bad expression is status 2. Text size 766142.
      tests/fixed.sh: six expressions compared with GNU tar on create, one on extract.
+   * tests/archive-compat.sh: shish tar and GNU tar read each other's archives (task T15). For gnu, ustar, pax and v7
+     both directions are compared as listings and extracted trees (diff -r); gnu and ustar also as the header fields
+     (name, mode, uid, gid, size, mtime, typeflag, linkname, the octal ones as numbers). Each codec (gzip, bzip2, xz,
+     zstd, lz4, lzip, lzop) is written by shish and read by the codec's own program, and read back by shish; GNU's
+     archives are read by shish; lzop is only read by "lzop -dc". Bytes are not compared. Skips when GNU tar or a
+     codec is missing; 0.4 s, so ctest runs it with the other tests/*.sh.
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter
