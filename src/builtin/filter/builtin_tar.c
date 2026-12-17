@@ -77,6 +77,7 @@ struct tar_ctx {
   char* archive_path;  /* archive file path for -f file (points into argv) */
   struct arc_sel sel;  /* pattern selection: includes and excludes */
   struct arc_ext ext;  /* -x: the disk writer and the member being extracted */
+  struct arc_idx idx;  /* -u: the members the archive has */
   struct arc_rewrite rw; /* -r: the old archive being copied to the new one */
   unsigned rewriting : 1; /* -r: archive_path is rewritten through rw */
   unsigned int inc_flags; /* current flags for include patterns */
@@ -170,8 +171,8 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
 /* filter_ops table */
 
 const struct filter_ops tar_ops = {
-    .opts = "cxtrvC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:b:V:",
-    .longopts = "create=c extract=x list=t append=r verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H blocking-factor:=b label:=V totals=\036 remove-files=\037 ignore-failed-read=\032 owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+    .opts = "cxtruvC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:b:V:",
+    .longopts = "create=c extract=x list=t append=r update=u delete=D verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H blocking-factor:=b label:=V totals=\036 remove-files=\037 ignore-failed-read=\032 owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
                 "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
                 "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
@@ -196,7 +197,13 @@ const struct builtin_filter filter_tar = {&tar_ops};
 /* -c, -r: the operands are roots to archive */
 static int
 tar_adds(const struct tar_ctx* t) {
-  return t->mode == 'c' || t->mode == 'r';
+  return t->mode == 'c' || t->mode == 'r' || t->mode == 'u';
+}
+
+/* -r, -u: the archive file is rewritten through a temp file */
+static int
+tar_rewrites(const struct tar_ctx* t) {
+  return t->mode == 'r' || t->mode == 'u' || t->mode == 'D';
 }
 
 /* Minimal error printer. Every tar_error() call site uses %s only, so we
@@ -286,7 +293,7 @@ tar_open_archive(struct tar_ctx* t) {
   tar_error(t, "tar: libarchive not available");
   return -1;
 #else
-  if(t->mode == 'r') {
+  if(tar_rewrites(t)) {
     int bs = (t->bfactor ? t->bfactor : 20) * 512;
 
     if(arc_rewrite_open(&t->rw, &t->io, t->archive_path, bs) != 0) {
@@ -295,9 +302,19 @@ tar_open_archive(struct tar_ctx* t) {
       return -1;
     }
 
+    if(t->mode == 'u' && arc_idx_load(&t->idx, t->archive_path) != 0) {
+      tar_error(t, "tar: %s: Cannot read the archive", t->archive_path);
+      arc_rewrite_abort(&t->rw);
+      return -1;
+    }
+
     t->rewriting = 1;
     t->ar = t->io.ar;
     tar_add_setup(t);
+
+    if(t->mode == 'u')
+      t->add.newer_than = &t->idx;
+
     return 0;
   }
 
@@ -357,6 +374,7 @@ tar_close_archive(struct tar_ctx* t) {
   arc_add_free(&t->add);
   arc_ext_free(&t->ext);
   arc_rewrite_abort(&t->rw);
+  arc_idx_free(&t->idx);
   arc_io_close(&t->io);
   t->ar = NULL;
 
@@ -368,6 +386,14 @@ tar_close_archive(struct tar_ctx* t) {
 }
 
 #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
+/* --delete: an entry stays unless an operand selects it */
+static int
+tar_keep(void* ctx, struct archive_entry* e) {
+  struct tar_ctx* t = ctx;
+
+  return !t->sel_init || arc_sel_match(&t->sel, archive_entry_pathname(e)) <= 0;
+}
+
 /* -c: one slice of work. the unit is what libarchive wrote meanwhile; it is
  * dead as soon as the next step() runs, which clears it first */
 static int
@@ -556,6 +582,8 @@ tar_option(void* ctxv, int ch) {
     case 'x':
     case 't':
     case 'r':
+    case 'u':
+    case 'D':
       if(t->mode) {
         tar_error(t, "tar: You may not specify more than one `-Acdtrux' or `--test-label' option");
         return -1;
@@ -881,17 +909,17 @@ tar_setup(void* ctxv) {
   }
 
   /* -f file: opened before -C, as GNU tar does: a relative name is relative to the caller's directory */
-  if(t->mode == 'r' && (t->comp || t->prog || t->autoc)) {
+  if(tar_rewrites(t) && (t->comp || t->prog || t->autoc)) {
     tar_error(t, "tar: Cannot update compressed archives");
     return -1;
   }
 
-  if(t->mode == 'r' && !t->archive_path) {
+  if(tar_rewrites(t) && !t->archive_path) {
     tar_error(t, "tar: Options '-Aru' are incompatible with '-f -'");
     return -1;
   }
 
-  if(t->archive_path && t->mode != 'r') {
+  if(t->archive_path && !tar_rewrites(t)) {
     int fl = t->mode == 'c' ? O_WRONLY | O_CREAT | O_TRUNC : O_RDONLY;
 
     if((t->afd = open(t->archive_path, fl, 0666)) < 0) {
@@ -947,7 +975,38 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
   }
 
 #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-  if(t->mode == 'r' && !t->rw.done) { /* the old entries first */
+  if(t->mode == 'D') { /* --delete: the old entries minus the selected ones */
+    if(t->finished)
+      return 0;
+
+    if(!t->rw.done) {
+      if(arc_rewrite_step(&t->rw, tar_keep, t) < 0) {
+        tar_error(t, "tar: %s", t->rw.err);
+        t->finished = 1;
+        return 0;
+      }
+
+      return 1;
+    }
+
+    if(t->sel_init) {
+      size_t um = 0;
+      const char* unmatched;
+
+      while((unmatched = arc_sel_unmatched(&t->sel, &um)) != NULL)
+        tar_error(t, "tar: %s: Not found in archive", unmatched);
+    }
+
+    if(t->status >= 2)
+      arc_rewrite_abort(&t->rw);
+    else if(arc_rewrite_finish(&t->rw) != 0)
+      tar_error(t, "tar: %s", t->rw.err);
+
+    t->finished = 1;
+    return 0;
+  }
+
+  if(tar_rewrites(t) && !t->rw.done) { /* the old entries first */
     if(arc_rewrite_step(&t->rw, NULL, NULL) < 0) {
       tar_error(t, "tar: %s", t->rw.err);
       t->finished = 1;
@@ -957,7 +1016,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
     return 1;
   }
 
-  if(t->mode == 'c' || t->mode == 'r')
+  if(tar_adds(t))
     return tar_step_create(t, unit, len);
 
   if(t->mode == 'x') {

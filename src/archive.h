@@ -90,6 +90,24 @@ struct arc_override {
 /* chmod-style CHANGES ("0644", "go-w", "a+rX,u=rw") on mode, no umask. 0 ok, -1 invalid */
 int arc_mode_apply(const char* spec, unsigned* mode, int is_dir);
 
+/* name -> newest mtime of the members of an archive, for -u. open addressing, one name buffer */
+struct arc_idx_slot {
+  size_t off, len;     /* the name in ix->names (len 0: empty slot) */
+  time_t mtime;
+};
+
+struct arc_idx {
+  struct arc_idx_slot* slot;
+  size_t cap, used;    /* cap is a power of two */
+  stralloc names;
+};
+
+size_t arc_idx_hash(const char* name, size_t n);
+int arc_idx_add(struct arc_idx* ix, const char* name, time_t mtime);
+int arc_idx_get(const struct arc_idx* ix, const char* name, time_t* mtime);
+int arc_idx_load(struct arc_idx* ix, const char* path);
+void arc_idx_free(struct arc_idx* ix);
+
 /* rewrite of an archive file: the old one is read, what is kept goes to a temp file
  * NAME.XXXXXX beside it, and arc_rewrite_finish() renames it over the original, so the
  * original is untouched after any failure. compressed archives are refused */
@@ -138,6 +156,7 @@ struct arc_add {
   unsigned open : 1;            /* a root is being walked */
   const char* warn;             /* a message that is no failure ("Removing leading `/' ..."), given once */
   struct arc_override ov;       /* owner, group, mode and mtime of what is written */
+  const struct arc_idx* newer_than; /* -u: only what is newer than the member of that name is written */
   stralloc src;                 /* --remove-files: the source path of the member being copied */
   stralloc dirs;                /* --remove-files: directories written, NUL separated, removed when the root is done */
   unsigned remove : 1;          /* --remove-files: delete what was archived */

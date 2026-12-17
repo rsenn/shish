@@ -60,6 +60,12 @@
      2). A missing archive is created (GNU), a compressed one is "Cannot update compressed archives", "-f -" is
      "Options '-Aru' are incompatible with '-f -'". Text size 756192. tests/fixed.sh: append, create, untouched after
      an unreadable file, no temp file left, -z and -f - refused, format kept.
+   * src/archive/arc_idx_*.c, arc_add_step.c, src/archive.h, src/builtin/filter/builtin_tar.c: -u/--update and --delete
+     (tasks T13b, T13c). -u builds a name -> newest mtime table of the old archive (arc_idx, open addressing over one
+     name buffer) and the create walk writes only files newer than the stored member; a missing archive is created.
+     --delete rewrites the archive without the members the operands select (and what is below them); a name that
+     matches nothing is "Not found in archive", status 2, and the archive is left as it was. Text size 758696.
+     tests/fixed.sh: -u adds exactly the newer file, --delete removes and keeps.
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter

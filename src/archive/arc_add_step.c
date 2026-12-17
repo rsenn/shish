@@ -128,6 +128,13 @@ arc_add_step(struct arc_add* add, size_t budget) {
   if(!add->absolute)
     arc_add_strip(add, e);
 
+  if(add->newer_than) { /* -u: the stored member is as new or newer */
+    time_t m;
+
+    if(arc_idx_get(add->newer_than, archive_entry_pathname(e), &m) && archive_entry_mtime(e) <= m)
+      return 1;
+  }
+
   arc_add_override(add, e);
 
   if(archive_write_header(add->io->ar, e) != ARCHIVE_OK)

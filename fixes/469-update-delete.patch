@@ -1,0 +1,420 @@
+diff --git a/src/archive.h b/src/archive.h
+index ebd7d8de..cb71173e 100644
+--- a/src/archive.h
++++ b/src/archive.h
+@@ -90,6 +90,24 @@ struct arc_override {
+ /* chmod-style CHANGES ("0644", "go-w", "a+rX,u=rw") on mode, no umask. 0 ok, -1 invalid */
+ int arc_mode_apply(const char* spec, unsigned* mode, int is_dir);
+ 
++/* name -> newest mtime of the members of an archive, for -u. open addressing, one name buffer */
++struct arc_idx_slot {
++  size_t off, len;     /* the name in ix->names (len 0: empty slot) */
++  time_t mtime;
++};
++
++struct arc_idx {
++  struct arc_idx_slot* slot;
++  size_t cap, used;    /* cap is a power of two */
++  stralloc names;
++};
++
++size_t arc_idx_hash(const char* name, size_t n);
++int arc_idx_add(struct arc_idx* ix, const char* name, time_t mtime);
++int arc_idx_get(const struct arc_idx* ix, const char* name, time_t* mtime);
++int arc_idx_load(struct arc_idx* ix, const char* path);
++void arc_idx_free(struct arc_idx* ix);
++
+ /* rewrite of an archive file: the old one is read, what is kept goes to a temp file
+  * NAME.XXXXXX beside it, and arc_rewrite_finish() renames it over the original, so the
+  * original is untouched after any failure. compressed archives are refused */
+@@ -138,6 +156,7 @@ struct arc_add {
+   unsigned open : 1;            /* a root is being walked */
+   const char* warn;             /* a message that is no failure ("Removing leading `/' ..."), given once */
+   struct arc_override ov;       /* owner, group, mode and mtime of what is written */
++  const struct arc_idx* newer_than; /* -u: only what is newer than the member of that name is written */
+   stralloc src;                 /* --remove-files: the source path of the member being copied */
+   stralloc dirs;                /* --remove-files: directories written, NUL separated, removed when the root is done */
+   unsigned remove : 1;          /* --remove-files: delete what was archived */
+diff --git a/src/archive/arc_add_step.c b/src/archive/arc_add_step.c
+index ca612a89..e44ba47f 100644
+--- a/src/archive/arc_add_step.c
++++ b/src/archive/arc_add_step.c
+@@ -128,6 +128,13 @@ arc_add_step(struct arc_add* add, size_t budget) {
+   if(!add->absolute)
+     arc_add_strip(add, e);
+ 
++  if(add->newer_than) { /* -u: the stored member is as new or newer */
++    time_t m;
++
++    if(arc_idx_get(add->newer_than, archive_entry_pathname(e), &m) && archive_entry_mtime(e) <= m)
++      return 1;
++  }
++
+   arc_add_override(add, e);
+ 
+   if(archive_write_header(add->io->ar, e) != ARCHIVE_OK)
+diff --git a/src/archive/arc_idx_add.c b/src/archive/arc_idx_add.c
+new file mode 100644
+index 00000000..37bd6fe3
+--- /dev/null
++++ b/src/archive/arc_idx_add.c
+@@ -0,0 +1,71 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include "../../lib/alloc.h"
++#include "../../lib/byte.h"
++#include "../../lib/stralloc.h"
++#include "../../lib/str.h"
++
++/* FNV-1a over the name without trailing slashes */
++size_t
++arc_idx_hash(const char* name, size_t n) {
++  size_t h = 2166136261u, i;
++
++  for(i = 0; i < n; i++)
++    h = (h ^ (unsigned char)name[i]) * 16777619u;
++
++  return h;
++}
++
++static int
++arc_idx_grow(struct arc_idx* ix) {
++  size_t ncap = ix->cap ? ix->cap * 2 : 256, i;
++  struct arc_idx_slot* ns = alloc_zero(ncap * sizeof(*ns));
++
++  if(!ns)
++    return -1;
++
++  for(i = 0; i < ix->cap; i++) {
++    size_t j;
++
++    if(!ix->slot[i].len)
++      continue;
++
++    for(j = arc_idx_hash(ix->names.s + ix->slot[i].off, ix->slot[i].len) & (ncap - 1); ns[j].len; j = (j + 1) & (ncap - 1)) {}
++
++    ns[j] = ix->slot[i];
++  }
++
++  alloc_free(ix->slot);
++  ix->slot = ns;
++  ix->cap = ncap;
++  return 0;
++}
++
++int
++arc_idx_add(struct arc_idx* ix, const char* name, time_t mtime) {
++  size_t n = str_len(name), j;
++
++  while(n > 1 && name[n - 1] == '/')
++    n--;
++
++  if(ix->used * 2 >= ix->cap && arc_idx_grow(ix) != 0)
++    return -1;
++
++  for(j = arc_idx_hash(name, n) & (ix->cap - 1); ix->slot[j].len; j = (j + 1) & (ix->cap - 1))
++    if(ix->slot[j].len == n && byte_equal(ix->names.s + ix->slot[j].off, n, name)) {
++      if(mtime > ix->slot[j].mtime)
++        ix->slot[j].mtime = mtime; /* the newest copy counts */
++
++      return 0;
++    }
++
++  ix->slot[j].off = ix->names.len;
++  ix->slot[j].len = n;
++  ix->slot[j].mtime = mtime;
++  ix->used++;
++  return stralloc_catb(&ix->names, name, n) ? 0 : -1;
++}
++
++#endif
+diff --git a/src/archive/arc_idx_free.c b/src/archive/arc_idx_free.c
+new file mode 100644
+index 00000000..bf8cc3ca
+--- /dev/null
++++ b/src/archive/arc_idx_free.c
+@@ -0,0 +1,16 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include "../../lib/alloc.h"
++#include "../../lib/byte.h"
++#include "../../lib/stralloc.h"
++
++void
++arc_idx_free(struct arc_idx* ix) {
++  alloc_free(ix->slot);
++  stralloc_free(&ix->names);
++  byte_zero(ix, sizeof(*ix));
++}
++
++#endif
+diff --git a/src/archive/arc_idx_get.c b/src/archive/arc_idx_get.c
+new file mode 100644
+index 00000000..f3791987
+--- /dev/null
++++ b/src/archive/arc_idx_get.c
+@@ -0,0 +1,27 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include "../../lib/byte.h"
++#include "../../lib/str.h"
++
++int
++arc_idx_get(const struct arc_idx* ix, const char* name, time_t* mtime) {
++  size_t n = str_len(name), j;
++
++  if(!ix->cap)
++    return 0;
++
++  while(n > 1 && name[n - 1] == '/')
++    n--;
++
++  for(j = arc_idx_hash(name, n) & (ix->cap - 1); ix->slot[j].len; j = (j + 1) & (ix->cap - 1))
++    if(ix->slot[j].len == n && byte_equal(ix->names.s + ix->slot[j].off, n, name)) {
++      *mtime = ix->slot[j].mtime;
++      return 1;
++    }
++
++  return 0;
++}
++
++#endif
+diff --git a/src/archive/arc_idx_load.c b/src/archive/arc_idx_load.c
+new file mode 100644
+index 00000000..891b3765
+--- /dev/null
++++ b/src/archive/arc_idx_load.c
+@@ -0,0 +1,38 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include <archive.h>
++#include <archive_entry.h>
++#include <fcntl.h>
++#include <unistd.h>
++
++/* reads every header of the archive file at path into ix (the data is skipped).
++ * 0 ok, -1 the archive cannot be read. a missing file is an empty index */
++int
++arc_idx_load(struct arc_idx* ix, const char* path) {
++  struct arc_io io = {0};
++  struct archive_entry* e;
++  int fd = open(path, O_RDONLY), r;
++
++  if(fd < 0)
++    return 0;
++
++  if(arc_io_open_read(&io, NULL, fd) != 0) {
++    arc_io_close(&io);
++    close(fd);
++    return -1;
++  }
++
++  while((r = archive_read_next_header(io.ar, &e)) >= ARCHIVE_WARN && r != ARCHIVE_EOF)
++    if(arc_idx_add(ix, archive_entry_pathname(e), archive_entry_mtime(e)) != 0) {
++      r = ARCHIVE_FATAL;
++      break;
++    }
++
++  arc_io_close(&io);
++  close(fd);
++  return r == ARCHIVE_EOF ? 0 : -1;
++}
++
++#endif
+diff --git a/src/builtin/filter/builtin_tar.c b/src/builtin/filter/builtin_tar.c
+index 7961babd..38f3d25e 100644
+--- a/src/builtin/filter/builtin_tar.c
++++ b/src/builtin/filter/builtin_tar.c
+@@ -77,6 +77,7 @@ struct tar_ctx {
+   char* archive_path;  /* archive file path for -f file (points into argv) */
+   struct arc_sel sel;  /* pattern selection: includes and excludes */
+   struct arc_ext ext;  /* -x: the disk writer and the member being extracted */
++  struct arc_idx idx;  /* -u: the members the archive has */
+   struct arc_rewrite rw; /* -r: the old archive being copied to the new one */
+   unsigned rewriting : 1; /* -r: archive_path is rewritten through rw */
+   unsigned int inc_flags; /* current flags for include patterns */
+@@ -170,8 +171,8 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
+ /* filter_ops table */
+ 
+ const struct filter_ops tar_ops = {
+-    .opts = "cxtrvC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:b:V:",
+-    .longopts = "create=c extract=x list=t append=r verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H blocking-factor:=b label:=V totals=\036 remove-files=\037 ignore-failed-read=\032 owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
++    .opts = "cxtruvC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:b:V:",
++    .longopts = "create=c extract=x list=t append=r update=u delete=D verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H blocking-factor:=b label:=V totals=\036 remove-files=\037 ignore-failed-read=\032 owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
+                 "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
+                 "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
+@@ -196,7 +197,13 @@ const struct builtin_filter filter_tar = {&tar_ops};
+ /* -c, -r: the operands are roots to archive */
+ static int
+ tar_adds(const struct tar_ctx* t) {
+-  return t->mode == 'c' || t->mode == 'r';
++  return t->mode == 'c' || t->mode == 'r' || t->mode == 'u';
++}
++
++/* -r, -u: the archive file is rewritten through a temp file */
++static int
++tar_rewrites(const struct tar_ctx* t) {
++  return t->mode == 'r' || t->mode == 'u' || t->mode == 'D';
+ }
+ 
+ /* Minimal error printer. Every tar_error() call site uses %s only, so we
+@@ -286,7 +293,7 @@ tar_open_archive(struct tar_ctx* t) {
+   tar_error(t, "tar: libarchive not available");
+   return -1;
+ #else
+-  if(t->mode == 'r') {
++  if(tar_rewrites(t)) {
+     int bs = (t->bfactor ? t->bfactor : 20) * 512;
+ 
+     if(arc_rewrite_open(&t->rw, &t->io, t->archive_path, bs) != 0) {
+@@ -295,9 +302,19 @@ tar_open_archive(struct tar_ctx* t) {
+       return -1;
+     }
+ 
++    if(t->mode == 'u' && arc_idx_load(&t->idx, t->archive_path) != 0) {
++      tar_error(t, "tar: %s: Cannot read the archive", t->archive_path);
++      arc_rewrite_abort(&t->rw);
++      return -1;
++    }
++
+     t->rewriting = 1;
+     t->ar = t->io.ar;
+     tar_add_setup(t);
++
++    if(t->mode == 'u')
++      t->add.newer_than = &t->idx;
++
+     return 0;
+   }
+ 
+@@ -357,6 +374,7 @@ tar_close_archive(struct tar_ctx* t) {
+   arc_add_free(&t->add);
+   arc_ext_free(&t->ext);
+   arc_rewrite_abort(&t->rw);
++  arc_idx_free(&t->idx);
+   arc_io_close(&t->io);
+   t->ar = NULL;
+ 
+@@ -368,6 +386,14 @@ tar_close_archive(struct tar_ctx* t) {
+ }
+ 
+ #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++/* --delete: an entry stays unless an operand selects it */
++static int
++tar_keep(void* ctx, struct archive_entry* e) {
++  struct tar_ctx* t = ctx;
++
++  return !t->sel_init || arc_sel_match(&t->sel, archive_entry_pathname(e)) <= 0;
++}
++
+ /* -c: one slice of work. the unit is what libarchive wrote meanwhile; it is
+  * dead as soon as the next step() runs, which clears it first */
+ static int
+@@ -556,6 +582,8 @@ tar_option(void* ctxv, int ch) {
+     case 'x':
+     case 't':
+     case 'r':
++    case 'u':
++    case 'D':
+       if(t->mode) {
+         tar_error(t, "tar: You may not specify more than one `-Acdtrux' or `--test-label' option");
+         return -1;
+@@ -881,17 +909,17 @@ tar_setup(void* ctxv) {
+   }
+ 
+   /* -f file: opened before -C, as GNU tar does: a relative name is relative to the caller's directory */
+-  if(t->mode == 'r' && (t->comp || t->prog || t->autoc)) {
++  if(tar_rewrites(t) && (t->comp || t->prog || t->autoc)) {
+     tar_error(t, "tar: Cannot update compressed archives");
+     return -1;
+   }
+ 
+-  if(t->mode == 'r' && !t->archive_path) {
++  if(tar_rewrites(t) && !t->archive_path) {
+     tar_error(t, "tar: Options '-Aru' are incompatible with '-f -'");
+     return -1;
+   }
+ 
+-  if(t->archive_path && t->mode != 'r') {
++  if(t->archive_path && !tar_rewrites(t)) {
+     int fl = t->mode == 'c' ? O_WRONLY | O_CREAT | O_TRUNC : O_RDONLY;
+ 
+     if((t->afd = open(t->archive_path, fl, 0666)) < 0) {
+@@ -947,7 +975,38 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+   }
+ 
+ #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
+-  if(t->mode == 'r' && !t->rw.done) { /* the old entries first */
++  if(t->mode == 'D') { /* --delete: the old entries minus the selected ones */
++    if(t->finished)
++      return 0;
++
++    if(!t->rw.done) {
++      if(arc_rewrite_step(&t->rw, tar_keep, t) < 0) {
++        tar_error(t, "tar: %s", t->rw.err);
++        t->finished = 1;
++        return 0;
++      }
++
++      return 1;
++    }
++
++    if(t->sel_init) {
++      size_t um = 0;
++      const char* unmatched;
++
++      while((unmatched = arc_sel_unmatched(&t->sel, &um)) != NULL)
++        tar_error(t, "tar: %s: Not found in archive", unmatched);
++    }
++
++    if(t->status >= 2)
++      arc_rewrite_abort(&t->rw);
++    else if(arc_rewrite_finish(&t->rw) != 0)
++      tar_error(t, "tar: %s", t->rw.err);
++
++    t->finished = 1;
++    return 0;
++  }
++
++  if(tar_rewrites(t) && !t->rw.done) { /* the old entries first */
+     if(arc_rewrite_step(&t->rw, NULL, NULL) < 0) {
+       tar_error(t, "tar: %s", t->rw.err);
+       t->finished = 1;
+@@ -957,7 +1016,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+     return 1;
+   }
+ 
+-  if(t->mode == 'c' || t->mode == 'r')
++  if(tar_adds(t))
+     return tar_step_create(t, unit, len);
+ 
+   if(t->mode == 'x') {
+diff --git a/tests/fixed.sh b/tests/fixed.sh
+index 5e978036..dfc937f4 100755
+--- a/tests/fixed.sh
++++ b/tests/fixed.sh
+@@ -7399,6 +7399,15 @@ tar: Exiting with failure status due to previous errors" "$M" "tar -t with a mis
+   assert_equal "2" "$("$SHISH_SELF" -c 'cd "$1" && tar -rzf x.tar a 2>/dev/null; echo $?' sh "$AP")" "tar -rz is refused: compressed archives cannot be updated"
+   assert_equal "2" "$("$SHISH_SELF" -c 'tar -rf - a 2>/dev/null </dev/null; echo $?' sh)" "tar -r -f - is refused"
+   assert_equal "75 73 74 61 72 00 30 30" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf u.tar -H ustar a && tar -rf u.tar b' sh "$AP"; dd if="$AP/u.tar" bs=1 skip=257 count=8 2>/dev/null | od -An -tx1 | sed 's/^ //')" "tar -r keeps the format of the archive"
++  ## -u adds only newer files, --delete drops members and keeps the archive when one is missing
++  UP="$TD/up" && mkdir -p "$UP/dd/sub" && echo a >"$UP/a" && echo b >"$UP/b" && touch -d 2020-01-01 "$UP/a" "$UP/b" && echo 1 >"$UP/dd/a" && echo 2 >"$UP/dd/sub/b" && echo 3 >"$UP/dd/c"
++  assert_equal "a b b" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf x.tar a b && touch -d 2021-01-01 b && tar -uf x.tar a b && tar -tf x.tar | tr "\n" " " | sed "s/ $//"' sh "$UP")" "tar -u adds exactly the file that is newer than its member"
++  assert_equal "a" "$("$SHISH_SELF" -c 'cd "$1" && tar -uf fresh.tar a && tar -tf fresh.tar' sh "$UP")" "tar -u creates a missing archive"
++  assert_equal "a b b" "$("$SHISH_SELF" -c 'cd "$1" && tar -uf x.tar a b && tar -tf x.tar | tr "\n" " " | sed "s/ $//"' sh "$UP")" "tar -u twice adds nothing the second time"
++  assert_equal "dd/ dd/c" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf d.tar dd && tar --delete -f d.tar dd/a dd/sub && tar -tf d.tar | tr "\n" " " | sed "s/ $//"' sh "$UP")" "tar --delete removes the selected members and what is below them"
++  cp "$UP/d.tar" "$UP/d0.tar"
++  assert_equal "2" "$("$SHISH_SELF" -c 'cd "$1" && tar --delete -f d.tar nosuch dd/c 2>/dev/null; echo $?' sh "$UP")" "tar --delete of a missing member is status 2"
++  cmp -s "$UP/d.tar" "$UP/d0.tar"; assert_equal "0" "$?" "tar --delete keeps the archive when a member is missing"
+   ## --strip-components=N (hard links included), compared with GNU tar
+   if [ -x /usr/bin/tar ]; then
+     SD="$TD/sc" && mkdir -p "$SD/w/d/sub" && echo a >"$SD/w/d/a" && echo b >"$SD/w/d/sub/b" && ln "$SD/w/d/a" "$SD/w/d/hl" && /usr/bin/tar -cf "$SD/a.tar" -C "$SD/w" d

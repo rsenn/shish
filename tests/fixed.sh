@@ -7399,6 +7399,15 @@ tar: Exiting with failure status due to previous errors" "$M" "tar -t with a mis
   assert_equal "2" "$("$SHISH_SELF" -c 'cd "$1" && tar -rzf x.tar a 2>/dev/null; echo $?' sh "$AP")" "tar -rz is refused: compressed archives cannot be updated"
   assert_equal "2" "$("$SHISH_SELF" -c 'tar -rf - a 2>/dev/null </dev/null; echo $?' sh)" "tar -r -f - is refused"
   assert_equal "75 73 74 61 72 00 30 30" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf u.tar -H ustar a && tar -rf u.tar b' sh "$AP"; dd if="$AP/u.tar" bs=1 skip=257 count=8 2>/dev/null | od -An -tx1 | sed 's/^ //')" "tar -r keeps the format of the archive"
+  ## -u adds only newer files, --delete drops members and keeps the archive when one is missing
+  UP="$TD/up" && mkdir -p "$UP/dd/sub" && echo a >"$UP/a" && echo b >"$UP/b" && touch -d 2020-01-01 "$UP/a" "$UP/b" && echo 1 >"$UP/dd/a" && echo 2 >"$UP/dd/sub/b" && echo 3 >"$UP/dd/c"
+  assert_equal "a b b" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf x.tar a b && touch -d 2021-01-01 b && tar -uf x.tar a b && tar -tf x.tar | tr "\n" " " | sed "s/ $//"' sh "$UP")" "tar -u adds exactly the file that is newer than its member"
+  assert_equal "a" "$("$SHISH_SELF" -c 'cd "$1" && tar -uf fresh.tar a && tar -tf fresh.tar' sh "$UP")" "tar -u creates a missing archive"
+  assert_equal "a b b" "$("$SHISH_SELF" -c 'cd "$1" && tar -uf x.tar a b && tar -tf x.tar | tr "\n" " " | sed "s/ $//"' sh "$UP")" "tar -u twice adds nothing the second time"
+  assert_equal "dd/ dd/c" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf d.tar dd && tar --delete -f d.tar dd/a dd/sub && tar -tf d.tar | tr "\n" " " | sed "s/ $//"' sh "$UP")" "tar --delete removes the selected members and what is below them"
+  cp "$UP/d.tar" "$UP/d0.tar"
+  assert_equal "2" "$("$SHISH_SELF" -c 'cd "$1" && tar --delete -f d.tar nosuch dd/c 2>/dev/null; echo $?' sh "$UP")" "tar --delete of a missing member is status 2"
+  cmp -s "$UP/d.tar" "$UP/d0.tar"; assert_equal "0" "$?" "tar --delete keeps the archive when a member is missing"
   ## --strip-components=N (hard links included), compared with GNU tar
   if [ -x /usr/bin/tar ]; then
     SD="$TD/sc" && mkdir -p "$SD/w/d/sub" && echo a >"$SD/w/d/a" && echo b >"$SD/w/d/sub/b" && ln "$SD/w/d/a" "$SD/w/d/hl" && /usr/bin/tar -cf "$SD/a.tar" -C "$SD/w" d
