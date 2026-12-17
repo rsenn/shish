@@ -64,6 +64,12 @@
        runs in-process (builtins only, see
        <a href="docs/builtins.html">Builtins</a>). See
        <a href="docs/wasm.html">WebAssembly</a>.</p>
+    <p class="fineprint"><b>Archives in and out:</b> <code>fetch</code>
+       (also <code>curl</code>, <code>wget</code>, <code>wput</code>) does GET,
+       POST and PUT over http and https, and <code>tar</code> packs and
+       unpacks, e.g. <code>wget https://host/x.tgz; tar -xzf x.tgz</code> or
+       <code>tar -czf - dir | fetch -T - https://host/up</code>. The browser's
+       CORS rules apply: the server must allow this page's origin.</p>
     <p class="fineprint"><b>Your files persist in this browser</b> (IndexedDB,
        this site only) and are back after a reload. They are saved at each
        prompt and when the shell exits, so closing the tab in the middle of
