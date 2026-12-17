@@ -108,6 +108,8 @@
      "tar: ", parts..., 0) and a small tar_error_end (newline, flush, status 2, quiet filter_run); no %s formatting
      and no private printer any more. Every call site passes its parts: tar_error(t, name, ": Cannot stat: ", msg).
      arc_err and arc_write_err are gone (the -v lines and --totals use buffer_put on fd_err directly).
+   * src/builtin/filter/builtin_tar.c: the boolean members of struct tar_ctx that were still int (verbose, sel_init,
+     null_input, autoc, create_done, walking, opened, started, finished, had_error) are one-bit fields.
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter

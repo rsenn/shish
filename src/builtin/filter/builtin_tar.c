@@ -50,7 +50,7 @@ struct tar_ctx {
   struct arc_add add;  /* -c: the walk of the root being archived */
   struct arc_names names; /* -c: name list reader for -T/--files-from/-0 */
   int mode;            /* 'c' create, 'x' extract, 't' list */
-  int verbose;         /* -v */
+  unsigned verbose : 1;         /* -v */
   int fd;              /* archive fd: -1=stdio, -3=file (path in archive_path), >=0=open fd */
   struct tar_cwd* cwdv; /* array of -C directories with their at positions */
   int ncwd;            /* number of entries in cwdv */
@@ -89,19 +89,19 @@ struct tar_ctx {
   unsigned rewriting : 1; /* -r: archive_path is rewritten through rw */
   unsigned int inc_flags; /* current flags for include patterns */
   unsigned int exc_flags; /* current flags for exclude patterns */
-  int sel_init;        /* whether sel has been initialized */
-  int null_input;      /* -0 / --null : NUL-delimited file list only */
+  unsigned sel_init : 1;        /* whether sel has been initialized */
+  unsigned null_input : 1;      /* -0 / --null : NUL-delimited file list only */
   const char* comp;    /* -z -j -J -Z --zstd ...: libarchive's filter name */
   const char* prog;    /* -I PROG */
-  int autoc;           /* -a: the filter follows the suffix of -f FILE */
+  unsigned autoc : 1;           /* -a: the filter follows the suffix of -f FILE */
   int status;          /* final exit status */
-  int create_done;     /* create: the trailer was written */
-  int walking;         /* create: a root is being walked */
-  int opened;          /* the archive was opened (or failed to) */
+  unsigned create_done : 1;     /* create: the trailer was written */
+  unsigned walking : 1;         /* create: a root is being walked */
+  unsigned opened : 1;          /* the archive was opened (or failed to) */
   int nent;            /* -x/-t: headers read so far */
-  int started;         /* create: started writing */
-  int finished;        /* extract/list: finished reading */
-  int had_error;       /* error flag */
+  unsigned started : 1;         /* create: started writing */
+  unsigned finished : 1;        /* extract/list: finished reading */
+  unsigned had_error : 1;       /* error flag */
   int file_idx;        /* create: index into files for cwd matching */
 };
 
