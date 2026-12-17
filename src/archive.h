@@ -90,6 +90,38 @@ struct arc_override {
 /* chmod-style CHANGES ("0644", "go-w", "a+rX,u=rw") on mode, no umask. 0 ok, -1 invalid */
 int arc_mode_apply(const char* spec, unsigned* mode, int is_dir);
 
+/* rewrite of an archive file: the old one is read, what is kept goes to a temp file
+ * NAME.XXXXXX beside it, and arc_rewrite_finish() renames it over the original, so the
+ * original is untouched after any failure. compressed archives are refused */
+struct arc_rewrite {
+  struct arc_io rd;             /* the old archive */
+  struct arc_io* wr;            /* the new archive (the caller's writer, fd = the temp file) */
+  struct archive_entry* entry;  /* the entry being copied */
+  const char* path;             /* the original */
+  char* tmp;                    /* the temp file */
+  const char* err;              /* what failed */
+  mode_t mode;                  /* the original's permissions, for the new one */
+  int rfd, wfd;
+  unsigned pending : 1;         /* entry is read but not yet copied (the first one) */
+  unsigned open : 1;            /* the data of entry is being copied */
+  unsigned done : 1;            /* the old archive is copied */
+  unsigned renamed : 1;
+};
+
+/* wr is zeroed by the caller; bs is the record size in bytes. a missing path is a new archive.
+ * 0 ok, -1 failed (rw->err; arc_rewrite_abort() cleans up) */
+int arc_rewrite_open(struct arc_rewrite* rw, struct arc_io* wr, const char* path, int bs);
+
+/* copies one header or data block of the old archive; keep (may be NULL) says whether an
+ * entry stays. 1 call again, 0 the old archive is copied, -1 failed */
+int arc_rewrite_step(struct arc_rewrite* rw, int (*keep)(void* ctx, struct archive_entry* e), void* ctx);
+
+/* writes the trailer and renames the temp file over the original. 0 ok, -1 failed */
+int arc_rewrite_finish(struct arc_rewrite* rw);
+
+/* drops the temp file and closes everything. safe after arc_rewrite_finish() and on a zeroed rw */
+void arc_rewrite_abort(struct arc_rewrite* rw);
+
 /* resumable disk -> archive walk: one root at a time (a file or a tree), advanced by
  * arc_add_step() in slices, so a step() never holds more than a slice of one file */
 struct arc_add {

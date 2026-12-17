@@ -77,6 +77,8 @@ struct tar_ctx {
   char* archive_path;  /* archive file path for -f file (points into argv) */
   struct arc_sel sel;  /* pattern selection: includes and excludes */
   struct arc_ext ext;  /* -x: the disk writer and the member being extracted */
+  struct arc_rewrite rw; /* -r: the old archive being copied to the new one */
+  unsigned rewriting : 1; /* -r: archive_path is rewritten through rw */
   unsigned int inc_flags; /* current flags for include patterns */
   unsigned int exc_flags; /* current flags for exclude patterns */
   int sel_init;        /* whether sel has been initialized */
@@ -168,8 +170,8 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
 /* filter_ops table */
 
 const struct filter_ops tar_ops = {
-    .opts = "cxtvC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:b:V:",
-    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H blocking-factor:=b label:=V totals=\036 remove-files=\037 ignore-failed-read=\032 owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+    .opts = "cxtrvC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:b:V:",
+    .longopts = "create=c extract=x list=t append=r verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H blocking-factor:=b label:=V totals=\036 remove-files=\037 ignore-failed-read=\032 owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
                 "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
                 "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
@@ -190,6 +192,12 @@ const struct builtin_filter filter_tar = {&tar_ops};
 
 /* ------------------------------------------------------------------ */
 /* helpers */
+
+/* -c, -r: the operands are roots to archive */
+static int
+tar_adds(const struct tar_ctx* t) {
+  return t->mode == 'c' || t->mode == 'r';
+}
 
 /* Minimal error printer. Every tar_error() call site uses %s only, so we
  * handle just that conversion and emit via write(2, ...) — no stdio. */
@@ -258,12 +266,41 @@ tar_ext_report(struct tar_ctx* t) {
 }
 #endif
 
+#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
+/* the walk of the roots to archive writes to t->io with the options of -c and -r */
+static void
+tar_add_setup(struct tar_ctx* t) {
+  arc_add_init(&t->add, &t->io, &t->sel);
+  t->add.ov = t->ov;
+  t->add.remove = t->remove;
+  t->add.deref = t->deref;
+  t->add.one_fs = t->one_fs;
+  t->add.absolute = t->absolute;
+  t->add.no_recurse = t->no_recurse;
+}
+#endif
+
 static int
 tar_open_archive(struct tar_ctx* t) {
 #if !defined(HAVE_LIBARCHIVE) || !HAVE_LIBARCHIVE
   tar_error(t, "tar: libarchive not available");
   return -1;
 #else
+  if(t->mode == 'r') {
+    int bs = (t->bfactor ? t->bfactor : 20) * 512;
+
+    if(arc_rewrite_open(&t->rw, &t->io, t->archive_path, bs) != 0) {
+      tar_error(t, "tar: %s", t->rw.err);
+      arc_rewrite_abort(&t->rw);
+      return -1;
+    }
+
+    t->rewriting = 1;
+    t->ar = t->io.ar;
+    tar_add_setup(t);
+    return 0;
+  }
+
   if(t->mode == 'c') {
     /* -f FILE writes its fd, otherwise the blocks are the unit of each step (stdout, a chain) */
     if(arc_io_new_write(&t->io) != 0) {
@@ -296,13 +333,7 @@ tar_open_archive(struct tar_ctx* t) {
     }
 
     t->ar = t->io.ar;
-    arc_add_init(&t->add, &t->io, &t->sel);
-    t->add.ov = t->ov;
-    t->add.remove = t->remove;
-    t->add.deref = t->deref;
-    t->add.one_fs = t->one_fs;
-    t->add.absolute = t->absolute;
-    t->add.no_recurse = t->no_recurse;
+    tar_add_setup(t);
     return 0;
   } else {
     /* -f FILE reads its fd, otherwise the archive is the filter input (stdin, a chain) */
@@ -325,6 +356,7 @@ tar_close_archive(struct tar_ctx* t) {
 #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
   arc_add_free(&t->add);
   arc_ext_free(&t->ext);
+  arc_rewrite_abort(&t->rw);
   arc_io_close(&t->io);
   t->ar = NULL;
 
@@ -340,7 +372,7 @@ tar_close_archive(struct tar_ctx* t) {
  * dead as soon as the next step() runs, which clears it first */
 static int
 tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
-  int fdmode = t->afd > 0;
+  int fdmode = t->afd > 0 || t->rewriting;
 
   if(t->create_done)
     return 0;
@@ -374,8 +406,18 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
           path = NULL;
       }
 
-      if(!path && !t->nnames) {
+      if(!path && !t->nnames && t->mode == 'c') {
         tar_error(t, "tar: Cowardly refusing to create an empty archive");
+        t->create_done = 1;
+        break;
+      }
+
+      if(!path && t->rewriting) { /* the new archive replaces the old one only when nothing failed */
+        if(t->status >= 2)
+          arc_rewrite_abort(&t->rw);
+        else if(arc_rewrite_finish(&t->rw) != 0)
+          tar_error(t, "tar: %s", t->rw.err);
+
         t->create_done = 1;
         break;
       }
@@ -513,8 +555,9 @@ tar_option(void* ctxv, int ch) {
     case 'c':
     case 'x':
     case 't':
+    case 'r':
       if(t->mode) {
-        tar_error(t, "tar: only one of -c, -x, -t allowed");
+        tar_error(t, "tar: You may not specify more than one `-Acdtrux' or `--test-label' option");
         return -1;
       }
 
@@ -815,7 +858,7 @@ tar_setup(void* ctxv) {
   t->inc_flags = ARC_SEL_SLASH;
   t->exc_flags = ARC_SEL_WILD | ARC_SEL_SLASH;
 
-  if(t->mode != 'c' && t->paths) { /* -x/-t: the operands name members */
+  if(!tar_adds(t) && t->paths) { /* -x/-t: the operands name members */
     for(; *t->paths; t->paths++)
       if(tar_each(t, *t->paths) != 0)
         return -1;
@@ -823,14 +866,14 @@ tar_setup(void* ctxv) {
     t->paths = NULL;
   }
 
-  if(t->mode != 'c' && t->name_list_path && tar_list_patterns(t, t->name_list_path, 0) != 0)
+  if(!tar_adds(t) && t->name_list_path && tar_list_patterns(t, t->name_list_path, 0) != 0)
     return -1;
 
   if(t->excl_list_path && tar_list_patterns(t, t->excl_list_path, 1) != 0)
     return -1;
 
   /* -c: open the name list reader when operands are not given (-T or stdin) */
-  if(t->mode == 'c' && !t->paths) {
+  if(tar_adds(t) && !t->paths) {
     if(arc_names_open(&t->names, &t->in, t->name_list_path, t->null_input) != 0) {
       tar_error(t, "tar: %s: Cannot open name list", t->name_list_path ? t->name_list_path : "-");
       return -1;
@@ -838,7 +881,17 @@ tar_setup(void* ctxv) {
   }
 
   /* -f file: opened before -C, as GNU tar does: a relative name is relative to the caller's directory */
-  if(t->archive_path) {
+  if(t->mode == 'r' && (t->comp || t->prog || t->autoc)) {
+    tar_error(t, "tar: Cannot update compressed archives");
+    return -1;
+  }
+
+  if(t->mode == 'r' && !t->archive_path) {
+    tar_error(t, "tar: Options '-Aru' are incompatible with '-f -'");
+    return -1;
+  }
+
+  if(t->archive_path && t->mode != 'r') {
     int fl = t->mode == 'c' ? O_WRONLY | O_CREAT | O_TRUNC : O_RDONLY;
 
     if((t->afd = open(t->archive_path, fl, 0666)) < 0) {
@@ -894,7 +947,17 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
   }
 
 #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-  if(t->mode == 'c')
+  if(t->mode == 'r' && !t->rw.done) { /* the old entries first */
+    if(arc_rewrite_step(&t->rw, NULL, NULL) < 0) {
+      tar_error(t, "tar: %s", t->rw.err);
+      t->finished = 1;
+      return 0;
+    }
+
+    return 1;
+  }
+
+  if(t->mode == 'c' || t->mode == 'r')
     return tar_step_create(t, unit, len);
 
   if(t->mode == 'x') {

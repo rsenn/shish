@@ -1,0 +1,540 @@
+diff --git a/src/archive.h b/src/archive.h
+index 713a5cfd..ebd7d8de 100644
+--- a/src/archive.h
++++ b/src/archive.h
+@@ -90,6 +90,38 @@ struct arc_override {
+ /* chmod-style CHANGES ("0644", "go-w", "a+rX,u=rw") on mode, no umask. 0 ok, -1 invalid */
+ int arc_mode_apply(const char* spec, unsigned* mode, int is_dir);
+ 
++/* rewrite of an archive file: the old one is read, what is kept goes to a temp file
++ * NAME.XXXXXX beside it, and arc_rewrite_finish() renames it over the original, so the
++ * original is untouched after any failure. compressed archives are refused */
++struct arc_rewrite {
++  struct arc_io rd;             /* the old archive */
++  struct arc_io* wr;            /* the new archive (the caller's writer, fd = the temp file) */
++  struct archive_entry* entry;  /* the entry being copied */
++  const char* path;             /* the original */
++  char* tmp;                    /* the temp file */
++  const char* err;              /* what failed */
++  mode_t mode;                  /* the original's permissions, for the new one */
++  int rfd, wfd;
++  unsigned pending : 1;         /* entry is read but not yet copied (the first one) */
++  unsigned open : 1;            /* the data of entry is being copied */
++  unsigned done : 1;            /* the old archive is copied */
++  unsigned renamed : 1;
++};
++
++/* wr is zeroed by the caller; bs is the record size in bytes. a missing path is a new archive.
++ * 0 ok, -1 failed (rw->err; arc_rewrite_abort() cleans up) */
++int arc_rewrite_open(struct arc_rewrite* rw, struct arc_io* wr, const char* path, int bs);
++
++/* copies one header or data block of the old archive; keep (may be NULL) says whether an
++ * entry stays. 1 call again, 0 the old archive is copied, -1 failed */
++int arc_rewrite_step(struct arc_rewrite* rw, int (*keep)(void* ctx, struct archive_entry* e), void* ctx);
++
++/* writes the trailer and renames the temp file over the original. 0 ok, -1 failed */
++int arc_rewrite_finish(struct arc_rewrite* rw);
++
++/* drops the temp file and closes everything. safe after arc_rewrite_finish() and on a zeroed rw */
++void arc_rewrite_abort(struct arc_rewrite* rw);
++
+ /* resumable disk -> archive walk: one root at a time (a file or a tree), advanced by
+  * arc_add_step() in slices, so a step() never holds more than a slice of one file */
+ struct arc_add {
+diff --git a/src/archive/arc_rewrite_abort.c b/src/archive/arc_rewrite_abort.c
+new file mode 100644
+index 00000000..9609e08a
+--- /dev/null
++++ b/src/archive/arc_rewrite_abort.c
+@@ -0,0 +1,29 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include <unistd.h>
++#include "../../lib/alloc.h"
++
++void
++arc_rewrite_abort(struct arc_rewrite* rw) {
++  if(rw->wfd > 0)
++    close(rw->wfd);
++
++  if(rw->tmp) {
++    if(!rw->renamed)
++      unlink(rw->tmp);
++
++    alloc_free(rw->tmp);
++  }
++
++  if(rw->rfd > 0)
++    close(rw->rfd);
++
++  arc_io_close(&rw->rd);
++  rw->tmp = NULL;
++  rw->wfd = rw->rfd = -1;
++  rw->done = 1;
++}
++
++#endif
+diff --git a/src/archive/arc_rewrite_finish.c b/src/archive/arc_rewrite_finish.c
+new file mode 100644
+index 00000000..8603c876
+--- /dev/null
++++ b/src/archive/arc_rewrite_finish.c
+@@ -0,0 +1,31 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include <archive.h>
++#include <errno.h>
++#include <stdio.h>
++#include <string.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#include "../../lib/alloc.h"
++
++int
++arc_rewrite_finish(struct arc_rewrite* rw) {
++  int r = 0;
++
++  if(arc_io_finish(rw->wr) != 0) {
++    rw->err = archive_error_string(rw->wr->ar);
++    r = -1;
++  } else if(fchmod(rw->wfd, rw->mode) != 0 || fsync(rw->wfd) != 0 || rename(rw->tmp, rw->path) != 0) {
++    rw->err = strerror(errno);
++    r = -1;
++  } else {
++    rw->renamed = 1;
++  }
++
++  arc_rewrite_abort(rw);
++  return r;
++}
++
++#endif
+diff --git a/src/archive/arc_rewrite_open.c b/src/archive/arc_rewrite_open.c
+new file mode 100644
+index 00000000..328be668
+--- /dev/null
++++ b/src/archive/arc_rewrite_open.c
+@@ -0,0 +1,106 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include <archive.h>
++#include <archive_entry.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#include "../../lib/alloc.h"
++#include "../../lib/byte.h"
++#include "../../lib/str.h"
++
++/* the writer format that keeps an archive's own: "gnu" when it cannot tell */
++static const char*
++arc_rewrite_format(struct archive* ar) {
++  switch(archive_format(ar)) {
++    case ARCHIVE_FORMAT_TAR_USTAR: return "ustar";
++    case ARCHIVE_FORMAT_TAR_PAX_INTERCHANGE:
++    case ARCHIVE_FORMAT_TAR_PAX_RESTRICTED: return "pax";
++    case ARCHIVE_FORMAT_TAR: return "v7";
++    default: return "gnu";
++  }
++}
++
++int
++arc_rewrite_open(struct arc_rewrite* rw, struct arc_io* wr, const char* path, int bs) {
++  size_t n = str_len(path);
++  const char* fmt = "gnu";
++  mode_t mode = 0666 & ~(mode_t)0;
++  struct stat st;
++  int r;
++
++  byte_zero(rw, sizeof(*rw));
++  rw->wr = wr;
++  rw->path = path;
++  rw->rfd = rw->wfd = -1;
++
++  if((rw->rfd = open(path, O_RDONLY)) < 0) {
++    if(errno != ENOENT) {
++      rw->err = strerror(errno);
++      return -1;
++    }
++
++    rw->done = 1; /* GNU creates the archive */
++  } else {
++    if(fstat(rw->rfd, &st) == 0)
++      mode = st.st_mode & 07777;
++
++    if(arc_io_open_read(&rw->rd, NULL, rw->rfd) != 0) {
++      rw->err = "Not a tar archive";
++      return -1;
++    }
++
++    if((r = archive_read_next_header(rw->rd.ar, &rw->entry)) == ARCHIVE_EOF) {
++      rw->done = 1;
++      rw->entry = NULL;
++    } else if(r < ARCHIVE_WARN) {
++      rw->err = archive_error_string(rw->rd.ar);
++      return -1;
++    } else {
++      if(archive_filter_code(rw->rd.ar, 0) != ARCHIVE_FILTER_NONE) {
++        rw->err = "Cannot update compressed archives";
++        return -1;
++      }
++
++      fmt = arc_rewrite_format(rw->rd.ar);
++      rw->pending = 1;
++    }
++  }
++
++  if(!(rw->tmp = alloc(n + 8))) {
++    rw->err = "out of memory";
++    return -1;
++  }
++
++  byte_copy(rw->tmp, n, path);
++  byte_copy(rw->tmp + n, 8, ".XXXXXX");
++
++  if((rw->wfd = mkstemp(rw->tmp)) < 0) {
++    rw->err = strerror(errno);
++    return -1;
++  }
++
++  rw->mode = mode;
++
++  if(arc_io_new_write(wr) != 0) {
++    rw->err = "out of memory";
++    return -1;
++  }
++
++  archive_write_set_bytes_per_block(wr->ar, bs);
++  archive_write_set_bytes_in_last_block(wr->ar, bs);
++
++  if(arc_format_by_name(wr, fmt) != 0 || arc_io_open_write(wr, rw->wfd) != 0) {
++    rw->err = archive_error_string(wr->ar);
++    return -1;
++  }
++
++  return 0;
++}
++
++#endif
+diff --git a/src/archive/arc_rewrite_step.c b/src/archive/arc_rewrite_step.c
+new file mode 100644
+index 00000000..8ef5290f
+--- /dev/null
++++ b/src/archive/arc_rewrite_step.c
+@@ -0,0 +1,70 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include <archive.h>
++#include <archive_entry.h>
++
++int
++arc_rewrite_step(struct arc_rewrite* rw, int (*keep)(void* ctx, struct archive_entry* e), void* ctx) {
++  struct archive* rd = rw->rd.ar;
++  struct archive* wr = rw->wr->ar;
++  int r;
++
++  if(rw->done)
++    return 0;
++
++  if(rw->open) { /* the data of the entry being kept, one block */
++    const void* buf;
++    size_t n;
++    la_int64_t off;
++
++    if((r = archive_read_data_block(rd, &buf, &n, &off)) == ARCHIVE_OK) {
++      if(archive_write_data(wr, buf, n) < 0) {
++        rw->err = archive_error_string(wr);
++        return -1;
++      }
++
++      return 1;
++    }
++
++    rw->open = 0;
++
++    if(r != ARCHIVE_EOF) {
++      rw->err = archive_error_string(rd);
++      return -1;
++    }
++
++    if(archive_write_finish_entry(wr) != ARCHIVE_OK) {
++      rw->err = archive_error_string(wr);
++      return -1;
++    }
++
++    return 1;
++  }
++
++  if(rw->pending)
++    rw->pending = 0;
++  else if((r = archive_read_next_header(rd, &rw->entry)) == ARCHIVE_EOF) {
++    rw->done = 1;
++    return 0;
++  } else if(r < ARCHIVE_WARN) {
++    rw->err = archive_error_string(rd);
++    return -1;
++  }
++
++  if(keep && !keep(ctx, rw->entry)) {
++    archive_read_data_skip(rd);
++    return 1;
++  }
++
++  if(archive_write_header(wr, rw->entry) != ARCHIVE_OK) {
++    rw->err = archive_error_string(wr);
++    return -1;
++  }
++
++  rw->open = 1;
++  return 1;
++}
++
++#endif
+diff --git a/src/builtin/filter/builtin_tar.c b/src/builtin/filter/builtin_tar.c
+index 5916e1ca..7961babd 100644
+--- a/src/builtin/filter/builtin_tar.c
++++ b/src/builtin/filter/builtin_tar.c
+@@ -77,6 +77,8 @@ struct tar_ctx {
+   char* archive_path;  /* archive file path for -f file (points into argv) */
+   struct arc_sel sel;  /* pattern selection: includes and excludes */
+   struct arc_ext ext;  /* -x: the disk writer and the member being extracted */
++  struct arc_rewrite rw; /* -r: the old archive being copied to the new one */
++  unsigned rewriting : 1; /* -r: archive_path is rewritten through rw */
+   unsigned int inc_flags; /* current flags for include patterns */
+   unsigned int exc_flags; /* current flags for exclude patterns */
+   int sel_init;        /* whether sel has been initialized */
+@@ -168,8 +170,8 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
+ /* filter_ops table */
+ 
+ const struct filter_ops tar_ops = {
+-    .opts = "cxtvC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:b:V:",
+-    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H blocking-factor:=b label:=V totals=\036 remove-files=\037 ignore-failed-read=\032 owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
++    .opts = "cxtrvC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:b:V:",
++    .longopts = "create=c extract=x list=t append=r verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H blocking-factor:=b label:=V totals=\036 remove-files=\037 ignore-failed-read=\032 owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
+                 "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
+                 "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
+@@ -191,6 +193,12 @@ const struct builtin_filter filter_tar = {&tar_ops};
+ /* ------------------------------------------------------------------ */
+ /* helpers */
+ 
++/* -c, -r: the operands are roots to archive */
++static int
++tar_adds(const struct tar_ctx* t) {
++  return t->mode == 'c' || t->mode == 'r';
++}
++
+ /* Minimal error printer. Every tar_error() call site uses %s only, so we
+  * handle just that conversion and emit via write(2, ...) — no stdio. */
+ static void
+@@ -258,12 +266,41 @@ tar_ext_report(struct tar_ctx* t) {
+ }
+ #endif
+ 
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++/* the walk of the roots to archive writes to t->io with the options of -c and -r */
++static void
++tar_add_setup(struct tar_ctx* t) {
++  arc_add_init(&t->add, &t->io, &t->sel);
++  t->add.ov = t->ov;
++  t->add.remove = t->remove;
++  t->add.deref = t->deref;
++  t->add.one_fs = t->one_fs;
++  t->add.absolute = t->absolute;
++  t->add.no_recurse = t->no_recurse;
++}
++#endif
++
+ static int
+ tar_open_archive(struct tar_ctx* t) {
+ #if !defined(HAVE_LIBARCHIVE) || !HAVE_LIBARCHIVE
+   tar_error(t, "tar: libarchive not available");
+   return -1;
+ #else
++  if(t->mode == 'r') {
++    int bs = (t->bfactor ? t->bfactor : 20) * 512;
++
++    if(arc_rewrite_open(&t->rw, &t->io, t->archive_path, bs) != 0) {
++      tar_error(t, "tar: %s", t->rw.err);
++      arc_rewrite_abort(&t->rw);
++      return -1;
++    }
++
++    t->rewriting = 1;
++    t->ar = t->io.ar;
++    tar_add_setup(t);
++    return 0;
++  }
++
+   if(t->mode == 'c') {
+     /* -f FILE writes its fd, otherwise the blocks are the unit of each step (stdout, a chain) */
+     if(arc_io_new_write(&t->io) != 0) {
+@@ -296,13 +333,7 @@ tar_open_archive(struct tar_ctx* t) {
+     }
+ 
+     t->ar = t->io.ar;
+-    arc_add_init(&t->add, &t->io, &t->sel);
+-    t->add.ov = t->ov;
+-    t->add.remove = t->remove;
+-    t->add.deref = t->deref;
+-    t->add.one_fs = t->one_fs;
+-    t->add.absolute = t->absolute;
+-    t->add.no_recurse = t->no_recurse;
++    tar_add_setup(t);
+     return 0;
+   } else {
+     /* -f FILE reads its fd, otherwise the archive is the filter input (stdin, a chain) */
+@@ -325,6 +356,7 @@ tar_close_archive(struct tar_ctx* t) {
+ #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
+   arc_add_free(&t->add);
+   arc_ext_free(&t->ext);
++  arc_rewrite_abort(&t->rw);
+   arc_io_close(&t->io);
+   t->ar = NULL;
+ 
+@@ -340,7 +372,7 @@ tar_close_archive(struct tar_ctx* t) {
+  * dead as soon as the next step() runs, which clears it first */
+ static int
+ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+-  int fdmode = t->afd > 0;
++  int fdmode = t->afd > 0 || t->rewriting;
+ 
+   if(t->create_done)
+     return 0;
+@@ -374,12 +406,22 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+           path = NULL;
+       }
+ 
+-      if(!path && !t->nnames) {
++      if(!path && !t->nnames && t->mode == 'c') {
+         tar_error(t, "tar: Cowardly refusing to create an empty archive");
+         t->create_done = 1;
+         break;
+       }
+ 
++      if(!path && t->rewriting) { /* the new archive replaces the old one only when nothing failed */
++        if(t->status >= 2)
++          arc_rewrite_abort(&t->rw);
++        else if(arc_rewrite_finish(&t->rw) != 0)
++          tar_error(t, "tar: %s", t->rw.err);
++
++        t->create_done = 1;
++        break;
++      }
++
+       if(!path) { /* every root is done: the trailer is the last unit */
+         if(arc_io_finish(&t->io) != 0) {
+           tar_error(t, "tar: %s", archive_error_string(t->io.ar));
+@@ -513,8 +555,9 @@ tar_option(void* ctxv, int ch) {
+     case 'c':
+     case 'x':
+     case 't':
++    case 'r':
+       if(t->mode) {
+-        tar_error(t, "tar: only one of -c, -x, -t allowed");
++        tar_error(t, "tar: You may not specify more than one `-Acdtrux' or `--test-label' option");
+         return -1;
+       }
+ 
+@@ -815,7 +858,7 @@ tar_setup(void* ctxv) {
+   t->inc_flags = ARC_SEL_SLASH;
+   t->exc_flags = ARC_SEL_WILD | ARC_SEL_SLASH;
+ 
+-  if(t->mode != 'c' && t->paths) { /* -x/-t: the operands name members */
++  if(!tar_adds(t) && t->paths) { /* -x/-t: the operands name members */
+     for(; *t->paths; t->paths++)
+       if(tar_each(t, *t->paths) != 0)
+         return -1;
+@@ -823,14 +866,14 @@ tar_setup(void* ctxv) {
+     t->paths = NULL;
+   }
+ 
+-  if(t->mode != 'c' && t->name_list_path && tar_list_patterns(t, t->name_list_path, 0) != 0)
++  if(!tar_adds(t) && t->name_list_path && tar_list_patterns(t, t->name_list_path, 0) != 0)
+     return -1;
+ 
+   if(t->excl_list_path && tar_list_patterns(t, t->excl_list_path, 1) != 0)
+     return -1;
+ 
+   /* -c: open the name list reader when operands are not given (-T or stdin) */
+-  if(t->mode == 'c' && !t->paths) {
++  if(tar_adds(t) && !t->paths) {
+     if(arc_names_open(&t->names, &t->in, t->name_list_path, t->null_input) != 0) {
+       tar_error(t, "tar: %s: Cannot open name list", t->name_list_path ? t->name_list_path : "-");
+       return -1;
+@@ -838,7 +881,17 @@ tar_setup(void* ctxv) {
+   }
+ 
+   /* -f file: opened before -C, as GNU tar does: a relative name is relative to the caller's directory */
+-  if(t->archive_path) {
++  if(t->mode == 'r' && (t->comp || t->prog || t->autoc)) {
++    tar_error(t, "tar: Cannot update compressed archives");
++    return -1;
++  }
++
++  if(t->mode == 'r' && !t->archive_path) {
++    tar_error(t, "tar: Options '-Aru' are incompatible with '-f -'");
++    return -1;
++  }
++
++  if(t->archive_path && t->mode != 'r') {
+     int fl = t->mode == 'c' ? O_WRONLY | O_CREAT | O_TRUNC : O_RDONLY;
+ 
+     if((t->afd = open(t->archive_path, fl, 0666)) < 0) {
+@@ -894,7 +947,17 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+   }
+ 
+ #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
+-  if(t->mode == 'c')
++  if(t->mode == 'r' && !t->rw.done) { /* the old entries first */
++    if(arc_rewrite_step(&t->rw, NULL, NULL) < 0) {
++      tar_error(t, "tar: %s", t->rw.err);
++      t->finished = 1;
++      return 0;
++    }
++
++    return 1;
++  }
++
++  if(t->mode == 'c' || t->mode == 'r')
+     return tar_step_create(t, unit, len);
+ 
+   if(t->mode == 'x') {
+diff --git a/tests/fixed.sh b/tests/fixed.sh
+index 233e8d76..5e978036 100755
+--- a/tests/fixed.sh
++++ b/tests/fixed.sh
+@@ -7383,6 +7383,22 @@ tar: Exiting with failure status due to previous errors" "$M" "tar -t with a mis
+     assert_equal "tar: t/f: Warning: Cannot open: Permission denied|0" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf i.tar --ignore-failed-read t 2>&1; echo "|$?"' sh "$RD" | tr -d '\n')" "tar --ignore-failed-read warns and keeps the status"
+     chmod 644 "$RD/t/f"
+   fi
++  ## -r: append through a temp file and a rename
++  AP="$TD/ap" && mkdir -p "$AP" && echo a >"$AP/a" && echo b >"$AP/b" && echo c >"$AP/c"
++  assert_equal "a b c" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf x.tar a && tar -rf x.tar b c && tar -tf x.tar | tr "\n" " " | sed "s/ $//"' sh "$AP")" "tar -rf appends members to an archive"
++  [ -x /usr/bin/tar ] && assert_equal "a b c" "$(/usr/bin/tar -tf "$AP/x.tar" | tr '\n' ' ' | sed 's/ $//')" "GNU tar lists the appended archive"
++  assert_equal "0 a" "$("$SHISH_SELF" -c 'cd "$1" && tar -rf new.tar a; echo "$? $(tar -tf new.tar)"' sh "$AP")" "tar -rf creates a missing archive"
++  cp "$AP/x.tar" "$AP/before.tar"
++  if [ "$(id -u)" != 0 ]; then
++    chmod 000 "$AP/c"
++    assert_equal "2" "$("$SHISH_SELF" -c 'cd "$1" && tar -rf x.tar a c 2>/dev/null; echo $?' sh "$AP")" "tar -rf with an unreadable file is status 2"
++    cmp -s "$AP/x.tar" "$AP/before.tar"; assert_equal "0" "$?" "tar -rf leaves the archive untouched after a failure"
++    assert_equal "x.tar" "$(ls "$AP" | grep '^x\.tar' | tr '\n' ' ' | sed 's/ $//')" "tar -rf leaves no temp file behind"
++    chmod 644 "$AP/c"
++  fi
++  assert_equal "2" "$("$SHISH_SELF" -c 'cd "$1" && tar -rzf x.tar a 2>/dev/null; echo $?' sh "$AP")" "tar -rz is refused: compressed archives cannot be updated"
++  assert_equal "2" "$("$SHISH_SELF" -c 'tar -rf - a 2>/dev/null </dev/null; echo $?' sh)" "tar -r -f - is refused"
++  assert_equal "75 73 74 61 72 00 30 30" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf u.tar -H ustar a && tar -rf u.tar b' sh "$AP"; dd if="$AP/u.tar" bs=1 skip=257 count=8 2>/dev/null | od -An -tx1 | sed 's/^ //')" "tar -r keeps the format of the archive"
+   ## --strip-components=N (hard links included), compared with GNU tar
+   if [ -x /usr/bin/tar ]; then
+     SD="$TD/sc" && mkdir -p "$SD/w/d/sub" && echo a >"$SD/w/d/a" && echo b >"$SD/w/d/sub/b" && ln "$SD/w/d/a" "$SD/w/d/hl" && /usr/bin/tar -cf "$SD/a.tar" -C "$SD/w" d

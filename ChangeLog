@@ -53,6 +53,13 @@
      --totals prints "Total bytes written: N" (the padded size) on stderr; a label is accepted and dropped;
      --ignore-failed-read turns the Cannot open/stat error into a "Warning:" that keeps the status.
      Text size 753431. tests/fixed.sh: one case per option.
+   * src/archive/arc_rewrite_*.c, src/archive.h, src/builtin/filter/builtin_tar.c: arc_rewrite and -r/--append
+     (tasks A11, T13a). The old archive is read and copied, one header or block per step, into NAME.XXXXXX beside it,
+     in the writer format of the old one; the new members follow through the normal create walk; the temp file is
+     renamed over the original only when nothing failed, so the original stays byte-identical after any error (status
+     2). A missing archive is created (GNU), a compressed one is "Cannot update compressed archives", "-f -" is
+     "Options '-Aru' are incompatible with '-f -'". Text size 756192. tests/fixed.sh: append, create, untouched after
+     an unreadable file, no temp file left, -z and -f - refused, format kept.
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter

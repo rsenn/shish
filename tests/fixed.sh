@@ -7383,6 +7383,22 @@ tar: Exiting with failure status due to previous errors" "$M" "tar -t with a mis
     assert_equal "tar: t/f: Warning: Cannot open: Permission denied|0" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf i.tar --ignore-failed-read t 2>&1; echo "|$?"' sh "$RD" | tr -d '\n')" "tar --ignore-failed-read warns and keeps the status"
     chmod 644 "$RD/t/f"
   fi
+  ## -r: append through a temp file and a rename
+  AP="$TD/ap" && mkdir -p "$AP" && echo a >"$AP/a" && echo b >"$AP/b" && echo c >"$AP/c"
+  assert_equal "a b c" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf x.tar a && tar -rf x.tar b c && tar -tf x.tar | tr "\n" " " | sed "s/ $//"' sh "$AP")" "tar -rf appends members to an archive"
+  [ -x /usr/bin/tar ] && assert_equal "a b c" "$(/usr/bin/tar -tf "$AP/x.tar" | tr '\n' ' ' | sed 's/ $//')" "GNU tar lists the appended archive"
+  assert_equal "0 a" "$("$SHISH_SELF" -c 'cd "$1" && tar -rf new.tar a; echo "$? $(tar -tf new.tar)"' sh "$AP")" "tar -rf creates a missing archive"
+  cp "$AP/x.tar" "$AP/before.tar"
+  if [ "$(id -u)" != 0 ]; then
+    chmod 000 "$AP/c"
+    assert_equal "2" "$("$SHISH_SELF" -c 'cd "$1" && tar -rf x.tar a c 2>/dev/null; echo $?' sh "$AP")" "tar -rf with an unreadable file is status 2"
+    cmp -s "$AP/x.tar" "$AP/before.tar"; assert_equal "0" "$?" "tar -rf leaves the archive untouched after a failure"
+    assert_equal "x.tar" "$(ls "$AP" | grep '^x\.tar' | tr '\n' ' ' | sed 's/ $//')" "tar -rf leaves no temp file behind"
+    chmod 644 "$AP/c"
+  fi
+  assert_equal "2" "$("$SHISH_SELF" -c 'cd "$1" && tar -rzf x.tar a 2>/dev/null; echo $?' sh "$AP")" "tar -rz is refused: compressed archives cannot be updated"
+  assert_equal "2" "$("$SHISH_SELF" -c 'tar -rf - a 2>/dev/null </dev/null; echo $?' sh)" "tar -r -f - is refused"
+  assert_equal "75 73 74 61 72 00 30 30" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf u.tar -H ustar a && tar -rf u.tar b' sh "$AP"; dd if="$AP/u.tar" bs=1 skip=257 count=8 2>/dev/null | od -An -tx1 | sed 's/^ //')" "tar -r keeps the format of the archive"
   ## --strip-components=N (hard links included), compared with GNU tar
   if [ -x /usr/bin/tar ]; then
     SD="$TD/sc" && mkdir -p "$SD/w/d/sub" && echo a >"$SD/w/d/a" && echo b >"$SD/w/d/sub/b" && ln "$SD/w/d/a" "$SD/w/d/hl" && /usr/bin/tar -cf "$SD/a.tar" -C "$SD/w" d
