@@ -1,0 +1,249 @@
+diff --git a/src/archive.h b/src/archive.h
+index f5472b60..44f439e2 100644
+--- a/src/archive.h
++++ b/src/archive.h
+@@ -122,6 +122,16 @@ int arc_sel_add(struct arc_sel* sel, const char* pat, int excl, unsigned flags);
+ int arc_sel_match(struct arc_sel* sel, const char* name);
+ const char* arc_sel_unmatched(struct arc_sel* sel, size_t* i);
+ 
++/* one line of a listing, ending in a newline, appended to out.
++ *   ARC_LIST_NAME    d/a
++ *   ARC_LIST_GNU_TV  -rw-r--r-- user/group      2 2026-12-17 02:54 d/a
++ * ugw is the running width of "user/group size" (>= 19, only grows), may be NULL.
++ * 0 ok, -1 out of memory */
++#define ARC_LIST_NAME 0
++#define ARC_LIST_GNU_TV 1
++struct archive_entry;
++int arc_list_line(stralloc* out, struct archive_entry* e, int style, size_t* ugw);
++
+ /* name list reader for -T / --files-from / -0
+  * reads from a filter_in (upstream) or opens path ("-" = the filter input).
+  * delimiter: "\n" (a trailing "\r" is NOT stripped, GNU) or NUL.
+diff --git a/src/archive/arc_list_line.c b/src/archive/arc_list_line.c
+new file mode 100644
+index 00000000..c1f817db
+--- /dev/null
++++ b/src/archive/arc_list_line.c
+@@ -0,0 +1,102 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include <time.h>
++#include <archive_entry.h>
++#include "../../lib/stralloc.h"
++#include "../../lib/str.h"
++#include "../../lib/fmt.h"
++
++/* appends n copies of c */
++static void
++arc_pad(stralloc* out, size_t n, char c) {
++  while(n--)
++    stralloc_catc(out, c);
++}
++
++/* appends one listing line for e, ending in a newline.
++ *
++ *   ARC_LIST_NAME    "d/a\n"
++ *   ARC_LIST_GNU_TV  "-rw-r--r-- user/group      2 2026-12-17 02:54 d/a\n"
++ *                    "d/sl -> a", "d/hl link to d/a" as GNU tar -tv
++ *
++ *   size_t*  ugw  running width of "user/group size", shared by the lines of
++ *                 one listing (minimum 19, only grows); may be NULL */
++int
++arc_list_line(stralloc* out, struct archive_entry* e, int style, size_t* ugw) {
++  const char *name = archive_entry_pathname(e), *s;
++  char num[FMT_ULONG];
++  size_t w = 19, ug = 0, sl;
++  time_t mt;
++  struct tm* tm;
++
++  if(!name)
++    name = "";
++
++  if(style == ARC_LIST_GNU_TV) {
++    const char *user = archive_entry_uname(e), *group = archive_entry_gname(e);
++
++    s = archive_entry_strmode(e);
++    stralloc_catb(out, s, 10);
++    stralloc_catc(out, ' ');
++
++    if(user && *user)
++      ug += str_len(user), stralloc_cats(out, user);
++    else
++      ug += fmt_ulong(num, (unsigned long)archive_entry_uid(e)), stralloc_catulong(out, (unsigned long)archive_entry_uid(e));
++
++    stralloc_catc(out, '/'), ug++;
++
++    if(group && *group)
++      ug += str_len(group), stralloc_cats(out, group);
++    else
++      ug += fmt_ulong(num, (unsigned long)archive_entry_gid(e)), stralloc_catulong(out, (unsigned long)archive_entry_gid(e));
++
++    /* devices show "major,minor" in the size column */
++    if(archive_entry_filetype(e) == AE_IFCHR || archive_entry_filetype(e) == AE_IFBLK) {
++      sl = fmt_ulong(num, (unsigned long)archive_entry_rdevmajor(e));
++      num[sl++] = ',';
++      sl += fmt_ulong(num + sl, (unsigned long)archive_entry_rdevminor(e));
++    } else {
++      sl = fmt_ulonglong(num, (unsigned long long)(archive_entry_size_is_set(e) ? archive_entry_size(e) : 0));
++    }
++
++    if(ugw) {
++      if(*ugw > w)
++        w = *ugw;
++      if(ug + 1 + sl > w)
++        w = ug + 1 + sl;
++      *ugw = w;
++    } else if(ug + 1 + sl > w)
++      w = ug + 1 + sl;
++
++    arc_pad(out, w - ug - sl, ' ');
++    stralloc_catb(out, num, sl);
++    stralloc_catc(out, ' ');
++
++    mt = archive_entry_mtime(e);
++    if((tm = localtime(&mt))) {
++      char ts[32];
++      size_t tl = strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M", tm);
++      stralloc_catb(out, ts, tl);
++    }
++    stralloc_catc(out, ' ');
++  }
++
++  stralloc_cats(out, name);
++
++  if(style == ARC_LIST_GNU_TV) {
++    if(archive_entry_filetype(e) == AE_IFLNK && (s = archive_entry_symlink(e))) {
++      stralloc_cats(out, " -> ");
++      stralloc_cats(out, s);
++    } else if((s = archive_entry_hardlink(e))) {
++      stralloc_cats(out, " link to ");
++      stralloc_cats(out, s);
++    }
++  }
++
++  return stralloc_catc(out, '\n') ? 0 : -1;
++}
++
++#endif
+diff --git a/src/builtin/filter/builtin_tar.c b/src/builtin/filter/builtin_tar.c
+index 19782f33..c8540970 100644
+--- a/src/builtin/filter/builtin_tar.c
++++ b/src/builtin/filter/builtin_tar.c
+@@ -50,6 +50,7 @@ struct tar_ctx {
+   int ncwd;            /* number of entries in cwdv */
+   int cwd_cap;         /* capacity of cwdv */
+   stralloc lb;         /* -t: one listed name plus newline */
++  size_t ugw;          /* -tv: running width of the user/group size column */
+   stralloc pb;         /* -x -C: the member name below the directory */
+   char** paths;        /* create: operands to add (NULL: read the list from stdin) */
+   const char* name_list_path; /* -T/--files-from path ("-" = stdin) */
+@@ -773,84 +774,14 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+     match = t->sel_init ? arc_sel_match(&t->sel, name) > 0 : 1;
+ 
+     if(match) {
+-      if(t->verbose) {
+-        mode_t mode = archive_entry_mode(entry);
+-        int64_t size = archive_entry_size(entry);
+-        time_t mtime = archive_entry_mtime(entry);
+-        struct tm* tm = localtime(&mtime);
+-        static char line[1024];
+-        char ts[32], *w = line, *end = line + sizeof(line) - 1;
+-
+-        strftime(ts, sizeof(ts), "%b %d %H:%M", tm);
+-
+-        /* permissions: 6-digit zero-padded octal */
+-        {
+-          char obuf[FMT_8LONG];
+-          size_t olen = fmt_8long(obuf, (unsigned long)(mode & 0777));
+-
+-          for(size_t z = olen; z < 6 && w < end; z++)
+-            *w++ = '0';
+-
+-          if((size_t)(end - w) >= olen) {
+-            byte_copy(w, olen, obuf);
+-            w += olen;
+-          }
+-        }
+-
+-        if(w < end)
+-          *w++ = ' ';
+-
+-        /* size in decimal */
+-        {
+-          char sbuf[FMT_LONG];
+-          size_t slen = fmt_longlong(sbuf, (int64)size);
+-
+-          if((size_t)(end - w) >= slen) {
+-            byte_copy(w, slen, sbuf);
+-            w += slen;
+-          }
+-        }
+-
+-        if(w < end)
+-          *w++ = ' ';
+-
+-        /* mtime: "%b %d %H:%M" */
+-        {
+-          size_t tlen = str_len(ts);
+-
+-          if((size_t)(end - w) >= tlen) {
+-            byte_copy(w, tlen, ts);
+-            w += tlen;
+-          }
+-        }
+-
+-        if(w < end)
+-          *w++ = ' ';
+-
+-        /* name */
+-        {
+-          size_t nlen = str_len(name);
+-          size_t avail = (size_t)(end - w);
+-          if(nlen > avail)
+-            nlen = avail;
+-          byte_copy(w, nlen, name);
+-          w += nlen;
+-        }
+-
+-        if(w < end)
+-          *w++ = '\n';
+-
+-        *unit = line;
+-        *len = (size_t)(w - line);
+-        return 1;
+-      } else {
+-        t->lb.len = 0;
+-        stralloc_cats(&t->lb, name);
+-        stralloc_catc(&t->lb, '\n');
+-        *unit = t->lb.s;
+-        *len = t->lb.len;
+-        return 1;
++      t->lb.len = 0;
++      if(arc_list_line(&t->lb, entry, t->verbose ? ARC_LIST_GNU_TV : ARC_LIST_NAME, &t->ugw) != 0) {
++        tar_error(t, "tar: out of memory");
++        return -1;
+       }
++      *unit = t->lb.s;
++      *len = t->lb.len;
++      return 1;
+     }
+ 
+     archive_read_data_skip(t->ar);
+diff --git a/tests/fixed.sh b/tests/fixed.sh
+index 23c0b43e..5e2665b7 100755
+--- a/tests/fixed.sh
++++ b/tests/fixed.sh
+@@ -7286,6 +7286,11 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
+   printf 'a\n' >"$TD/exl"
+   assert_equal "d/" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf - -X exl d | tar -tf -' sh "$TD")" "tar -c -X file excludes the listed patterns"
+   assert_equal "2" "$("$SHISH_SELF" -c 'cd "$1" && tar -tf - -T - <a.tar 2>/dev/null; echo $?' sh "$TD" | tail -1)" "tar -t -T - -f - is a usage error"
++  ## -tv prints GNU's line: mode string, user/group, size column that only grows, date, link targets
++  if [ -x /usr/bin/tar ]; then
++    mkdir "$TD/tv" && (cd "$TD/tv" && mkdir -p d/sub && echo a >d/a && head -c 1234567 /dev/zero >d/sub/big && ln -s a d/sl && ln d/a d/hl && /usr/bin/tar -cf ../tv.tar d)
++    assert_equal "$(/usr/bin/tar -tvf "$TD/tv.tar")" "$("$SHISH_SELF" -c 'tar -tvf "$1"' sh "$TD/tv.tar")" "tar -tv lists the same lines as GNU tar"
++  fi
+ fi
+ rm -rf "$TD"
+ 

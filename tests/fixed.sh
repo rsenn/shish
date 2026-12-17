@@ -7286,6 +7286,11 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
   printf 'a\n' >"$TD/exl"
   assert_equal "d/" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf - -X exl d | tar -tf -' sh "$TD")" "tar -c -X file excludes the listed patterns"
   assert_equal "2" "$("$SHISH_SELF" -c 'cd "$1" && tar -tf - -T - <a.tar 2>/dev/null; echo $?' sh "$TD" | tail -1)" "tar -t -T - -f - is a usage error"
+  ## -tv prints GNU's line: mode string, user/group, size column that only grows, date, link targets
+  if [ -x /usr/bin/tar ]; then
+    mkdir "$TD/tv" && (cd "$TD/tv" && mkdir -p d/sub && echo a >d/a && head -c 1234567 /dev/zero >d/sub/big && ln -s a d/sl && ln d/a d/hl && /usr/bin/tar -cf ../tv.tar d)
+    assert_equal "$(/usr/bin/tar -tvf "$TD/tv.tar")" "$("$SHISH_SELF" -c 'tar -tvf "$1"' sh "$TD/tv.tar")" "tar -tv lists the same lines as GNU tar"
+  fi
 fi
 rm -rf "$TD"
 

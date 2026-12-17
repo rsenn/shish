@@ -14,6 +14,12 @@
      descent into a directory root; --recursion clears it. "-T -" with an archive read from stdin is status 2.
      Text size 740265. "-C dir" list lines and -T together with operands are listed in BUGS.
    * tests/fixed.sh: the six T8 cases.
+   * src/archive/arc_list_line.c, src/archive.h, src/builtin/filter/builtin_tar.c: arc_list_line builds one listing
+     line (task A9). ARC_LIST_NAME is "d/a"; ARC_LIST_GNU_TV is GNU's -tv line: mode string, user/group (numeric when
+     the entry has no name), size (major,minor for devices) right-aligned in a running width of at least 19, local
+     date "%Y-%m-%d %H:%M", " -> target" for a symlink and " link to x" for a hard link. tar -t and -tv use it in
+     place of the hand-built line (6-digit octal mode). libc localtime/strftime stay: lib/ has no date formatter.
+     Text size 741136. tests/fixed.sh: -tv equals GNU tar's output on a tree with a symlink and a hard link.
 
 2026-12-16  Roman Senn  <roman.l.senn@gmail.com>
 

@@ -122,6 +122,16 @@ int arc_sel_add(struct arc_sel* sel, const char* pat, int excl, unsigned flags);
 int arc_sel_match(struct arc_sel* sel, const char* name);
 const char* arc_sel_unmatched(struct arc_sel* sel, size_t* i);
 
+/* one line of a listing, ending in a newline, appended to out.
+ *   ARC_LIST_NAME    d/a
+ *   ARC_LIST_GNU_TV  -rw-r--r-- user/group      2 2026-12-17 02:54 d/a
+ * ugw is the running width of "user/group size" (>= 19, only grows), may be NULL.
+ * 0 ok, -1 out of memory */
+#define ARC_LIST_NAME 0
+#define ARC_LIST_GNU_TV 1
+struct archive_entry;
+int arc_list_line(stralloc* out, struct archive_entry* e, int style, size_t* ugw);
+
 /* name list reader for -T / --files-from / -0
  * reads from a filter_in (upstream) or opens path ("-" = the filter input).
  * delimiter: "\n" (a trailing "\r" is NOT stripped, GNU) or NUL.

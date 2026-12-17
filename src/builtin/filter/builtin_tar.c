@@ -50,6 +50,7 @@ struct tar_ctx {
   int ncwd;            /* number of entries in cwdv */
   int cwd_cap;         /* capacity of cwdv */
   stralloc lb;         /* -t: one listed name plus newline */
+  size_t ugw;          /* -tv: running width of the user/group size column */
   stralloc pb;         /* -x -C: the member name below the directory */
   char** paths;        /* create: operands to add (NULL: read the list from stdin) */
   const char* name_list_path; /* -T/--files-from path ("-" = stdin) */
@@ -773,84 +774,14 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
     match = t->sel_init ? arc_sel_match(&t->sel, name) > 0 : 1;
 
     if(match) {
-      if(t->verbose) {
-        mode_t mode = archive_entry_mode(entry);
-        int64_t size = archive_entry_size(entry);
-        time_t mtime = archive_entry_mtime(entry);
-        struct tm* tm = localtime(&mtime);
-        static char line[1024];
-        char ts[32], *w = line, *end = line + sizeof(line) - 1;
-
-        strftime(ts, sizeof(ts), "%b %d %H:%M", tm);
-
-        /* permissions: 6-digit zero-padded octal */
-        {
-          char obuf[FMT_8LONG];
-          size_t olen = fmt_8long(obuf, (unsigned long)(mode & 0777));
-
-          for(size_t z = olen; z < 6 && w < end; z++)
-            *w++ = '0';
-
-          if((size_t)(end - w) >= olen) {
-            byte_copy(w, olen, obuf);
-            w += olen;
-          }
-        }
-
-        if(w < end)
-          *w++ = ' ';
-
-        /* size in decimal */
-        {
-          char sbuf[FMT_LONG];
-          size_t slen = fmt_longlong(sbuf, (int64)size);
-
-          if((size_t)(end - w) >= slen) {
-            byte_copy(w, slen, sbuf);
-            w += slen;
-          }
-        }
-
-        if(w < end)
-          *w++ = ' ';
-
-        /* mtime: "%b %d %H:%M" */
-        {
-          size_t tlen = str_len(ts);
-
-          if((size_t)(end - w) >= tlen) {
-            byte_copy(w, tlen, ts);
-            w += tlen;
-          }
-        }
-
-        if(w < end)
-          *w++ = ' ';
-
-        /* name */
-        {
-          size_t nlen = str_len(name);
-          size_t avail = (size_t)(end - w);
-          if(nlen > avail)
-            nlen = avail;
-          byte_copy(w, nlen, name);
-          w += nlen;
-        }
-
-        if(w < end)
-          *w++ = '\n';
-
-        *unit = line;
-        *len = (size_t)(w - line);
-        return 1;
-      } else {
-        t->lb.len = 0;
-        stralloc_cats(&t->lb, name);
-        stralloc_catc(&t->lb, '\n');
-        *unit = t->lb.s;
-        *len = t->lb.len;
-        return 1;
+      t->lb.len = 0;
+      if(arc_list_line(&t->lb, entry, t->verbose ? ARC_LIST_GNU_TV : ARC_LIST_NAME, &t->ugw) != 0) {
+        tar_error(t, "tar: out of memory");
+        return -1;
       }
+      *unit = t->lb.s;
+      *len = t->lb.len;
+      return 1;
     }
 
     archive_read_data_skip(t->ar);
