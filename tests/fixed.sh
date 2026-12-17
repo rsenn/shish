@@ -7423,6 +7423,18 @@ tar: Exiting with failure status due to previous errors" "$M" "tar -t with a mis
     rm "$DD/t/b"
     assert_equal "$(cd "$DD" && /usr/bin/tar -df x.tar 2>&1 | grep 't/b' | sed 's|^/usr/bin/||')" "$(cd "$DD" && "$SHISH_SELF" -c 'tar -df x.tar' 2>&1 | grep 't/b')" "tar -d of a deleted file says Cannot stat like GNU tar"
   fi
+  ## the cheap rest: --utc, --occurrence, accepted no-ops, --interactive refused, help lists every long option
+  TH=$("$SHISH_SELF" -c 'tar --help' 2>&1)
+  M=
+  for O in absolute-names acls after-date anchored append auto-compress blocking-factor bzip2 catenate check-links compare compress concatenate confirmation create delete dereference diff difference directory exclude exclude-backups exclude-from exclude-vcs extract file files-from format group gunzip gzip hard-dereference ignore-failed-read interactive keep-newer-files keep-old-files label list lz4 lzip lzma lzop mode mtime newer newer-mtime no-anchored no-recursion no-same-owner no-same-permissions no-wildcards no-wildcards-match-slash null numeric-owner occurrence one-file-system overwrite owner preserve-permissions quoting-style recursion remove-files same-owner same-permissions selinux skip-old-files sparse strip-components to-stdout totals touch uncompress ungzip unlink-first update use-compress-program utc verbose warning wildcards wildcards-match-slash xattrs xz zstd ; do case $TH in *"--$O"*) ;; *) M="$M $O" ;; esac; done
+  assert_equal "" "$M" "tar --help mentions every long option"
+  for O in multi-volume listed-incremental to-command checkpoint rsh-command verify sparse-version index-file atime-preserve; do case $TH in *"$O"*) ;; *) M="$M $O" ;; esac; done
+  assert_equal "" "$M" "tar --help names the documented omissions"
+  UD="$TD/ut" && mkdir -p "$UD" && echo a >"$UD/a" && touch -d 2020-05-06T12:34:00Z "$UD/a"
+  assert_equal "2020-05-06 12:34 a" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf u.tar a && tar -tvf u.tar --utc' sh "$UD" | tr -s ' ' | cut -d ' ' -f4-6)" "tar -tv --utc lists UTC times"
+  assert_equal "1" "$("$SHISH_SELF" -c 'cd "$1" && mkdir o && echo second >a && tar -rf u.tar a && echo first >a && tar -cf v.tar a && tar -Af v.tar u.tar && tar -xOf v.tar --occurrence=2 a' sh "$UD" | tr -d '\n' | grep -c .)" "tar -x --occurrence=N prints one member"
+  assert_equal "2" "$("$SHISH_SELF" -c 'tar -cf - -w x 2>/dev/null </dev/null; echo $?' sh)" "tar -w (--interactive) is refused with status 2"
+  assert_equal "0" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf /dev/null --warning=no-all --check-links --quoting-style=literal a; echo $?' sh "$UD")" "tar --warning, --check-links and --quoting-style are accepted"
   ## --strip-components=N (hard links included), compared with GNU tar
   if [ -x /usr/bin/tar ]; then
     SD="$TD/sc" && mkdir -p "$SD/w/d/sub" && echo a >"$SD/w/d/a" && echo b >"$SD/w/d/sub/b" && ln "$SD/w/d/a" "$SD/w/d/hl" && /usr/bin/tar -cf "$SD/a.tar" -C "$SD/w" d

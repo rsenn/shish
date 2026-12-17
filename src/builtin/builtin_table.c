@@ -706,7 +706,7 @@ struct builtin_cmd builtin_table[] = {
     {"lzopcat", &builtin_uncompress, B_DEFAULT, "[file...]", help_uncompress, &uncompress_filter},
 #endif
 #if BUILTIN_TAR
-    {"tar", &builtin_tar, B_DEFAULT, "[-c|-x|-t] [-v] [-C dir] -f file [member...]", help_tar, &filter_tar},
+    {"tar", &builtin_tar, B_DEFAULT, "-c|-x|-t|-r|-u|-d|-A|--delete [-v] [-C dir] -f file [member...]", help_tar, &filter_tar},
 #endif
 #ifndef LIBARCHIVE_NO_GZIP
     {"gunzip", &builtin_uncompress, B_DEFAULT, "[-cdfhk] [file...]", help_uncompress, &compress_filter},

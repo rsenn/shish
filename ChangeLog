@@ -74,6 +74,13 @@
      "NAME: Mode differs", "Mod time differs", "Size differs", "Contents differ", "Symlink differs", "File type
      differs" go to stdout, a missing file is "Warning: Cannot stat: ..." on stderr; any difference is status 1.
      Text size 760933. tests/fixed.sh: the messages compared with GNU tar.
+   * src/builtin/filter/builtin_tar.c, src/archive/arc_list_line.c, src/builtin/builtin_table.c: the cheap options and
+     the documented omissions (task T14). --utc (ARC_LIST_UTC), --occurrence[=N] (the Nth match of a member name,
+     then the archive ends), --warning, --quoting-style and -l/--check-links are accepted and do nothing; -w/
+     --interactive/--confirmation is "not supported", status 2. help_tar lists every option and names the omissions:
+     multi-volume, -g, --to-command, --checkpoint, remote archives, -W, --sparse-version, --index-file,
+     --atime-preserve. The synopsis in the builtin table names the operations. Text size 763374 with the help text.
+     tests/fixed.sh: every long option is in --help, --utc, --occurrence, the refused and accepted ones.
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter

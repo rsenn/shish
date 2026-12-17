@@ -65,6 +65,10 @@ struct tar_ctx {
   int strip;           /* --strip-components */
   const char* format;  /* -H/--format, NULL: gnu */
   struct arc_override ov; /* --owner --group --numeric-owner --mode --mtime */
+  int occur;           /* --occurrence=N: only the Nth match of a member name is used (0: all) */
+  int nseen;           /* --occurrence: matches seen */
+  unsigned occ_done : 1; /* --occurrence: the Nth member is being extracted, then the archive ends */
+  unsigned utc : 1;    /* --utc: -tv times in UTC */
   int bfactor;         /* -b: blocks of 512 bytes per record, 0: default */
   unsigned totals : 1, remove : 1, ignore_fail : 1; /* --totals --remove-files --ignore-failed-read */
   unsigned deref : 1, absolute : 1, one_fs : 1; /* -h, -P, --one-file-system */
@@ -171,8 +175,8 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
 /* filter_ops table */
 
 const struct filter_ops tar_ops = {
-    .opts = "cxtruAdvC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:b:V:",
-    .longopts = "create=c extract=x list=t append=r update=u delete=D catenate=A concatenate=A diff=d compare=d difference=d verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H blocking-factor:=b label:=V totals=\036 remove-files=\037 ignore-failed-read=\032 owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+    .opts = "cxtruAdvlwC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:b:V:",
+    .longopts = "create=c extract=x list=t append=r update=u delete=D catenate=A concatenate=A diff=d compare=d difference=d warning:=K utc=E occurrence?=F quoting-style:=G check-links=l interactive=w confirmation=w verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H blocking-factor:=b label:=V totals=\036 remove-files=\037 ignore-failed-read=\032 owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
                 "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
                 "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
@@ -752,6 +756,23 @@ tar_option(void* ctxv, int ch) {
     case 'O': t->to_stdout = 1; break;
     case 'H': t->format = shell_optarg; break;
     case 'h': t->deref = 1; break;
+    case 'K': case 'G': case 'l': break; /* --warning, --quoting-style, --check-links: accepted, no effect */
+    case 'E': t->utc = 1; break;
+    case 'F': {
+      unsigned u = 1;
+      size_t n = shell_optarg ? scan_uint(shell_optarg, &u) : 0;
+
+      if(shell_optarg && (!n || shell_optarg[n] || !u)) {
+        tar_error(t, "tar: %s: Invalid number for --occurrence", shell_optarg);
+        return -1;
+      }
+
+      t->occur = (int)u;
+      break;
+    }
+    case 'w':
+      tar_error(t, "tar: --interactive: not supported");
+      return -1;
     case 'V': break; /* the label is accepted; the writers have no place for it */
     case '\036': t->totals = 1; break;
     case '\037': t->remove = 1; break;
@@ -1188,6 +1209,9 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
     if(t->ext.open) { /* the data of the member, one block */
       arc_ext_data(&t->ext);
       tar_ext_report(t);
+
+      if(!t->ext.open && t->occ_done)
+        t->finished = 1;
       *unit = t->ext.ulen ? (const char*)t->ext.ubuf : "";
       *len = t->ext.ulen;
       return 1;
@@ -1226,6 +1250,11 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
       return 1;
 
     match = t->sel_init ? arc_sel_match(&t->sel, name) > 0 : 1;
+
+    if(match && t->occur && ++t->nseen != t->occur)
+      match = 0; /* --occurrence=N: the Nth member of that name only */
+    else if(match && t->occur)
+      t->occ_done = 1;
 
     if(match) {
       if(!arc_ext_begin(&t->ext, entry))
@@ -1292,7 +1321,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
 
     if(match) {
       t->lb.len = 0;
-      if(arc_list_line(&t->lb, entry, t->verbose ? ARC_LIST_GNU_TV : ARC_LIST_NAME, &t->ugw) != 0) {
+      if(arc_list_line(&t->lb, entry, (t->verbose ? ARC_LIST_GNU_TV : ARC_LIST_NAME) | (t->utc ? ARC_LIST_UTC : 0), &t->ugw) != 0) {
         tar_error(t, "tar: out of memory");
         return -1;
       }
@@ -1342,23 +1371,47 @@ tar_status(void* ctxv) {
 
 /* help text used by the builtin table */
 
-const char help_tar[] = "    Create, extract, or list tar archives with automatic compression detection.\n"
-                        "\n"
-                        "    -c              create archive\n"
-                        "    -x              extract archive\n"
-                        "    -t              list archive contents\n"
-                        "    -v              verbose (with -t shows permissions/size/date)\n"
-                        "    -C dir          change to directory before operation\n"
-                        "    -f file         archive file ('-' for stdio)\n"
-                        "    -z -j -J -Z     compress with gzip, bzip2, xz, compress (also --gzip --bzip2 --xz --compress)\n"
-                        "    --lzma --lzip --lzop --lz4 --zstd   compress with that codec\n"
-                        "    -a              pick the compression from the suffix of -f (.tar.gz, .tgz, .txz, ...)\n"
-                        "    -I prog         compress through the command prog\n"
-                        "                    (reading detects the compression by itself; the options are accepted)\n"
-                        "    -0              read NUL-terminated file list from stdin (with -c)\n"
-                        "    member...       members to extract/list (default all)\n"
-                        "\n"
-                        "    Examples:\n"
-                        "      tar -cf archive.tar dir/\n"
-                        "      tar -xf archive.tar.gz\n"
-                        "      find . -print0 | tar -c0f archive.tar\n";
+const char help_tar[] =
+    "    Create, extract, list and update tar archives (libarchive, GNU tar 1.35 behaviour).\n"
+    "\n"
+    "    Main operation (one of):\n"
+    "    -c --create  -x --extract  -t --list  -r --append  -u --update  -d --diff --compare --difference\n"
+    "    -A --catenate --concatenate  --delete\n"
+    "\n"
+    "    Files and names:\n"
+    "    -f file         archive ('-' for stdio); -C dir --directory  directory, applies to the operands that follow\n"
+    "    -T file --files-from=file   read names from file ('-' with -c: the input); -0 --null  NUL separated\n"
+    "    -X file --exclude-from=file   patterns to exclude;  --exclude=pat  --exclude-vcs  --exclude-backups\n"
+    "    --wildcards --no-wildcards --anchored --no-anchored --wildcards-match-slash --no-wildcards-match-slash\n"
+    "    --recursion --no-recursion   descend into directories (default) or archive the directory alone\n"
+    "    -h --dereference   follow symlinks;  --hard-dereference  accepted (hard links are stored as copies)\n"
+    "    --one-file-system  stay on one file system;  -P --absolute-names  keep a leading / and ../\n"
+    "    -N date --newer=date --after-date=date --newer-mtime=date   only files newer than a date or ./file\n"
+    "    --strip-components=N   drop N leading name components on extraction\n"
+    "\n"
+    "    Archive:\n"
+    "    -H format --format=format   v7 ustar oldgnu gnu pax posix (default gnu);  --xattrs --acls --selinux  force pax\n"
+    "    -b N --blocking-factor=N   record of N 512-byte blocks (default 20);  -V label --label=label  accepted\n"
+    "    -z --gzip --gunzip --ungzip  -j --bzip2  -J --xz  -Z --compress --uncompress  --lzma --lzip --lzop --lz4 --zstd\n"
+    "    -a --auto-compress   codec from the suffix of -f;  -I prog --use-compress-program=prog   (reading detects it)\n"
+    "    --owner=name|N --group=name|N --numeric-owner --mode=changes --mtime=date|@N   override on create\n"
+    "    --remove-files  delete what was archived;  --totals  byte count on stderr;  --ignore-failed-read  warn only\n"
+    "\n"
+    "    Extraction:\n"
+    "    -k --keep-old-files  --skip-old-files  --keep-newer-files  --overwrite (default)  -U --unlink-first\n"
+    "    -p --same-permissions --preserve-permissions  --no-same-permissions  --same-owner  --no-same-owner\n"
+    "    -m --touch  -O --to-stdout   data of the members to stdout;  --occurrence[=N]  the Nth match only\n"
+    "\n"
+    "    Output:\n"
+    "    -v --verbose  names (-tv: GNU long line);  --utc  times of -tv in UTC\n"
+    "    --warning=name  --quoting-style=style  -l --check-links  -S --sparse   accepted, no effect\n"
+    "    -w --interactive --confirmation   not supported (status 2)\n"
+    "\n"
+    "    Not implemented (documented omissions): multi-volume (-M -L), -g --listed-incremental, --to-command,\n"
+    "    --checkpoint*, --rsh-command and host:file archives, -W --verify, --sparse-version, --index-file,\n"
+    "    --atime-preserve, --transform, -s.  Exit status 0 ok, 1 differences or changed files, 2 fatal.\n"
+    "\n"
+    "    Examples:\n"
+    "      tar -cf archive.tar dir/\n"
+    "      tar -xf archive.tar.gz --strip-components=1\n"
+    "      find . -print0 | tar -c0f archive.tar\n";

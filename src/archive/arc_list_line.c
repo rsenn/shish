@@ -34,6 +34,10 @@ arc_list_line(stralloc* out, struct archive_entry* e, int style, size_t* ugw) {
   if(!name)
     name = "";
 
+  int utc = style & ARC_LIST_UTC;
+
+  style &= ~ARC_LIST_UTC;
+
   if(style == ARC_LIST_GNU_TV) {
     const char *user = archive_entry_uname(e), *group = archive_entry_gname(e);
 
@@ -76,7 +80,7 @@ arc_list_line(stralloc* out, struct archive_entry* e, int style, size_t* ugw) {
     stralloc_catc(out, ' ');
 
     mt = archive_entry_mtime(e);
-    if((tm = localtime(&mt))) {
+    if((tm = utc ? gmtime(&mt) : localtime(&mt))) {
       char ts[32];
       size_t tl = strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M", tm);
       stralloc_catb(out, ts, tl);

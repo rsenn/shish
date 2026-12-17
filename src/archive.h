@@ -272,6 +272,7 @@ void arc_ext_free(struct arc_ext* ext);
  * 0 ok, -1 out of memory */
 #define ARC_LIST_NAME 0
 #define ARC_LIST_GNU_TV 1
+#define ARC_LIST_UTC 0x100 /* or'ed into the style: times in UTC */
 
 int arc_list_line(stralloc* out, struct archive_entry* e, int style, size_t* ugw);
 
