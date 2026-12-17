@@ -1,0 +1,720 @@
+diff --git a/src/archive.h b/src/archive.h
+index 754dca68..7423eb94 100644
+--- a/src/archive.h
++++ b/src/archive.h
+@@ -251,11 +251,6 @@ struct arc_ext {
+   unsigned to_unit : 1;         /* -O: the data goes to ubuf/ulen, nothing is written to disk */
+ };
+ 
+-/* prints "who: name: msg" (the parts that are not NULL) to fd 2 in one write and raises
+- * *status to level: 0 ok, 1 files differ or changed, 2 fatal. returns level */
+-int arc_write_err(const char* s, size_t n);
+-int arc_err(int* status, int level, const char* who, const char* name, const char* msg);
+-
+ /* --transform 's/re/repl/[gixN]': a list applied to member names in turn */
+ struct arc_xform_item {
+   struct dfa d;
+diff --git a/src/archive/arc_err.c b/src/archive/arc_err.c
+deleted file mode 100644
+index 5f387354..00000000
+--- a/src/archive/arc_err.c
++++ /dev/null
+@@ -1,53 +0,0 @@
+-#include "../archive.h"
+-
+-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
+-
+-#include "../fdtable.h"
+-#include "../../lib/buffer.h"
+-#include "../../lib/byte.h"
+-#include "../../lib/str.h"
+-
+-int
+-arc_err(int* status, int level, const char* who, const char* name, const char* msg) {
+-  char buf[1024];
+-  const char* part[3];
+-  size_t pos = 0, i;
+-
+-  part[0] = who;
+-  part[1] = name;
+-  part[2] = msg;
+-
+-  for(i = 0; i < 3; i++) {
+-    size_t n, sep = pos ? 2 : 0;
+-
+-    if(!part[i])
+-      continue;
+-
+-    if(sep + 1 > sizeof(buf) - 1 - pos) /* no room left, keep the newline */
+-      break;
+-
+-    n = str_len(part[i]);
+-
+-    if(n > sizeof(buf) - 2 - pos - sep)
+-      n = sizeof(buf) - 2 - pos - sep;
+-
+-    if(sep) {
+-      buf[pos++] = ':';
+-      buf[pos++] = ' ';
+-    }
+-
+-    byte_copy(buf + pos, n, part[i]);
+-    pos += n;
+-  }
+-
+-  buf[pos++] = '\n';
+-
+-  arc_write_err(buf, pos);
+-
+-  if(level > *status)
+-    *status = level;
+-
+-  return level;
+-}
+-
+-#endif
+diff --git a/src/archive/arc_write_err.c b/src/archive/arc_write_err.c
+deleted file mode 100644
+index 53a53052..00000000
+--- a/src/archive/arc_write_err.c
++++ /dev/null
+@@ -1,15 +0,0 @@
+-#include "../archive.h"
+-
+-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
+-
+-#include "../fdtable.h"
+-#include "../../lib/buffer.h"
+-
+-/* n bytes to the shell's stderr (fd 2 as redirected by 2>file), flushed */
+-int
+-arc_write_err(const char* s, size_t n) {
+-  buffer_put(fd_err->w, s, n);
+-  return buffer_flush(fd_err->w);
+-}
+-
+-#endif
+diff --git a/src/builtin/filter/builtin_tar.c b/src/builtin/filter/builtin_tar.c
+index 6c42d82b..b2b23aa4 100644
+--- a/src/builtin/filter/builtin_tar.c
++++ b/src/builtin/filter/builtin_tar.c
+@@ -23,7 +23,7 @@
+ #include <archive_entry.h>
+ #endif
+ 
+-#include <stdarg.h>
++#include "../../../lib/buffer.h"
+ #include "../../../lib/stralloc.h"
+ #include <errno.h>
+ #include <fcntl.h>
+@@ -226,38 +226,17 @@ tar_rewrites(const struct tar_ctx* t) {
+   return t->mode == 'r' || t->mode == 'u' || t->mode == 'D' || t->mode == 'A';
+ }
+ 
+-/* Minimal error printer. Every tar_error() call site uses %s only, so we
+- * handle just that conversion and emit via write(2, ...) — no stdio. */
+-static void
+-tar_error(struct tar_ctx* t, const char* fmt, ...) {
+-  char buf[1024];
+-  size_t pos = 0;
+-  va_list ap;
+-  va_start(ap, fmt);
+-
+-  for(const char* f = fmt; *f && pos < sizeof(buf) - 1; f++) {
+-    if(*f == '%' && f[1] == 's') {
+-      const char* s;
+-
+-      if(!(s = va_arg(ap, const char*)))
+-        s = "(null)";
++/* "tar: " and the parts, one buffer_putm_internal() to stderr (fd 2 as redirected), then the end:
++ * the newline, status 2, and the filter's own error mark so filter_run stays quiet */
++#define tar_error(t, ...) (buffer_putm_internal(fd_err->w, "tar: ", __VA_ARGS__, (char*)0), tar_error_end(t))
+ 
+-      size_t slen = str_len(s), avail = sizeof(buf) - 1 - pos;
++static void
++tar_error_end(struct tar_ctx* t) {
++  buffer_putnlflush(fd_err->w);
+ 
+-      if(slen > avail)
+-        slen = avail;
++  if(t->status < 2)
++    t->status = 2;
+ 
+-      byte_copy(buf + pos, slen, s);
+-      pos += slen;
+-      f++; /* skip 's' */
+-    } else {
+-      buf[pos++] = *f;
+-    }
+-  }
+-
+-  va_end(ap);
+-  buf[pos] = '\0';
+-  arc_err(&t->status, 2, NULL, NULL, buf);
+   t->in.err_msg = ""; /* an option or setup failure was reported: filter_run stays quiet */
+ }
+ 
+@@ -269,7 +248,8 @@ tar_vline(struct tar_ctx* t, int to_unit, const char** unit, size_t* len) {
+     *unit = t->lb.s;
+     *len = t->lb.len;
+   } else {
+-    arc_write_err(t->lb.s, t->lb.len);
++    buffer_put(fd_err->w, t->lb.s, t->lb.len);
++    buffer_flush(fd_err->w);
+   }
+ }
+ 
+@@ -278,7 +258,7 @@ static void
+ tar_warn(struct tar_ctx* t, const char* msg) {
+   int st = t->status;
+ 
+-  tar_error(t, "tar: %s", msg);
++  tar_error(t, msg);
+   t->status = st;
+ }
+ 
+@@ -289,7 +269,7 @@ tar_ext_report(struct tar_ctx* t) {
+     tar_warn(t, t->ext.warn);
+ 
+   if(t->ext.err)
+-    tar_error(t, "tar: %s: %s", t->ext.nb.s, t->ext.err);
++    tar_error(t, t->ext.nb.s, ": ", t->ext.err);
+ }
+ #endif
+ 
+@@ -311,20 +291,20 @@ tar_add_setup(struct tar_ctx* t) {
+ static int
+ tar_open_archive(struct tar_ctx* t) {
+ #if !defined(HAVE_LIBARCHIVE) || !HAVE_LIBARCHIVE
+-  tar_error(t, "tar: libarchive not available");
++  tar_error(t, "libarchive not available");
+   return -1;
+ #else
+   if(tar_rewrites(t)) {
+     int bs = (t->bfactor ? t->bfactor : 20) * 512;
+ 
+     if(arc_rewrite_open(&t->rw, &t->io, t->archive_path, bs) != 0) {
+-      tar_error(t, "tar: %s", t->rw.err);
++      tar_error(t, t->rw.err);
+       arc_rewrite_abort(&t->rw);
+       return -1;
+     }
+ 
+     if(t->mode == 'u' && arc_idx_load(&t->idx, t->archive_path) != 0) {
+-      tar_error(t, "tar: %s: Cannot read the archive", t->archive_path);
++      tar_error(t, t->archive_path, ": Cannot read the archive");
+       arc_rewrite_abort(&t->rw);
+       return -1;
+     }
+@@ -342,7 +322,7 @@ tar_open_archive(struct tar_ctx* t) {
+   if(t->mode == 'c') {
+     /* -f FILE writes its fd, otherwise the blocks are the unit of each step (stdout, a chain) */
+     if(arc_io_new_write(&t->io) != 0) {
+-      tar_error(t, "tar: archive_write_new failed");
++      tar_error(t, "archive_write_new failed");
+       return -1;
+     }
+ 
+@@ -357,14 +337,14 @@ tar_open_archive(struct tar_ctx* t) {
+       }
+ 
+       if(arc_format_by_name(&t->io, t->format) != 0) {
+-        tar_error(t, "tar: %s: Invalid archive format", t->format);
++        tar_error(t, t->format, ": Invalid archive format");
+         arc_io_close(&t->io);
+         return -1;
+       }
+ 
+       if((t->prog ? arc_filter_by_program(&t->io, t->prog) : cn ? arc_filter_by_name(&t->io, cn) : 0) != 0 ||
+          arc_io_open_write(&t->io, t->afd > 0 ? t->afd : -1) != 0) {
+-        tar_error(t, "tar: %s", archive_error_string(t->io.ar));
++        tar_error(t, archive_error_string(t->io.ar));
+         arc_io_close(&t->io);
+         return -1;
+       }
+@@ -376,7 +356,7 @@ tar_open_archive(struct tar_ctx* t) {
+   } else {
+     /* -f FILE reads its fd, otherwise the archive is the filter input (stdin, a chain) */
+     if(arc_io_open_read(&t->io, t->afd > 0 ? NULL : &t->in, t->afd) != 0) {
+-      tar_error(t, "tar: open archive failed: %s", t->io.ar ? archive_error_string(t->io.ar) : "out of memory");
++      tar_error(t, "open archive failed: ", (t->io.ar ? archive_error_string(t->io.ar) : "out of memory"));
+       arc_io_close(&t->io);
+       return -1;
+     }
+@@ -449,7 +429,7 @@ tar_diff(struct tar_ctx* t, struct archive_entry* e, const char** unit, size_t*
+   if(lstat(t->pb.s, &st) != 0) {
+     int st0 = t->status;
+ 
+-    tar_error(t, "tar: %s: Warning: Cannot stat: %s", name, strerror(errno));
++    tar_error(t, name, ": Warning: Cannot stat: ", strerror(errno));
+     t->status = st0 < 1 ? 1 : st0;
+     archive_read_data_skip(t->ar);
+     return;
+@@ -543,7 +523,7 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+   int base_fd = tar_open_cwd();
+ 
+   if(base_fd < 0) {
+-    tar_error(t, "tar: %s", strerror(errno));
++    tar_error(t, strerror(errno));
+     t->status = 1;
+     return 0;
+   }
+@@ -559,7 +539,7 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+       } else {
+         int r = arc_names_next(&t->names, &path, &path_len);
+         if(r < 0) {
+-          tar_error(t, "tar: name list read error");
++          tar_error(t, "name list read error");
+           t->status = 1;
+           return -1;
+         }
+@@ -568,7 +548,7 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+       }
+ 
+       if(!path && !t->nnames && t->mode == 'c') {
+-        tar_error(t, "tar: Cowardly refusing to create an empty archive");
++        tar_error(t, "Cowardly refusing to create an empty archive");
+         t->create_done = 1;
+         break;
+       }
+@@ -577,7 +557,7 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+         if(t->status >= 2)
+           arc_rewrite_abort(&t->rw);
+         else if(arc_rewrite_finish(&t->rw) != 0)
+-          tar_error(t, "tar: %s", t->rw.err);
++          tar_error(t, t->rw.err);
+ 
+         t->create_done = 1;
+         break;
+@@ -585,7 +565,7 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+ 
+       if(!path) { /* every root is done: the trailer is the last unit */
+         if(arc_io_finish(&t->io) != 0) {
+-          tar_error(t, "tar: %s", archive_error_string(t->io.ar));
++          tar_error(t, archive_error_string(t->io.ar));
+           t->status = 1;
+         }
+ 
+@@ -600,7 +580,8 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+             n = 21 + fmt_ulonglong(nb + 21, (w + bs - 1) / bs * bs);
+           }
+           nb[n++] = '\n';
+-          arc_write_err(nb, n);
++          buffer_put(fd_err->w, nb, n);
++          buffer_flush(fd_err->w);
+         }
+ 
+         t->create_done = 1;
+@@ -617,7 +598,7 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+ 
+         tar_fchdir(base_fd);
+         if(cwd_idx >= 0 && chdir(t->cwdv[cwd_idx].dir) != 0) {
+-          tar_error(t, "tar: cannot chdir to %s: %s", t->cwdv[cwd_idx].dir, strerror(errno));
++          tar_error(t, "cannot chdir to ", t->cwdv[cwd_idx].dir, ": ", strerror(errno));
+           t->status = 2;
+           t->file_idx++;
+           continue;
+@@ -627,7 +608,7 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+       t->nnames++;
+ 
+       if(arc_add_path(&t->add, path) != 0) {
+-        tar_error(t, "tar: %s: Cannot stat: %s", path, strerror(archive_errno(t->add.da) ? archive_errno(t->add.da) : ENOENT));
++        tar_error(t, path, ": Cannot stat: ", (strerror(archive_errno(t->add.da) ? archive_errno(t->add.da) : ENOENT)));
+         t->file_idx++;
+         continue;
+       }
+@@ -642,7 +623,7 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+         t->walking = 0;
+         break;
+       case -1:
+-        tar_error(t, "tar: %s", t->add.err);
++        tar_error(t, t->add.err);
+         tar_fchdir(base_fd);
+         t->walking = 0;
+         break;
+@@ -653,13 +634,12 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+           if(t->ignore_fail) { /* a warning: the status stays */
+             int st = t->status;
+ 
+-            tar_error(t, "tar: %s: Warning: Cannot %s: %s", t->add.errname ? t->add.errname : t->add.root,
+-                      t->add.errname ? "open" : "stat", e);
++            tar_error(t, (t->add.errname ? t->add.errname : t->add.root), ": Warning: Cannot ", (t->add.errname ? "open" : "stat"), ": ", e);
+             t->status = st;
+           } else if(t->add.errname)
+-            tar_error(t, "tar: %s: Cannot open: %s", t->add.errname, e);
++            tar_error(t, t->add.errname, ": Cannot open: ", e);
+           else
+-            tar_error(t, "tar: %s: Cannot stat: %s", t->add.root, e);
++            tar_error(t, t->add.root, ": Cannot stat: ", e);
+         }
+ 
+         if(t->add.warn)
+@@ -722,7 +702,7 @@ tar_option(void* ctxv, int ch) {
+     case 'A':
+     case 'd':
+       if(t->mode) {
+-        tar_error(t, "tar: You may not specify more than one `-Acdtrux' or `--test-label' option");
++        tar_error(t, "You may not specify more than one `-Acdtrux' or `--test-label' option");
+         return -1;
+       }
+ 
+@@ -735,7 +715,7 @@ tar_option(void* ctxv, int ch) {
+         int ncap = t->cwd_cap ? t->cwd_cap * 2 : 4;
+         struct tar_cwd* nv = alloc_re(t->cwdv, ncap * sizeof(struct tar_cwd));
+         if(!nv) {
+-          tar_error(t, "tar: out of memory");
++          tar_error(t, "out of memory");
+           return -1;
+         }
+         t->cwdv = nv;
+@@ -780,7 +760,7 @@ tar_option(void* ctxv, int ch) {
+       const char* err;
+ 
+       if(arc_xform_add(&t->xf, shell_optarg, &err) != 0) {
+-        tar_error(t, "tar: %s: %s", shell_optarg, err);
++        tar_error(t, shell_optarg, ": ", err);
+         return -1;
+       }
+ 
+@@ -791,7 +771,7 @@ tar_option(void* ctxv, int ch) {
+       size_t n = shell_optarg ? scan_uint(shell_optarg, &u) : 0;
+ 
+       if(shell_optarg && (!n || shell_optarg[n] || !u)) {
+-        tar_error(t, "tar: %s: Invalid number for --occurrence", shell_optarg);
++        tar_error(t, shell_optarg, ": Invalid number for --occurrence");
+         return -1;
+       }
+ 
+@@ -799,7 +779,7 @@ tar_option(void* ctxv, int ch) {
+       break;
+     }
+     case 'w':
+-      tar_error(t, "tar: --interactive: not supported");
++      tar_error(t, "--interactive: not supported");
+       return -1;
+     case 'V': break; /* the label is accepted; the writers have no place for it */
+     case '\036': t->totals = 1; break;
+@@ -810,7 +790,7 @@ tar_option(void* ctxv, int ch) {
+       size_t n = scan_uint(shell_optarg, &u);
+ 
+       if(!n || shell_optarg[n] || !u || u > 128) {
+-        tar_error(t, "tar: %s: Invalid blocking factor", shell_optarg);
++        tar_error(t, shell_optarg, ": Invalid blocking factor");
+         return -1;
+       }
+ 
+@@ -827,18 +807,18 @@ tar_option(void* ctxv, int ch) {
+         else t->ov.gid = u, t->ov.set_gid = 1;
+ #ifdef ARC_NO_PASSWD
+       } else if(1) {
+-        tar_error(t, "tar: %s: Invalid %s (only numbers here)", shell_optarg, is_uid ? "owner" : "group");
++        tar_error(t, shell_optarg, ": Invalid ", (is_uid ? "owner" : "group"), " (only numbers here)");
+         return -1;
+ #else
+       } else if(is_uid) {
+         struct passwd* pw = getpwnam(shell_optarg);
+ 
+-        if(!pw) { tar_error(t, "tar: %s: Invalid owner", shell_optarg); return -1; }
++        if(!pw) { tar_error(t, shell_optarg, ": Invalid owner"); return -1; }
+         t->ov.uid = pw->pw_uid, t->ov.set_uid = 1, t->ov.uname = shell_optarg;
+       } else {
+         struct group* gr = getgrnam(shell_optarg);
+ 
+-        if(!gr) { tar_error(t, "tar: %s: Invalid group", shell_optarg); return -1; }
++        if(!gr) { tar_error(t, shell_optarg, ": Invalid group"); return -1; }
+         t->ov.gid = gr->gr_gid, t->ov.set_gid = 1, t->ov.gname = shell_optarg;
+ #endif
+       }
+@@ -849,7 +829,7 @@ tar_option(void* ctxv, int ch) {
+       unsigned m = 0;
+ 
+       if(arc_mode_apply(shell_optarg, &m, 0) != 0) {
+-        tar_error(t, "tar: %s: Invalid mode given", shell_optarg);
++        tar_error(t, shell_optarg, ": Invalid mode given");
+         return -1;
+       }
+ 
+@@ -858,7 +838,7 @@ tar_option(void* ctxv, int ch) {
+     }
+     case 'y':
+       if(tar_date(shell_optarg, &t->ov.mtime) != 0) {
+-        tar_error(t, "tar: %s: Invalid date format", shell_optarg);
++        tar_error(t, shell_optarg, ": Invalid date format");
+         return -1;
+       }
+ 
+@@ -871,7 +851,7 @@ tar_option(void* ctxv, int ch) {
+       time_t when;
+ 
+       if(tar_date(shell_optarg, &when) != 0) {
+-        tar_error(t, "tar: %s: Invalid date format", shell_optarg);
++        tar_error(t, shell_optarg, ": Invalid date format");
+         return -1;
+       }
+ 
+@@ -887,7 +867,7 @@ tar_option(void* ctxv, int ch) {
+       size_t n = scan_uint(shell_optarg, &u);
+ 
+       if(!n || shell_optarg[n] || u > 65535) {
+-        tar_error(t, "tar: %s: Invalid number for --strip-components", shell_optarg);
++        tar_error(t, shell_optarg, ": Invalid number for --strip-components");
+         return -1;
+       }
+ 
+@@ -945,7 +925,7 @@ tar_option(void* ctxv, int ch) {
+ 
+     case 'z': case 'j': case 'J': case 'Z': case 'a': case 'I': case 1: case 2: case 3: case 4: case 5:
+       if(t->comp || t->prog || t->autoc) {
+-        tar_error(t, "tar: You may not specify more than one `-Ijzz' option");
++        tar_error(t, "You may not specify more than one `-Ijzz' option");
+         return -1;
+       }
+ 
+@@ -958,7 +938,7 @@ tar_option(void* ctxv, int ch) {
+                 : ch == 2 ? "lzip" : ch == 3 ? "lzop" : ch == 4 ? "lz4" : "zstd";
+ 
+       break;
+-    default: tar_error(t, "tar: usage: tar [-c|-x|-t] [-v] [-C dir] -f file [member...]"); return -1;
++    default: tar_error(t, "usage: tar [-c|-x|-t] [-v] [-C dir] -f file [member...]"); return -1;
+   }
+ 
+   return 0;
+@@ -977,7 +957,7 @@ tar_each(void* ctxv, const char* src) {
+       t->sel_init = 1;
+     }
+     if(arc_sel_add(&t->sel, src, 0, t->inc_flags) != 0) {
+-      tar_error(t, "tar: out of memory");
++      tar_error(t, "out of memory");
+       return -1;
+     }
+   }
+@@ -995,12 +975,12 @@ tar_list_patterns(struct tar_ctx* t, const char* path, int excl) {
+   int r;
+ 
+   if(str_equal(path, "-")) { /* the filter input is not initialised yet, and -f - would read it too */
+-    tar_error(t, "tar: Options '-T -' and '-f -' both read stdin");
++    tar_error(t, "Options '-T -' and '-f -' both read stdin");
+     return -1;
+   }
+ 
+   if(arc_names_open(&n, &t->in, path, t->null_input) != 0) {
+-    tar_error(t, "tar: %s: Cannot open: %s", path, strerror(errno));
++    tar_error(t, path, ": Cannot open: ", strerror(errno));
+     return -1;
+   }
+ 
+@@ -1018,7 +998,12 @@ tar_list_patterns(struct tar_ctx* t, const char* path, int excl) {
+   arc_names_close(&n);
+ 
+   if(r < 0) {
+-    tar_error(t, r == -2 ? "tar: out of memory" : "tar: %s: read error", path);
++    {
++      if(r == -2)
++        tar_error(t, "out of memory");
++      else
++        tar_error(t, path, ": read error");
++    }
+     return -1;
+   }
+ 
+@@ -1033,7 +1018,7 @@ tar_setup(void* ctxv) {
+   struct tar_ctx* t = (struct tar_ctx*)ctxv;
+ 
+   if(!t->mode || t->fd == -2) {
+-    tar_error(t, "tar: usage: tar [-c|-x|-t] [-v] [-C dir] -f file [member...]");
++    tar_error(t, "usage: tar [-c|-x|-t] [-v] [-C dir] -f file [member...]");
+     return -1;
+   }
+ 
+@@ -1041,7 +1026,7 @@ tar_setup(void* ctxv) {
+ 
+   if(t->pax_attrs) { /* extended attributes need the pax format */
+     if(t->format && !str_equal(t->format, "pax") && !str_equal(t->format, "posix")) {
+-      tar_error(t, "tar: --xattrs, --acls and --selinux are not supported for the %s format", t->format);
++      tar_error(t, "--xattrs, --acls and --selinux are not supported for the ", t->format, " format");
+       return -1;
+     }
+ 
+@@ -1073,19 +1058,19 @@ tar_setup(void* ctxv) {
+   /* -c: open the name list reader when operands are not given (-T or stdin) */
+   if(tar_adds(t) && !t->paths) {
+     if(arc_names_open(&t->names, &t->in, t->name_list_path, t->null_input) != 0) {
+-      tar_error(t, "tar: %s: Cannot open name list", t->name_list_path ? t->name_list_path : "-");
++      tar_error(t, (t->name_list_path ? t->name_list_path : "-"), ": Cannot open name list");
+       return -1;
+     }
+   }
+ 
+   /* -f file: opened before -C, as GNU tar does: a relative name is relative to the caller's directory */
+   if(tar_rewrites(t) && (t->comp || t->prog || t->autoc)) {
+-    tar_error(t, "tar: Cannot update compressed archives");
++    tar_error(t, "Cannot update compressed archives");
+     return -1;
+   }
+ 
+   if(tar_rewrites(t) && !t->archive_path) {
+-    tar_error(t, "tar: Options '-Aru' are incompatible with '-f -'");
++    tar_error(t, "Options '-Aru' are incompatible with '-f -'");
+     return -1;
+   }
+ 
+@@ -1093,7 +1078,7 @@ tar_setup(void* ctxv) {
+     int fl = t->mode == 'c' ? O_WRONLY | O_CREAT | O_TRUNC : O_RDONLY;
+ 
+     if((t->afd = open(t->archive_path, fl, 0666)) < 0) {
+-      tar_error(t, "tar: %s: %s", t->archive_path, strerror(errno));
++      tar_error(t, t->archive_path, ": ", strerror(errno));
+       t->afd = 0;
+       return -1;
+     }
+@@ -1108,7 +1093,7 @@ tar_setup(void* ctxv) {
+     int e = stat(cwd, &st) != 0 ? errno : S_ISDIR(st.st_mode) ? 0 : ENOTDIR;
+ 
+     if(e) {
+-      tar_error(t, "tar: cannot chdir to %s: %s", cwd, strerror(e));
++      tar_error(t, "cannot chdir to ", cwd, ": ", strerror(e));
+       return -1;
+     }
+   }
+@@ -1151,7 +1136,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+ 
+     if(!t->rw.done) {
+       if(arc_rewrite_step(&t->rw, NULL, NULL) < 0) {
+-        tar_error(t, "tar: %s", t->rw.err);
++        tar_error(t, t->rw.err);
+         t->finished = 1;
+         return 0;
+       }
+@@ -1161,7 +1146,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+ 
+     if(t->paths && *t->paths) {
+       if(arc_rewrite_next(&t->rw, *t->paths) != 0)
+-        tar_error(t, "tar: %s: %s", *t->paths, t->rw.err);
++        tar_error(t, *t->paths, ": ", t->rw.err);
+ 
+       t->paths++;
+       return 1;
+@@ -1170,7 +1155,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+     if(t->status >= 2)
+       arc_rewrite_abort(&t->rw);
+     else if(arc_rewrite_finish(&t->rw) != 0)
+-      tar_error(t, "tar: %s", t->rw.err);
++      tar_error(t, t->rw.err);
+ 
+     t->finished = 1;
+     return 0;
+@@ -1182,7 +1167,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+ 
+     if(!t->rw.done) {
+       if(arc_rewrite_step(&t->rw, tar_keep, t) < 0) {
+-        tar_error(t, "tar: %s", t->rw.err);
++        tar_error(t, t->rw.err);
+         t->finished = 1;
+         return 0;
+       }
+@@ -1195,13 +1180,13 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+       const char* unmatched;
+ 
+       while((unmatched = arc_sel_unmatched(&t->sel, &um)) != NULL)
+-        tar_error(t, "tar: %s: Not found in archive", unmatched);
++        tar_error(t, unmatched, ": Not found in archive");
+     }
+ 
+     if(t->status >= 2)
+       arc_rewrite_abort(&t->rw);
+     else if(arc_rewrite_finish(&t->rw) != 0)
+-      tar_error(t, "tar: %s", t->rw.err);
++      tar_error(t, t->rw.err);
+ 
+     t->finished = 1;
+     return 0;
+@@ -1209,7 +1194,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+ 
+   if(tar_rewrites(t) && !t->rw.done) { /* the old entries first */
+     if(arc_rewrite_step(&t->rw, NULL, NULL) < 0) {
+-      tar_error(t, "tar: %s", t->rw.err);
++      tar_error(t, t->rw.err);
+       t->finished = 1;
+       return 0;
+     }
+@@ -1231,7 +1216,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+ 
+     if(!t->ext.dw && arc_ext_init(&t->ext, t->ar, t->ncwd > 0 ? t->cwdv[t->ncwd - 1].dir : NULL,
+                                   t->xflags) != 0) {
+-      tar_error(t, "tar: out of memory");
++      tar_error(t, "out of memory");
+       return -1;
+     }
+ 
+@@ -1255,7 +1240,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+ 
+     if((r = archive_read_next_header(t->ar, &entry)) == ARCHIVE_EOF) {
+       if(!t->nent && archive_filter_bytes(t->ar, -1) == 0) {
+-        tar_error(t, "tar: empty archive file");
++        tar_error(t, "empty archive file");
+         t->status = 1;
+       }
+ 
+@@ -1263,7 +1248,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+         size_t um = 0;
+         const char* unmatched;
+         while((unmatched = arc_sel_unmatched(&t->sel, &um)) != NULL) {
+-          tar_error(t, "tar: %s: Not found in archive", unmatched);
++          tar_error(t, unmatched, ": Not found in archive");
+           t->status = 2;
+         }
+       }
+@@ -1275,7 +1260,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+     t->nent++;
+ 
+     if(r != ARCHIVE_OK) {
+-      tar_error(t, "tar: read header failed: %s", archive_error_string(t->ar));
++      tar_error(t, "read header failed: ", archive_error_string(t->ar));
+       t->status = 1;
+       t->finished = 1;
+       return 0;
+@@ -1318,7 +1303,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+ 
+     if((r = archive_read_next_header(t->ar, &entry)) == ARCHIVE_EOF) {
+       if(!t->nent && archive_filter_bytes(t->ar, -1) == 0) {
+-        tar_error(t, "tar: empty archive file");
++        tar_error(t, "empty archive file");
+         t->status = 1;
+       }
+ 
+@@ -1326,7 +1311,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+         size_t um = 0;
+         const char* unmatched;
+         while((unmatched = arc_sel_unmatched(&t->sel, &um)) != NULL) {
+-          tar_error(t, "tar: %s: Not found in archive", unmatched);
++          tar_error(t, unmatched, ": Not found in archive");
+           t->status = 2;
+         }
+       }
+@@ -1338,7 +1323,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+     t->nent++;
+ 
+     if(r != ARCHIVE_OK) {
+-      tar_error(t, "tar: read header failed: %s", archive_error_string(t->ar));
++      tar_error(t, "read header failed: ", archive_error_string(t->ar));
+       t->status = 1;
+       t->finished = 1;
+       return 0;
+@@ -1357,7 +1342,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+     if(match) {
+       t->lb.len = 0;
+       if(arc_list_line(&t->lb, entry, (t->verbose ? ARC_LIST_GNU_TV : ARC_LIST_NAME) | (t->utc ? ARC_LIST_UTC : 0), &t->ugw) != 0) {
+-        tar_error(t, "tar: out of memory");
++        tar_error(t, "out of memory");
+         return -1;
+       }
+       *unit = t->lb.s;
+@@ -1380,7 +1365,7 @@ tar_finish(void* ctxv) {
+   struct tar_ctx* t = (struct tar_ctx*)ctxv;
+ 
+   if(t->status == 2 && t->opened) /* GNU: once, after the last error */
+-    arc_err(&t->status, 2, "tar", NULL, "Exiting with failure status due to previous errors");
++    tar_error(t, "Exiting with failure status due to previous errors");
+ 
+   tar_close_archive(t);
+   arc_names_close(&t->names);

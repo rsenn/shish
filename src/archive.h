@@ -251,11 +251,6 @@ struct arc_ext {
   unsigned to_unit : 1;         /* -O: the data goes to ubuf/ulen, nothing is written to disk */
 };
 
-/* prints "who: name: msg" (the parts that are not NULL) to fd 2 in one write and raises
- * *status to level: 0 ok, 1 files differ or changed, 2 fatal. returns level */
-int arc_write_err(const char* s, size_t n);
-int arc_err(int* status, int level, const char* who, const char* name, const char* msg);
-
 /* --transform 's/re/repl/[gixN]': a list applied to member names in turn */
 struct arc_xform_item {
   struct dfa d;

@@ -104,6 +104,10 @@
    * TODO.md, doc/tar-plan.md: tar is done (task docs). Section 23a lists only cpio, zip, pax, ar and the locked seek
      builtin; tar-plan.md section 0 describes the state now. The open tar defects stay in BUGS because they are true:
      list "-C" lines, -T with operands, pax with non-UTF-8 names, hard links stored as copies.
+   * src/builtin/filter/builtin_tar.c, src/archive.h: tar_error is a macro over buffer_putm_internal(fd_err->w,
+     "tar: ", parts..., 0) and a small tar_error_end (newline, flush, status 2, quiet filter_run); no %s formatting
+     and no private printer any more. Every call site passes its parts: tar_error(t, name, ": Cannot stat: ", msg).
+     arc_err and arc_write_err are gone (the -v lines and --totals use buffer_put on fd_err directly).
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter
