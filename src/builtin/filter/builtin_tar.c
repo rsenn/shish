@@ -171,8 +171,8 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
 /* filter_ops table */
 
 const struct filter_ops tar_ops = {
-    .opts = "cxtruAvC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:b:V:",
-    .longopts = "create=c extract=x list=t append=r update=u delete=D catenate=A concatenate=A verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H blocking-factor:=b label:=V totals=\036 remove-files=\037 ignore-failed-read=\032 owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+    .opts = "cxtruAdvC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:b:V:",
+    .longopts = "create=c extract=x list=t append=r update=u delete=D catenate=A concatenate=A diff=d compare=d difference=d verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H blocking-factor:=b label:=V totals=\036 remove-files=\037 ignore-failed-read=\032 owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
                 "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
                 "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
@@ -394,6 +394,119 @@ tar_keep(void* ctx, struct archive_entry* e) {
   return !t->sel_init || arc_sel_match(&t->sel, archive_entry_pathname(e)) <= 0;
 }
 
+/* -d: "NAME: what differs" on stdout, status 1 */
+static void
+tar_dmsg(struct tar_ctx* t, const char* name, const char* msg) {
+  stralloc_cats(&t->lb, name);
+  stralloc_cats(&t->lb, ": ");
+  stralloc_cats(&t->lb, msg);
+  stralloc_catc(&t->lb, '\n');
+
+  if(t->status < 1)
+    t->status = 1;
+}
+
+/* -d: compares one member with the file system below -C. the data is read in blocks */
+static void
+tar_diff(struct tar_ctx* t, struct archive_entry* e, const char** unit, size_t* len) {
+  const char* name = archive_entry_pathname(e);
+  struct stat st;
+  int type = (int)archive_entry_filetype(e);
+
+  t->lb.len = 0;
+  t->pb.len = 0;
+
+  if(t->ncwd > 0) {
+    stralloc_cats(&t->pb, t->cwdv[t->ncwd - 1].dir);
+    stralloc_catc(&t->pb, '/');
+  }
+
+  stralloc_cats(&t->pb, name);
+  stralloc_nul(&t->pb);
+
+  if(lstat(t->pb.s, &st) != 0) {
+    int st0 = t->status;
+
+    tar_error(t, "tar: %s: Warning: Cannot stat: %s", name, strerror(errno));
+    t->status = st0 < 1 ? 1 : st0;
+    archive_read_data_skip(t->ar);
+    return;
+  }
+
+  if((unsigned)type != (st.st_mode & S_IFMT)) {
+    tar_dmsg(t, name, "File type differs");
+    archive_read_data_skip(t->ar);
+    goto out;
+  }
+
+  if(type == AE_IFLNK) {
+    char target[4096];
+    ssize_t n = readlink(t->pb.s, target, sizeof(target) - 1);
+    const char* want = archive_entry_symlink(e);
+
+    if(n < 0 || !want || (size_t)n != str_len(want) || !byte_equal(target, (size_t)n, want))
+      tar_dmsg(t, name, "Symlink differs");
+  } else {
+    if((archive_entry_perm(e) & 07777) != (st.st_mode & 07777))
+      tar_dmsg(t, name, "Mode differs");
+
+    if(type != AE_IFDIR && archive_entry_mtime(e) != st.st_mtime) /* a directory's own time moves with its entries */
+      tar_dmsg(t, name, "Mod time differs");
+
+    if(type == AE_IFREG) {
+      if(archive_entry_size(e) != (int64_t)st.st_size) {
+        tar_dmsg(t, name, "Size differs");
+      } else if(st.st_size > 0) {
+        int fd = open(t->pb.s, O_RDONLY);
+        char fbuf[16384];
+        const void* b;
+        size_t n;
+        la_int64_t off;
+        int differ = 0;
+
+        if(fd < 0) {
+          tar_dmsg(t, name, "Cannot open");
+        } else {
+          while(!differ && archive_read_data_block(t->ar, &b, &n, &off) == ARCHIVE_OK) {
+            const char* p = b;
+
+            while(n && !differ) {
+              size_t c = n < sizeof(fbuf) ? n : sizeof(fbuf), got = 0;
+
+              while(got < c) {
+                ssize_t r = read(fd, fbuf + got, c - got);
+
+                if(r <= 0)
+                  break;
+
+                got += (size_t)r;
+              }
+
+              if(got != c || !byte_equal(fbuf, c, p))
+                differ = 1;
+
+              p += c;
+              n -= c;
+            }
+          }
+
+          close(fd);
+
+          if(differ)
+            tar_dmsg(t, name, "Contents differ");
+        }
+
+      }
+    }
+  }
+
+  archive_read_data_skip(t->ar);
+
+out:
+  *unit = t->lb.s ? t->lb.s : "";
+  *len = t->lb.len;
+}
+
 /* -c: one slice of work. the unit is what libarchive wrote meanwhile; it is
  * dead as soon as the next step() runs, which clears it first */
 static int
@@ -585,6 +698,7 @@ tar_option(void* ctxv, int ch) {
     case 'u':
     case 'D':
     case 'A':
+    case 'd':
       if(t->mode) {
         tar_error(t, "tar: You may not specify more than one `-Acdtrux' or `--test-label' option");
         return -1;
@@ -1170,6 +1284,11 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
       return 1;
 
     match = t->sel_init ? arc_sel_match(&t->sel, name) > 0 : 1;
+
+    if(match && t->mode == 'd') {
+      tar_diff(t, entry, unit, len);
+      return 1;
+    }
 
     if(match) {
       t->lb.len = 0;

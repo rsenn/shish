@@ -7413,6 +7413,16 @@ tar: Exiting with failure status due to previous errors" "$M" "tar -t with a mis
   cp "$UP/1.tar" "$UP/1.before"
   assert_equal "2" "$("$SHISH_SELF" -c 'cd "$1" && tar -Af 1.tar 2.tar nosuch.tar 2>/dev/null; echo $?' sh "$UP")" "tar -A with a missing operand is status 2"
   cmp -s "$UP/1.tar" "$UP/1.before"; assert_equal "0" "$?" "tar -A leaves the archive untouched after a failure"
+  ## -d compares the archive with the file system like GNU tar
+  if [ -x /usr/bin/tar ]; then
+    DD="$TD/df" && mkdir -p "$DD/t" && echo hello >"$DD/t/a" && echo world >"$DD/t/b" && ln -s a "$DD/t/l" && touch -d 2020-01-01 "$DD/t/a" "$DD/t/b" "$DD/t" && (cd "$DD" && /usr/bin/tar -cf x.tar t)
+    assert_equal "0" "$("$SHISH_SELF" -c 'cd "$1" && tar -df x.tar; echo $?' sh "$DD")" "tar -d of an unchanged tree is status 0 and silent"
+    echo Hello >"$DD/t/a" && touch -d 2020-01-01 "$DD/t/a" && chmod 600 "$DD/t/b" && echo more >>"$DD/t/b" && rm "$DD/t/l" && ln -s zz "$DD/t/l"
+    assert_equal "$(cd "$DD" && /usr/bin/tar -df x.tar 2>&1 | sort)" "$(cd "$DD" && "$SHISH_SELF" -c 'tar -df x.tar' 2>&1 | sort)" "tar -d reports the same differences as GNU tar"
+    assert_equal "1" "$("$SHISH_SELF" -c 'cd "$1" && tar -df x.tar >/dev/null; echo $?' sh "$DD")" "tar -d with differences is status 1"
+    rm "$DD/t/b"
+    assert_equal "$(cd "$DD" && /usr/bin/tar -df x.tar 2>&1 | grep 't/b' | sed 's|^/usr/bin/||')" "$(cd "$DD" && "$SHISH_SELF" -c 'tar -df x.tar' 2>&1 | grep 't/b')" "tar -d of a deleted file says Cannot stat like GNU tar"
+  fi
   ## --strip-components=N (hard links included), compared with GNU tar
   if [ -x /usr/bin/tar ]; then
     SD="$TD/sc" && mkdir -p "$SD/w/d/sub" && echo a >"$SD/w/d/a" && echo b >"$SD/w/d/sub/b" && ln "$SD/w/d/a" "$SD/w/d/hl" && /usr/bin/tar -cf "$SD/a.tar" -C "$SD/w" d

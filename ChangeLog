@@ -69,6 +69,11 @@
    * src/archive/arc_rewrite_next.c, src/archive.h, src/builtin/filter/builtin_tar.c: -A/--catenate (task T13d). After
      the old archive the entries of every operand archive are copied into the rewrite; a missing or bad operand is
      status 2 and the archive is kept. Text size 759176. tests/fixed.sh: three archives concatenate, the failure case.
+   * src/builtin/filter/builtin_tar.c: -d/--diff/--compare (task T13e). Each selected member is compared with the file
+     below -C: type, symlink target, mode, mtime (not for a directory), size and, for equal sizes, the content in blocks.
+     "NAME: Mode differs", "Mod time differs", "Size differs", "Contents differ", "Symlink differs", "File type
+     differs" go to stdout, a missing file is "Warning: Cannot stat: ..." on stderr; any difference is status 1.
+     Text size 760933. tests/fixed.sh: the messages compared with GNU tar.
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter
