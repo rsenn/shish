@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 const char* arc_sel_unmatched(struct arc_sel* sel, size_t* i)
 {
   for (; *i < sel->n; (*i)++) {
@@ -13,5 +11,3 @@ const char* arc_sel_unmatched(struct arc_sel* sel, size_t* i)
   }
   return 0;
 }
-
-#endif

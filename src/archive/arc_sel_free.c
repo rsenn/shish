@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include <lib/alloc.h>
 #include <lib/byte.h>
 
@@ -14,5 +12,3 @@ void arc_sel_free(struct arc_sel* sel)
   if (sel->p) alloc_free(sel->p);
   byte_zero(sel, sizeof(*sel));
 }
-
-#endif

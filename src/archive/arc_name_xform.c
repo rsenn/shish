@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include "../../lib/stralloc.h"
 
 /* name without its first strip components, leading "/" removed first:
@@ -33,5 +31,3 @@ arc_name_xform(stralloc* out, const char* name, unsigned flags, int strip) {
   stralloc_nul(out);
   return 1;
 }
-
-#endif

@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include <archive.h>
 #include <errno.h>
 #include <stdio.h>
@@ -27,5 +25,3 @@ arc_rewrite_finish(struct arc_rewrite* rw) {
   arc_rewrite_abort(rw);
   return r;
 }
-
-#endif

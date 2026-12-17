@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include <archive.h>
 #include <archive_entry.h>
 #include <fcntl.h>
@@ -34,5 +32,3 @@ arc_idx_load(struct arc_idx* ix, const char* path) {
   close(fd);
   return r == ARCHIVE_EOF ? 0 : -1;
 }
-
-#endif

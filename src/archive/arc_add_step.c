@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include <archive.h>
 #include <archive_entry.h>
 #include <sys/stat.h>
@@ -174,5 +172,3 @@ arc_add_step(struct arc_add* add, size_t budget) {
 
   return 1;
 }
-
-#endif

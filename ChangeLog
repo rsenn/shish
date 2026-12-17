@@ -122,6 +122,9 @@
    * src/builtin/filter/builtin_tar.c: the .longopts string of tar_ops is split by topic (operation, archive and name
      lists, selection, extraction, creation, compression, output), one comment per group and lines of at most 78
      columns. The string itself is unchanged.
+   * CMakeLists.txt, src/archive/*.c, src/archive.h, src/builtin/filter/builtin_tar.c: the archive layer is left out
+     of libshell unless BUILTIN_TAR is on (the same switch that pulls libarchive in), so no file needs an
+     "#if HAVE_LIBARCHIVE" guard any more. All guards and the "libarchive not available" stub are removed.
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter

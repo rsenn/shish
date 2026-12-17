@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include "../../lib/str.h"
 
 static const struct {
@@ -25,5 +23,3 @@ arc_filter_ext(const char* path) {
 
   return NULL;
 }
-
-#endif

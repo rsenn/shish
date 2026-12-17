@@ -1,4 +1,3 @@
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
 
 #include "../archive.h"
 #include "../../lib/stralloc.h"
@@ -15,5 +14,3 @@ arc_names_close(struct arc_names* n)
   n->in = NULL;
   n->eof = 0;
 }
-
-#endif

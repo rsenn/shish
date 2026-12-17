@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 /* chmod-style CHANGES ("0644", "go-w", "a+rX,u=rw") applied to mode, the way GNU tar's
  * --mode does it (no umask). 0 ok, -1 not a valid spec */
 int
@@ -72,5 +70,3 @@ arc_mode_apply(const char* spec, unsigned* mode, int is_dir) {
     return *p ? -1 : 0;
   }
 }
-
-#endif

@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include "../../lib/byte.h"
 #include "../../lib/str.h"
 
@@ -23,5 +21,3 @@ arc_idx_get(const struct arc_idx* ix, const char* name, time_t* mtime) {
 
   return 0;
 }
-
-#endif

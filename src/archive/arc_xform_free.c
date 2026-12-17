@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include "../../lib/alloc.h"
 #include "../../lib/byte.h"
 #include "../../text/dfa.h"
@@ -18,5 +16,3 @@ arc_xform_free(struct arc_xform* x) {
   alloc_free(x->item);
   byte_zero(x, sizeof(*x));
 }
-
-#endif

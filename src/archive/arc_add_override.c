@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include <archive_entry.h>
 #ifndef ARC_NO_PASSWD
 #include <grp.h>
@@ -61,5 +59,3 @@ arc_add_override(struct arc_add* add, struct archive_entry* e) {
   if(o->set_mtime)
     archive_entry_set_mtime(e, o->mtime, 0);
 }
-
-#endif

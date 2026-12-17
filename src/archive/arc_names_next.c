@@ -1,4 +1,3 @@
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
 
 #include "../archive.h"
 #include "../../lib/stralloc.h"
@@ -71,5 +70,3 @@ done:
   *len = n->cur.len;
   return 1;
 }
-
-#endif

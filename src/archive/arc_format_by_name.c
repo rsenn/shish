@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include <archive.h>
 #include "../../lib/str.h"
 
@@ -21,5 +19,3 @@ arc_format_by_name(struct arc_io* io, const char* name) {
 
   return -1;
 }
-
-#endif

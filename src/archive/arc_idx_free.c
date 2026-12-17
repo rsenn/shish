@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include "../../lib/alloc.h"
 #include "../../lib/byte.h"
 #include "../../lib/stralloc.h"
@@ -12,5 +10,3 @@ arc_idx_free(struct arc_idx* ix) {
   stralloc_free(&ix->names);
   byte_zero(ix, sizeof(*ix));
 }
-
-#endif

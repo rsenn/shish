@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include <lib/alloc.h>
 #include <lib/byte.h>
 #include <lib/str.h>
@@ -28,5 +26,3 @@ int arc_sel_add(struct arc_sel* sel, const char* pat, int excl, unsigned flags)
   sel->n = n + 1;
   return 0;
 }
-
-#endif

@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include <lib/path.h>
 #include <lib/byte.h>
 #include <lib/str.h>
@@ -67,5 +65,3 @@ int arc_sel_match(struct arc_sel* sel, const char* name)
   if (have_include) return selected ? 1 : 0;
   return 1;
 }
-
-#endif

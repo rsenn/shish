@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include <archive.h>
 #include "../filter.h"
 
@@ -45,5 +43,3 @@ arc_io_open_read(struct arc_io* io, struct filter_in* in, int fd) {
 
   return 0;
 }
-
-#endif

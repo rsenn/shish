@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include <archive.h>
 #include "../../lib/stralloc.h"
 
@@ -17,5 +15,3 @@ arc_add_free(struct arc_add* add) {
   add->entry = NULL;
   add->open = 0;
 }
-
-#endif

@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include <archive.h>
 #include <archive_entry.h>
 #include "../../lib/stralloc.h"
@@ -133,5 +131,3 @@ arc_ext_begin(struct arc_ext* ext, struct archive_entry* entry) {
   ext->open = 1;
   return 1;
 }
-
-#endif

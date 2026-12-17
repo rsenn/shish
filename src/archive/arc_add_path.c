@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include <archive.h>
 
 int
@@ -30,5 +28,3 @@ arc_add_path(struct arc_add* add, const char* root) {
   add->open = 1;
   return 0;
 }
-
-#endif

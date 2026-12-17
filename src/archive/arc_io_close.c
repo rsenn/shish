@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include <archive.h>
 #include "../../lib/alloc.h"
 #include "../../lib/byte.h"
@@ -20,5 +18,3 @@ arc_io_close(struct arc_io* io) {
   alloc_free(io->out);
   byte_zero(io, sizeof(*io));
 }
-
-#endif

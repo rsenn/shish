@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include "../../lib/alloc.h"
 #include "../../lib/byte.h"
 #include "../../lib/stralloc.h"
@@ -67,5 +65,3 @@ arc_idx_add(struct arc_idx* ix, const char* name, time_t mtime) {
   ix->used++;
   return stralloc_catb(&ix->names, name, n) ? 0 : -1;
 }
-
-#endif

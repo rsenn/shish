@@ -18,10 +18,8 @@
 #include "../../../lib/fmt.h"
 #include "../../../lib/alloc.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
 #include <archive.h>
 #include <archive_entry.h>
-#endif
 
 #include "../../../lib/buffer.h"
 #include "../../../lib/stralloc.h"
@@ -276,7 +274,6 @@ tar_error_end(struct tar_ctx* t) {
   t->in.err_msg = ""; /* an option or setup failure was reported: filter_run stays quiet */
 }
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
 /* a -v line (t->lb) goes to the step's unit, or to stderr when stdout carries the archive or the data */
 static void
 tar_vline(struct tar_ctx* t, int to_unit, const char** unit, size_t* len) {
@@ -307,9 +304,7 @@ tar_ext_report(struct tar_ctx* t) {
   if(t->ext.err)
     tar_error(t, t->ext.nb.s, ": ", t->ext.err);
 }
-#endif
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
 /* the walk of the roots to archive writes to t->io with the options of -c and -r */
 static void
 tar_add_setup(struct tar_ctx* t) {
@@ -322,14 +317,9 @@ tar_add_setup(struct tar_ctx* t) {
   t->add.absolute = t->absolute;
   t->add.no_recurse = t->no_recurse;
 }
-#endif
 
 static int
 tar_open_archive(struct tar_ctx* t) {
-#if !defined(HAVE_LIBARCHIVE) || !HAVE_LIBARCHIVE
-  tar_error(t, "libarchive not available");
-  return -1;
-#else
   if(tar_rewrites(t)) {
     int bs = (t->bfactor ? t->bfactor : 20) * 512;
 
@@ -402,12 +392,10 @@ tar_open_archive(struct tar_ctx* t) {
   }
 
   return 0;
-#endif
 }
 
 static void
 tar_close_archive(struct tar_ctx* t) {
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
   arc_add_free(&t->add);
   arc_ext_free(&t->ext);
   arc_rewrite_abort(&t->rw);
@@ -420,10 +408,8 @@ tar_close_archive(struct tar_ctx* t) {
     close(t->afd);
     t->afd = 0;
   }
-#endif
 }
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
 /* --delete: an entry stays unless an operand selects it */
 static int
 tar_keep(void* ctx, struct archive_entry* e) {
@@ -701,7 +687,6 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
 
   return 1;
 }
-#endif
 
 /* ------------------------------------------------------------------ */
 /* option handler */
@@ -1162,7 +1147,6 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
     }
   }
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
   if(t->mode == 'A') { /* -A: the entries of every operand archive follow the old ones */
     if(t->finished)
       return 0;
@@ -1384,7 +1368,6 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
     archive_read_data_skip(t->ar);
     return 1; /* continue to next entry */
   }
-#endif
 
   return 0;
 }

@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include <archive.h>
 #include <archive_entry.h>
 
@@ -41,5 +39,3 @@ arc_ext_data(struct arc_ext* ext) {
 
   return 0;
 }
-
-#endif

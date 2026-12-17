@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include <time.h>
 #include <archive_entry.h>
 #include "../../lib/stralloc.h"
@@ -105,5 +103,3 @@ arc_list_line(stralloc* out, struct archive_entry* e, int style, size_t* ugw) {
 
   return stralloc_catc(out, '\n') ? 0 : -1;
 }
-
-#endif

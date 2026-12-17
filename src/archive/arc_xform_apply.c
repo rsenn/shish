@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include "../../lib/stralloc.h"
 #include "../../lib/str.h"
 #include "../../text/dfa.h"
@@ -37,5 +35,3 @@ arc_xform_apply(struct arc_xform* x, stralloc* out, const char* name) {
   stralloc_free(&tmp);
   return cur;
 }
-
-#endif

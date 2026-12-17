@@ -1,4 +1,3 @@
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
 
 #include "../archive.h"
 #include "../../lib/stralloc.h"
@@ -31,5 +30,3 @@ arc_names_open(struct arc_names* n, struct filter_in* in, const char* path, int 
 
   return 0;
 }
-
-#endif

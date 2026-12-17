@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include "../../lib/alloc.h"
 #include "../../lib/byte.h"
 #include "../../lib/scan.h"
@@ -123,5 +121,3 @@ arc_xform_add(struct arc_xform* x, const char* expr, const char** err) {
     expr = end + 1;
   }
 }
-
-#endif

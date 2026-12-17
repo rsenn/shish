@@ -151,6 +151,11 @@ file(GLOB LIBSHELL_SOURCES src/*.h src/*/*.c)
 list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "builtin_digest\\.c")
 list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "src/debug[\._]")
 
+# the archive layer (src/archive/) needs libarchive, which only BUILTIN_TAR pulls in
+if(NOT BUILTIN_TAR)
+  list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "src/archive/")
+endif()
+
 # sources named in src/builtin/builtins.map are compiled only while their builtin is on
 list(REMOVE_ITEM LIBSHELL_SOURCES ${BUILTIN_MANAGED})
 list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(sh_fmt\\.c|sh_parse2ast\\.c|sh_init\\.c|sh_main\\.c|sh_util_wasm\\.c|shutil_[a-z_]*\\.c|phalanx_[a-z_]*\\.c)")

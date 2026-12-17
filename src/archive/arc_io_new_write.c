@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include <archive.h>
 #include "../../lib/alloc.h"
 
@@ -23,5 +21,3 @@ arc_io_new_write(struct arc_io* io) {
   io->wr = 1;
   return 0;
 }
-
-#endif

@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include <archive.h>
 #include <archive_entry.h>
 
@@ -66,5 +64,3 @@ arc_rewrite_step(struct arc_rewrite* rw, int (*keep)(void* ctx, struct archive_e
   rw->open = 1;
   return 1;
 }
-
-#endif

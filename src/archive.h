@@ -3,9 +3,7 @@
 
 /* the code tar, cpio, zip, unzip and pax share, on top of libarchive.
  * design: doc/tar-plan.md. Everything is prefixed arc_ (libarchive's own
- * names start with archive_) and compiled only with HAVE_LIBARCHIVE. */
-
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
+ * names start with archive_). Compiled only while BUILTIN_TAR is on (CMakeLists.txt). */
 
 #include "filter.h"
 #include <stddef.h>
@@ -326,5 +324,4 @@ int arc_names_next(struct arc_names* n, const char** p, size_t* len);
 /* closes and frees. safe on a closed arc_names. */
 void arc_names_close(struct arc_names* n);
 
-#endif /* HAVE_LIBARCHIVE */
 #endif /* ARCHIVE_H */

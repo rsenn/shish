@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include <fcntl.h>
 #include <string.h>
 #include <errno.h>
@@ -31,5 +29,3 @@ arc_rewrite_next(struct arc_rewrite* rw, const char* path) {
   rw->done = 0;
   return 0;
 }
-
-#endif

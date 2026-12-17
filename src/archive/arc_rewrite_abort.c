@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include <unistd.h>
 #include "../../lib/alloc.h"
 
@@ -25,5 +23,3 @@ arc_rewrite_abort(struct arc_rewrite* rw) {
   rw->wfd = rw->rfd = -1;
   rw->done = 1;
 }
-
-#endif

@@ -1,7 +1,5 @@
 #include "../archive.h"
 
-#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-
 #include <archive.h>
 #include "../../lib/byte.h"
 
@@ -26,5 +24,3 @@ arc_ext_init(struct arc_ext* ext, struct archive* ar, const char* base, int flag
 
   return 0;
 }
-
-#endif
