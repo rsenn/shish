@@ -119,8 +119,9 @@
      together in one word at the end. The unused errmsg flag is gone.
    * tests/archive-compat.sh, BUGS: the header fields are printed with printf %d (shish's $((0$v)) fails to parse, and
      a variable holding an octal constant is read as decimal; both are in BUGS).
-   * src/builtin/filter/builtin_tar.c: the .longopts string of tar_ops is split into adjacent literals of at most 78
-     columns, three or four options per line. The string itself is unchanged.
+   * src/builtin/filter/builtin_tar.c: the .longopts string of tar_ops is split by topic (operation, archive and name
+     lists, selection, extraction, creation, compression, output), one comment per group and lines of at most 78
+     columns. The string itself is unchanged.
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter
