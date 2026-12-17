@@ -66,6 +66,9 @@
      --delete rewrites the archive without the members the operands select (and what is below them); a name that
      matches nothing is "Not found in archive", status 2, and the archive is left as it was. Text size 758696.
      tests/fixed.sh: -u adds exactly the newer file, --delete removes and keeps.
+   * src/archive/arc_rewrite_next.c, src/archive.h, src/builtin/filter/builtin_tar.c: -A/--catenate (task T13d). After
+     the old archive the entries of every operand archive are copied into the rewrite; a missing or bad operand is
+     status 2 and the archive is kept. Text size 759176. tests/fixed.sh: three archives concatenate, the failure case.
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter

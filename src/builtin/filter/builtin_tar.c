@@ -171,8 +171,8 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
 /* filter_ops table */
 
 const struct filter_ops tar_ops = {
-    .opts = "cxtruvC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:b:V:",
-    .longopts = "create=c extract=x list=t append=r update=u delete=D verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H blocking-factor:=b label:=V totals=\036 remove-files=\037 ignore-failed-read=\032 owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+    .opts = "cxtruAvC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:b:V:",
+    .longopts = "create=c extract=x list=t append=r update=u delete=D catenate=A concatenate=A verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H blocking-factor:=b label:=V totals=\036 remove-files=\037 ignore-failed-read=\032 owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
                 "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
                 "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
@@ -203,7 +203,7 @@ tar_adds(const struct tar_ctx* t) {
 /* -r, -u: the archive file is rewritten through a temp file */
 static int
 tar_rewrites(const struct tar_ctx* t) {
-  return t->mode == 'r' || t->mode == 'u' || t->mode == 'D';
+  return t->mode == 'r' || t->mode == 'u' || t->mode == 'D' || t->mode == 'A';
 }
 
 /* Minimal error printer. Every tar_error() call site uses %s only, so we
@@ -584,6 +584,7 @@ tar_option(void* ctxv, int ch) {
     case 'r':
     case 'u':
     case 'D':
+    case 'A':
       if(t->mode) {
         tar_error(t, "tar: You may not specify more than one `-Acdtrux' or `--test-label' option");
         return -1;
@@ -886,7 +887,7 @@ tar_setup(void* ctxv) {
   t->inc_flags = ARC_SEL_SLASH;
   t->exc_flags = ARC_SEL_WILD | ARC_SEL_SLASH;
 
-  if(!tar_adds(t) && t->paths) { /* -x/-t: the operands name members */
+  if(!tar_adds(t) && t->mode != 'A' && t->paths) { /* -x/-t: the operands name members */
     for(; *t->paths; t->paths++)
       if(tar_each(t, *t->paths) != 0)
         return -1;
@@ -975,6 +976,37 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
   }
 
 #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
+  if(t->mode == 'A') { /* -A: the entries of every operand archive follow the old ones */
+    if(t->finished)
+      return 0;
+
+    if(!t->rw.done) {
+      if(arc_rewrite_step(&t->rw, NULL, NULL) < 0) {
+        tar_error(t, "tar: %s", t->rw.err);
+        t->finished = 1;
+        return 0;
+      }
+
+      return 1;
+    }
+
+    if(t->paths && *t->paths) {
+      if(arc_rewrite_next(&t->rw, *t->paths) != 0)
+        tar_error(t, "tar: %s: %s", *t->paths, t->rw.err);
+
+      t->paths++;
+      return 1;
+    }
+
+    if(t->status >= 2)
+      arc_rewrite_abort(&t->rw);
+    else if(arc_rewrite_finish(&t->rw) != 0)
+      tar_error(t, "tar: %s", t->rw.err);
+
+    t->finished = 1;
+    return 0;
+  }
+
   if(t->mode == 'D') { /* --delete: the old entries minus the selected ones */
     if(t->finished)
       return 0;

@@ -134,6 +134,10 @@ int arc_rewrite_open(struct arc_rewrite* rw, struct arc_io* wr, const char* path
  * entry stays. 1 call again, 0 the old archive is copied, -1 failed */
 int arc_rewrite_step(struct arc_rewrite* rw, int (*keep)(void* ctx, struct archive_entry* e), void* ctx);
 
+/* the next source of a catenation: the entries of the archive at path follow the ones copied.
+ * 0 ok, -1 failed (rw->err) */
+int arc_rewrite_next(struct arc_rewrite* rw, const char* path);
+
 /* writes the trailer and renames the temp file over the original. 0 ok, -1 failed */
 int arc_rewrite_finish(struct arc_rewrite* rw);
 

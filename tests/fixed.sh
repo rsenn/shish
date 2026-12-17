@@ -7408,6 +7408,11 @@ tar: Exiting with failure status due to previous errors" "$M" "tar -t with a mis
   cp "$UP/d.tar" "$UP/d0.tar"
   assert_equal "2" "$("$SHISH_SELF" -c 'cd "$1" && tar --delete -f d.tar nosuch dd/c 2>/dev/null; echo $?' sh "$UP")" "tar --delete of a missing member is status 2"
   cmp -s "$UP/d.tar" "$UP/d0.tar"; assert_equal "0" "$?" "tar --delete keeps the archive when a member is missing"
+  ## -A catenates archives
+  assert_equal "p q r" "$("$SHISH_SELF" -c 'cd "$1" && echo 1 >p && echo 2 >q && echo 3 >r && tar -cf 1.tar p && tar -cf 2.tar q && tar -cf 3.tar r && tar -Af 1.tar 2.tar 3.tar && tar -tf 1.tar | tr "\n" " " | sed "s/ $//"' sh "$UP")" "tar -A appends the members of the operand archives"
+  cp "$UP/1.tar" "$UP/1.before"
+  assert_equal "2" "$("$SHISH_SELF" -c 'cd "$1" && tar -Af 1.tar 2.tar nosuch.tar 2>/dev/null; echo $?' sh "$UP")" "tar -A with a missing operand is status 2"
+  cmp -s "$UP/1.tar" "$UP/1.before"; assert_equal "0" "$?" "tar -A leaves the archive untouched after a failure"
   ## --strip-components=N (hard links included), compared with GNU tar
   if [ -x /usr/bin/tar ]; then
     SD="$TD/sc" && mkdir -p "$SD/w/d/sub" && echo a >"$SD/w/d/a" && echo b >"$SD/w/d/sub/b" && ln "$SD/w/d/a" "$SD/w/d/hl" && /usr/bin/tar -cf "$SD/a.tar" -C "$SD/w" d
