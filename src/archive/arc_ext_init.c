@@ -6,9 +6,9 @@
 #include "../../lib/byte.h"
 
 /* the checks libarchive repeats under our own name test: nothing is written
- * through a symlink, below "..", or to an absolute path */
-#define ARC_EXT_SECURE \
-  (ARCHIVE_EXTRACT_SECURE_NODOTDOT | ARCHIVE_EXTRACT_SECURE_SYMLINKS | ARCHIVE_EXTRACT_SECURE_NOABSOLUTEPATHS)
+ * through a symlink or below "..". absolute names are made relative by
+ * arc_ext_begin, and the base may itself be absolute */
+#define ARC_EXT_SECURE (ARCHIVE_EXTRACT_SECURE_NODOTDOT | ARCHIVE_EXTRACT_SECURE_SYMLINKS)
 
 int
 arc_ext_init(struct arc_ext* ext, struct archive* ar, const char* base, int flags) {

@@ -41,7 +41,7 @@ arc_ext_path(struct arc_ext* ext, const char* name) {
 
 int
 arc_ext_begin(struct arc_ext* ext, struct archive_entry* entry) {
-  const char* hl = archive_entry_hardlink(entry);
+  const char *hl = archive_entry_hardlink(entry), *nm;
   int r;
 
   ext->entry = entry;
@@ -56,7 +56,16 @@ arc_ext_begin(struct arc_ext* ext, struct archive_entry* entry) {
   stralloc_cats(&ext->nb, archive_entry_pathname(entry));
   stralloc_nul(&ext->nb);
 
-  if(arc_ext_path(ext, archive_entry_pathname(entry)) != 0) {
+  nm = archive_entry_pathname(entry);
+
+  if(ext->strip) { /* too few components: the member is skipped without a word */
+    if(!arc_name_xform(&ext->xb, nm, 0, ext->strip))
+      return 0;
+
+    nm = ext->xb.s;
+  }
+
+  if(arc_ext_path(ext, nm) != 0) {
     ext->err = "Member name contains '..'";
     return 0;
   }
@@ -67,6 +76,13 @@ arc_ext_begin(struct arc_ext* ext, struct archive_entry* entry) {
   stralloc_nul(&ext->nb);
 
   if(hl) {
+    if(ext->strip) {
+      if(!arc_name_xform(&ext->xb, hl, 0, ext->strip))
+        return 0;
+
+      hl = ext->xb.s;
+    }
+
     if(arc_ext_path(ext, hl) != 0) {
       ext->err = "Member name contains '..'";
       return 0;

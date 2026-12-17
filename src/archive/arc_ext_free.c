@@ -12,6 +12,7 @@ arc_ext_free(struct arc_ext* ext) {
 
   stralloc_free(&ext->pb);
   stralloc_free(&ext->nb);
+  stralloc_free(&ext->xb);
   ext->dw = NULL;
   ext->open = 0;
 }

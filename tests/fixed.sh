@@ -7323,6 +7323,18 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
   assert_equal "4" "$("$SHISH_SELF" -c 'cd "$1" && tar -xOf a.tar d/a | wc -c' sh "$KD" | tr -d ' ')" "tar -xOf prints the data of one member"
   assert_equal "new" "$("$SHISH_SELF" -c 'cd "$1/s" && tar -cf - d | tar -xOf - d/a' sh "$KD")" "tar -cf - d | tar -xOf - d/a is the member data"
   assert_equal "9" "$("$SHISH_SELF" -c 'cd "$1" && tar -xOf a.tar | wc -c' sh "$KD" | tr -d ' ')" "tar -xO of several members concatenates them"
+  ## -C with an absolute directory
+  mkdir -p "$TD/ab" && "$SHISH_SELF" -c 'tar -xf "$1/a.tar" -C "$1/ab"' sh "$TD"
+  assert_equal "a" "$(cat "$TD/ab/d/a")" "tar -xf -C /absolute/dir extracts below it"
+  ## --strip-components=N (hard links included), compared with GNU tar
+  if [ -x /usr/bin/tar ]; then
+    SD="$TD/sc" && mkdir -p "$SD/w/d/sub" && echo a >"$SD/w/d/a" && echo b >"$SD/w/d/sub/b" && ln "$SD/w/d/a" "$SD/w/d/hl" && /usr/bin/tar -cf "$SD/a.tar" -C "$SD/w" d
+    for N in 1 2 3; do
+      mkdir "$SD/o$N" "$SD/g$N" && /usr/bin/tar -xf "$SD/a.tar" --strip-components=$N -C "$SD/g$N"
+      "$SHISH_SELF" -c "tar -xf \"\$1/a.tar\" --strip-components=$N -C \"\$1/o$N\"" sh "$SD"
+      assert_equal "$(cd "$SD/g$N" && find . | sort | tr '\n' ' ')" "$(cd "$SD/o$N" && find . | sort | tr '\n' ' ')" "tar -x --strip-components=$N lists the same files as GNU tar"
+    done
+  fi
   ## -tv prints GNU's line: mode string, user/group, size column that only grows, date, link targets
   if [ -x /usr/bin/tar ]; then
     mkdir "$TD/tv" && (cd "$TD/tv" && mkdir -p d/sub && echo a >d/a && head -c 1234567 /dev/zero >d/sub/big && ln -s a d/sl && ln d/a d/hl && /usr/bin/tar -cf ../tv.tar d)

@@ -134,6 +134,8 @@ struct arc_ext {
   const char* err;              /* last failure of this call, NULL: none (valid until the next call) */
   const char* warn;             /* a message that is no failure: leading "/" stripped, printed once */
   stralloc pb;                  /* base + name */
+  stralloc xb;                  /* a name after arc_name_xform */
+  int strip;                    /* --strip-components */
   stralloc nb;                  /* the member name as the messages show it (no base) */
   const void* ubuf;             /* to_unit: the block arc_ext_data() just read (valid until the next call) */
   size_t ulen;
@@ -144,6 +146,10 @@ struct arc_ext {
   unsigned keep : 1;            /* an existing non-directory is an error (tar -k) */
   unsigned to_unit : 1;         /* -O: the data goes to ubuf/ulen, nothing is written to disk */
 };
+
+/* the name without its first strip components (and a leading "/"). flags is for the
+ * name transforms to come. 1 ok in out, 0 the name has too few components */
+int arc_name_xform(stralloc* out, const char* name, unsigned flags, int strip);
 
 /* flags: ARCHIVE_EXTRACT_* (PERM | TIME ...), plus ARC_EXT_NUMERIC: user and group
  * names of the archive are not looked up. 0 ok, -1 failed */

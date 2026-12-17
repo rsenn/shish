@@ -10,6 +10,12 @@
    * src/builtin/filter/builtin_tar.c, src/archive.h, src/archive/arc_ext_*.c: -O/--to-stdout (task T10c). With
      arc_ext.to_unit the data blocks of the selected members are returned as the step unit (the libarchive pointer,
      no copy) and nothing is written to disk. Text size 743519. tests/fixed.sh: -xO one member, through a chain, several.
+   * src/archive/arc_name_xform.c, src/archive/arc_ext_begin.c, src/builtin/filter/builtin_tar.c: --strip-components=N
+     (tasks A7, T10d). arc_name_xform drops a leading "/" and N components; a member (or hard link target) with too
+     few components is skipped silently, as GNU. A bad number is "Invalid number", status 2.
+   * src/archive/arc_ext_init.c: ARCHIVE_EXTRACT_SECURE_NOABSOLUTEPATHS is no longer set: arc_ext_begin already makes
+     the member name relative, and an absolute -C base made libarchive refuse every member ("Path is absolute").
+     Text size 744063. tests/fixed.sh: -C /absolute/dir, --strip-components 1..3 against GNU tar.
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter

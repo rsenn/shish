@@ -1,0 +1,220 @@
+diff --git a/src/archive.h b/src/archive.h
+index e78fe2ae..abe99e33 100644
+--- a/src/archive.h
++++ b/src/archive.h
+@@ -134,6 +134,8 @@ struct arc_ext {
+   const char* err;              /* last failure of this call, NULL: none (valid until the next call) */
+   const char* warn;             /* a message that is no failure: leading "/" stripped, printed once */
+   stralloc pb;                  /* base + name */
++  stralloc xb;                  /* a name after arc_name_xform */
++  int strip;                    /* --strip-components */
+   stralloc nb;                  /* the member name as the messages show it (no base) */
+   const void* ubuf;             /* to_unit: the block arc_ext_data() just read (valid until the next call) */
+   size_t ulen;
+@@ -145,6 +147,10 @@ struct arc_ext {
+   unsigned to_unit : 1;         /* -O: the data goes to ubuf/ulen, nothing is written to disk */
+ };
+ 
++/* the name without its first strip components (and a leading "/"). flags is for the
++ * name transforms to come. 1 ok in out, 0 the name has too few components */
++int arc_name_xform(stralloc* out, const char* name, unsigned flags, int strip);
++
+ /* flags: ARCHIVE_EXTRACT_* (PERM | TIME ...), plus ARC_EXT_NUMERIC: user and group
+  * names of the archive are not looked up. 0 ok, -1 failed */
+ #define ARC_EXT_NUMERIC (1 << 30)
+diff --git a/src/archive/arc_ext_begin.c b/src/archive/arc_ext_begin.c
+index 4f900998..91d51d65 100644
+--- a/src/archive/arc_ext_begin.c
++++ b/src/archive/arc_ext_begin.c
+@@ -41,7 +41,7 @@ arc_ext_path(struct arc_ext* ext, const char* name) {
+ 
+ int
+ arc_ext_begin(struct arc_ext* ext, struct archive_entry* entry) {
+-  const char* hl = archive_entry_hardlink(entry);
++  const char *hl = archive_entry_hardlink(entry), *nm;
+   int r;
+ 
+   ext->entry = entry;
+@@ -56,7 +56,16 @@ arc_ext_begin(struct arc_ext* ext, struct archive_entry* entry) {
+   stralloc_cats(&ext->nb, archive_entry_pathname(entry));
+   stralloc_nul(&ext->nb);
+ 
+-  if(arc_ext_path(ext, archive_entry_pathname(entry)) != 0) {
++  nm = archive_entry_pathname(entry);
++
++  if(ext->strip) { /* too few components: the member is skipped without a word */
++    if(!arc_name_xform(&ext->xb, nm, 0, ext->strip))
++      return 0;
++
++    nm = ext->xb.s;
++  }
++
++  if(arc_ext_path(ext, nm) != 0) {
+     ext->err = "Member name contains '..'";
+     return 0;
+   }
+@@ -67,6 +76,13 @@ arc_ext_begin(struct arc_ext* ext, struct archive_entry* entry) {
+   stralloc_nul(&ext->nb);
+ 
+   if(hl) {
++    if(ext->strip) {
++      if(!arc_name_xform(&ext->xb, hl, 0, ext->strip))
++        return 0;
++
++      hl = ext->xb.s;
++    }
++
+     if(arc_ext_path(ext, hl) != 0) {
+       ext->err = "Member name contains '..'";
+       return 0;
+diff --git a/src/archive/arc_ext_free.c b/src/archive/arc_ext_free.c
+index 9a0a48d9..3a926098 100644
+--- a/src/archive/arc_ext_free.c
++++ b/src/archive/arc_ext_free.c
+@@ -12,6 +12,7 @@ arc_ext_free(struct arc_ext* ext) {
+ 
+   stralloc_free(&ext->pb);
+   stralloc_free(&ext->nb);
++  stralloc_free(&ext->xb);
+   ext->dw = NULL;
+   ext->open = 0;
+ }
+diff --git a/src/archive/arc_ext_init.c b/src/archive/arc_ext_init.c
+index c1a5c920..8e5102d2 100644
+--- a/src/archive/arc_ext_init.c
++++ b/src/archive/arc_ext_init.c
+@@ -6,9 +6,9 @@
+ #include "../../lib/byte.h"
+ 
+ /* the checks libarchive repeats under our own name test: nothing is written
+- * through a symlink, below "..", or to an absolute path */
+-#define ARC_EXT_SECURE \
+-  (ARCHIVE_EXTRACT_SECURE_NODOTDOT | ARCHIVE_EXTRACT_SECURE_SYMLINKS | ARCHIVE_EXTRACT_SECURE_NOABSOLUTEPATHS)
++ * through a symlink or below "..". absolute names are made relative by
++ * arc_ext_begin, and the base may itself be absolute */
++#define ARC_EXT_SECURE (ARCHIVE_EXTRACT_SECURE_NODOTDOT | ARCHIVE_EXTRACT_SECURE_SYMLINKS)
+ 
+ int
+ arc_ext_init(struct arc_ext* ext, struct archive* ar, const char* base, int flags) {
+diff --git a/src/archive/arc_name_xform.c b/src/archive/arc_name_xform.c
+new file mode 100644
+index 00000000..a9fccd95
+--- /dev/null
++++ b/src/archive/arc_name_xform.c
+@@ -0,0 +1,37 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include "../../lib/stralloc.h"
++
++/* name without its first strip components, leading "/" removed first:
++ *   strip 1: "d/sub/b" -> "sub/b"   "/d/a" -> "a"   "d" -> skipped
++ * a trailing "/" stays. 1 ok (out holds the result), 0 too few components */
++int
++arc_name_xform(stralloc* out, const char* name, unsigned flags, int strip) {
++  (void)flags;
++
++  while(*name == '/')
++    name++;
++
++  while(strip-- > 0) {
++    while(*name && *name != '/')
++      name++;
++
++    if(!*name)
++      return 0;
++
++    while(*name == '/')
++      name++;
++
++    if(!*name)
++      return 0;
++  }
++
++  out->len = 0;
++  stralloc_cats(out, name);
++  stralloc_nul(out);
++  return 1;
++}
++
++#endif
+diff --git a/src/builtin/filter/builtin_tar.c b/src/builtin/filter/builtin_tar.c
+index 9de5f368..8d8ffb57 100644
+--- a/src/builtin/filter/builtin_tar.c
++++ b/src/builtin/filter/builtin_tar.c
+@@ -28,6 +28,7 @@
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <unistd.h>
++#include "../../lib/scan.h"
+ 
+ /* ------------------------------------------------------------------ */
+ /* context carried through the filter */
+@@ -58,6 +59,7 @@ struct tar_ctx {
+   unsigned no_recurse : 1; /* --no-recursion: a directory root is archived alone */
+   int xflags;          /* -x: ARCHIVE_EXTRACT_* flags handed to arc_ext */
+   int xset, xclr;      /* -x: flags the options force on / off over the defaults */
++  int strip;           /* --strip-components */
+   unsigned to_stdout : 1; /* -O: extracted data is the output */
+   unsigned keep : 1;   /* -k: an existing file is an error, not skipped */
+   int afd;             /* fd opened for -f file, closed with the archive */
+@@ -156,7 +158,7 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
+ 
+ const struct filter_ops tar_ops = {
+     .opts = "cxtvC:f:0T:X:zjJZaI:kUpmO",
+-    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
++    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
+                 "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
+                 "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
+@@ -454,6 +456,18 @@ tar_option(void* ctxv, int ch) {
+     case '\030': t->xset |= ARC_EXT_NUMERIC; break;
+     case 'm': t->xclr |= ARCHIVE_EXTRACT_TIME; break;
+     case 'O': t->to_stdout = 1; break;
++    case '\021': {
++      unsigned u = 0;
++      size_t n = scan_uint(shell_optarg, &u);
++
++      if(!n || shell_optarg[n] || u > 65535) {
++        tar_error(t, "tar: %s: Invalid number for --strip-components", shell_optarg);
++        return -1;
++      }
++
++      t->strip = (int)u;
++      break;
++    }
+ 
+     case '\006': /* --exclude */
+       if(!t->sel_init) { arc_sel_init(&t->sel); t->sel_init = 1; }
+@@ -704,6 +718,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+     }
+ 
+     t->ext.keep = t->keep;
++    t->ext.strip = t->strip;
+     t->ext.to_unit = t->to_stdout;
+ 
+     if(t->ext.open) { /* the data of the member, one block */
+diff --git a/tests/fixed.sh b/tests/fixed.sh
+index 31fb4910..9fa1c500 100755
+--- a/tests/fixed.sh
++++ b/tests/fixed.sh
+@@ -7323,6 +7323,18 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
+   assert_equal "4" "$("$SHISH_SELF" -c 'cd "$1" && tar -xOf a.tar d/a | wc -c' sh "$KD" | tr -d ' ')" "tar -xOf prints the data of one member"
+   assert_equal "new" "$("$SHISH_SELF" -c 'cd "$1/s" && tar -cf - d | tar -xOf - d/a' sh "$KD")" "tar -cf - d | tar -xOf - d/a is the member data"
+   assert_equal "9" "$("$SHISH_SELF" -c 'cd "$1" && tar -xOf a.tar | wc -c' sh "$KD" | tr -d ' ')" "tar -xO of several members concatenates them"
++  ## -C with an absolute directory
++  mkdir -p "$TD/ab" && "$SHISH_SELF" -c 'tar -xf "$1/a.tar" -C "$1/ab"' sh "$TD"
++  assert_equal "a" "$(cat "$TD/ab/d/a")" "tar -xf -C /absolute/dir extracts below it"
++  ## --strip-components=N (hard links included), compared with GNU tar
++  if [ -x /usr/bin/tar ]; then
++    SD="$TD/sc" && mkdir -p "$SD/w/d/sub" && echo a >"$SD/w/d/a" && echo b >"$SD/w/d/sub/b" && ln "$SD/w/d/a" "$SD/w/d/hl" && /usr/bin/tar -cf "$SD/a.tar" -C "$SD/w" d
++    for N in 1 2 3; do
++      mkdir "$SD/o$N" "$SD/g$N" && /usr/bin/tar -xf "$SD/a.tar" --strip-components=$N -C "$SD/g$N"
++      "$SHISH_SELF" -c "tar -xf \"\$1/a.tar\" --strip-components=$N -C \"\$1/o$N\"" sh "$SD"
++      assert_equal "$(cd "$SD/g$N" && find . | sort | tr '\n' ' ')" "$(cd "$SD/o$N" && find . | sort | tr '\n' ' ')" "tar -x --strip-components=$N lists the same files as GNU tar"
++    done
++  fi
+   ## -tv prints GNU's line: mode string, user/group, size column that only grows, date, link targets
+   if [ -x /usr/bin/tar ]; then
+     mkdir "$TD/tv" && (cd "$TD/tv" && mkdir -p d/sub && echo a >d/a && head -c 1234567 /dev/zero >d/sub/big && ln -s a d/sl && ln d/a d/hl && /usr/bin/tar -cf ../tv.tar d)
