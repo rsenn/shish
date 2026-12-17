@@ -16,6 +16,9 @@
    * src/archive/arc_ext_init.c: ARCHIVE_EXTRACT_SECURE_NOABSOLUTEPATHS is no longer set: arc_ext_begin already makes
      the member name relative, and an absolute -C base made libarchive refuse every member ("Path is absolute").
      Text size 744063. tests/fixed.sh: -C /absolute/dir, --strip-components 1..3 against GNU tar.
+   * src/archive/arc_err.c, src/archive.h, src/builtin/filter/builtin_tar.c: arc_err prints "who: name: msg" in one
+     write to fd 2 and keeps the worst status (task A10). tar_error formats its message and hands it to arc_err, which
+     also stops ignoring the result of write. The status levels are tested with Task 16.
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter

@@ -147,6 +147,10 @@ struct arc_ext {
   unsigned to_unit : 1;         /* -O: the data goes to ubuf/ulen, nothing is written to disk */
 };
 
+/* prints "who: name: msg" (the parts that are not NULL) to fd 2 in one write and raises
+ * *status to level: 0 ok, 1 files differ or changed, 2 fatal. returns level */
+int arc_err(int* status, int level, const char* who, const char* name, const char* msg);
+
 /* the name without its first strip components (and a leading "/"). flags is for the
  * name transforms to come. 1 ok in out, 0 the name has too few components */
 int arc_name_xform(stralloc* out, const char* name, unsigned flags, int strip);

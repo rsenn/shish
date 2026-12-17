@@ -1,0 +1,94 @@
+diff --git a/src/archive.h b/src/archive.h
+index abe99e33..8e4a0df8 100644
+--- a/src/archive.h
++++ b/src/archive.h
+@@ -147,6 +147,10 @@ struct arc_ext {
+   unsigned to_unit : 1;         /* -O: the data goes to ubuf/ulen, nothing is written to disk */
+ };
+ 
++/* prints "who: name: msg" (the parts that are not NULL) to fd 2 in one write and raises
++ * *status to level: 0 ok, 1 files differ or changed, 2 fatal. returns level */
++int arc_err(int* status, int level, const char* who, const char* name, const char* msg);
++
+ /* the name without its first strip components (and a leading "/"). flags is for the
+  * name transforms to come. 1 ok in out, 0 the name has too few components */
+ int arc_name_xform(stralloc* out, const char* name, unsigned flags, int strip);
+diff --git a/src/archive/arc_err.c b/src/archive/arc_err.c
+new file mode 100644
+index 00000000..56dc5e25
+--- /dev/null
++++ b/src/archive/arc_err.c
+@@ -0,0 +1,54 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include <unistd.h>
++#include "../../lib/byte.h"
++#include "../../lib/str.h"
++
++int
++arc_err(int* status, int level, const char* who, const char* name, const char* msg) {
++  char buf[1024];
++  const char* part[3];
++  size_t pos = 0, i;
++
++  part[0] = who;
++  part[1] = name;
++  part[2] = msg;
++
++  for(i = 0; i < 3; i++) {
++    size_t n, sep = pos ? 2 : 0;
++
++    if(!part[i])
++      continue;
++
++    if(sep + 1 > sizeof(buf) - 1 - pos) /* no room left, keep the newline */
++      break;
++
++    n = str_len(part[i]);
++
++    if(n > sizeof(buf) - 2 - pos - sep)
++      n = sizeof(buf) - 2 - pos - sep;
++
++    if(sep) {
++      buf[pos++] = ':';
++      buf[pos++] = ' ';
++    }
++
++    byte_copy(buf + pos, n, part[i]);
++    pos += n;
++  }
++
++  buf[pos++] = '\n';
++
++  if(write(STDERR_FILENO, buf, pos) < 0) {
++    /* nowhere left to report it */
++  }
++
++  if(level > *status)
++    *status = level;
++
++  return level;
++}
++
++#endif
+diff --git a/src/builtin/filter/builtin_tar.c b/src/builtin/filter/builtin_tar.c
+index 8d8ffb57..3206831f 100644
+--- a/src/builtin/filter/builtin_tar.c
++++ b/src/builtin/filter/builtin_tar.c
+@@ -209,12 +209,8 @@ tar_error(struct tar_ctx* t, const char* fmt, ...) {
+   }
+ 
+   va_end(ap);
+-
+-  if(pos < sizeof(buf) - 1)
+-    buf[pos++] = '\n';
+-
+-  write(STDERR_FILENO, buf, pos);
+-  t->status = 2;
++  buf[pos] = '\0';
++  arc_err(&t->status, 2, NULL, NULL, buf);
+ }
+ 
+ #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE

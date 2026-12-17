@@ -209,12 +209,8 @@ tar_error(struct tar_ctx* t, const char* fmt, ...) {
   }
 
   va_end(ap);
-
-  if(pos < sizeof(buf) - 1)
-    buf[pos++] = '\n';
-
-  write(STDERR_FILENO, buf, pos);
-  t->status = 2;
+  buf[pos] = '\0';
+  arc_err(&t->status, 2, NULL, NULL, buf);
 }
 
 #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
