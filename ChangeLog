@@ -1,3 +1,14 @@
+2026-12-17  Roman Senn  <roman.l.senn@gmail.com>
+
+   * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
+     reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter
+     input or an fd, assembling a name that straddles a chunk in one stralloc and skipping empty lines. An fd is read
+     through a 4 KiB buffer; a zeroed struct (fd 0) is never closed, so tar -t/-x no longer close stdin at finish.
+   * src/builtin/filter/builtin_tar.c: tar_next_name and tar_ctx.name are replaced by arc_names; -T/--files-from
+     stores the list path (reading it comes with T8).
+   * tests/builtin-tar.sh, tests/fixed.sh: a NUL list with a newline in a name, one 200-byte file listed 3000 times,
+     and tar -t leaves stdin open. Text size 739225.
+
 2026-12-16  Roman Senn  <roman.l.senn@gmail.com>
 
    * src/builtin/filter/builtin_tar.c: --exclude and the wildcard flags wired into create, list and extract

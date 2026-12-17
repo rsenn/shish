@@ -1,0 +1,378 @@
+diff --git a/src/archive.h b/src/archive.h
+index aa80fa56..50d1e4c6 100644
+--- a/src/archive.h
++++ b/src/archive.h
+@@ -10,6 +10,8 @@
+ #include "filter.h"
+ #include <stddef.h>
+ #include <time.h>
++#include <unistd.h>
++#include "lib/stralloc.h"
+ 
+ struct archive;
+ 
+@@ -119,5 +121,30 @@ int arc_sel_add(struct arc_sel* sel, const char* pat, int excl, unsigned flags);
+ int arc_sel_match(struct arc_sel* sel, const char* name);
+ const char* arc_sel_unmatched(struct arc_sel* sel, size_t* i);
+ 
++/* name list reader for -T / --files-from / -0
++ * reads from a filter_in (upstream) or opens path ("-" = the filter input).
++ * delimiter: "\n" (a trailing "\r" is NOT stripped, GNU) or NUL.
++ * names longer than any chunk are assembled in n->cur. */
++struct arc_names {
++  struct filter_in* in;   /* upstream (NULL for file) */
++  int fd;                 /* file descriptor when in is NULL */
++  char buf[4096];         /* read buffer for fd */
++  size_t pos, end;        /* unread part of buf */
++  stralloc cur;           /* assembled name */
++  unsigned nul : 1;       /* NUL delimiter */
++  unsigned eof : 1;       /* end of input */
++};
++
++/* opens a name list from in (upstream, chain), path (file), or both (path overrides in when not NULL).
++ * path "-" means the filter input (stdin/upstream). 0 ok, -1 failed. */
++int arc_names_open(struct arc_names* n, struct filter_in* in, const char* path, int nul);
++
++/* returns 1 with the next non-empty name in *p (length in *len), 0 at end, -1 on error.
++ * the pointer is valid until the next arc_names_next or arc_names_close. */
++int arc_names_next(struct arc_names* n, const char** p, size_t* len);
++
++/* closes and frees. safe on a closed arc_names. */
++void arc_names_close(struct arc_names* n);
++
+ #endif /* HAVE_LIBARCHIVE */
+ #endif /* ARCHIVE_H */
+diff --git a/src/archive/arc_names_close.c b/src/archive/arc_names_close.c
+new file mode 100644
+index 00000000..6563dcc9
+--- /dev/null
++++ b/src/archive/arc_names_close.c
+@@ -0,0 +1,19 @@
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include "../archive.h"
++#include "../../lib/stralloc.h"
++
++/* closes and frees. safe on a closed arc_names. */
++void
++arc_names_close(struct arc_names* n)
++{
++  if(n->fd > 0) { /* 0 = never opened (zeroed struct) */
++    close(n->fd);
++    n->fd = -1;
++  }
++  stralloc_free(&n->cur);
++  n->in = NULL;
++  n->eof = 0;
++}
++
++#endif
+\ No newline at end of file
+diff --git a/src/archive/arc_names_next.c b/src/archive/arc_names_next.c
+new file mode 100644
+index 00000000..e83c174b
+--- /dev/null
++++ b/src/archive/arc_names_next.c
+@@ -0,0 +1,75 @@
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include "../archive.h"
++#include "../../lib/stralloc.h"
++#include "../../lib/byte.h"
++#include "../filter.h"
++
++/* the unread bytes of the list: *w points at them, 0 at the end, -1 on error */
++static ssize_t
++arc_names_peek(struct arc_names* n, const char** w) {
++  if(n->in)
++    return filter_in_peek(n->in, w);
++
++  if(n->pos == n->end) {
++    ssize_t r = read(n->fd, n->buf, sizeof(n->buf));
++
++    if(r <= 0)
++      return r;
++
++    n->pos = 0;
++    n->end = (size_t)r;
++  }
++
++  *w = n->buf + n->pos;
++  return (ssize_t)(n->end - n->pos);
++}
++
++/* returns 1 with the next non-empty name in *p (length in *len), 0 at end, -1 on error.
++ * the pointer is valid until the next arc_names_next or arc_names_close. */
++int
++arc_names_next(struct arc_names* n, const char** p, size_t* len) {
++  char delim = n->nul ? '\0' : '\n';
++  const char* w;
++  ssize_t r;
++
++  n->cur.len = 0;
++
++  while(!n->eof) {
++    size_t i;
++
++    if((r = arc_names_peek(n, &w)) <= 0) {
++      n->eof = 1;
++
++      if(r < 0)
++        return -1;
++
++      break;
++    }
++
++    i = byte_chr(w, (size_t)r, delim);
++    stralloc_catb(&n->cur, w, i);
++
++    if(n->in)
++      filter_in_skip(n->in, i < (size_t)r ? i + 1 : i);
++    else
++      n->pos += i < (size_t)r ? i + 1 : i;
++
++    if(i < (size_t)r && n->cur.len)
++      goto done;
++
++    if(i < (size_t)r) /* empty line */
++      n->cur.len = 0;
++  }
++
++  if(!n->cur.len)
++    return 0;
++
++done:
++  stralloc_nul(&n->cur);
++  *p = n->cur.s;
++  *len = n->cur.len;
++  return 1;
++}
++
++#endif
+diff --git a/src/archive/arc_names_open.c b/src/archive/arc_names_open.c
+new file mode 100644
+index 00000000..b7cab3ad
+--- /dev/null
++++ b/src/archive/arc_names_open.c
+@@ -0,0 +1,35 @@
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include "../archive.h"
++#include "../../lib/stralloc.h"
++#include "../../lib/open.h"
++#include "../filter.h"
++
++/* opens a name list from in (upstream, chain), path (file), or both (path overrides in when not NULL).
++ * path "-" means the filter input (stdin/upstream). 0 ok, -1 failed. */
++int
++arc_names_open(struct arc_names* n, struct filter_in* in, const char* path, int nul)
++{
++  n->in = NULL;
++  n->fd = -1;
++  n->nul = nul ? 1 : 0;
++  n->eof = 0;
++  n->pos = n->end = 0;
++  stralloc_init(&n->cur);
++
++  if(path) {
++    if(path[0] == '-' && path[1] == '\0') {
++      n->in = in;
++    } else {
++      n->fd = open_read(path);
++      if(n->fd < 0)
++        return -1;
++    }
++  } else {
++    n->in = in;
++  }
++
++  return 0;
++}
++
++#endif
+\ No newline at end of file
+diff --git a/src/builtin/filter/builtin_tar.c b/src/builtin/filter/builtin_tar.c
+index 407d55e4..4a44d99a 100644
+--- a/src/builtin/filter/builtin_tar.c
++++ b/src/builtin/filter/builtin_tar.c
+@@ -42,7 +42,7 @@ struct tar_ctx {
+   struct archive* ar;  /* libarchive handle */
+   struct arc_io io;    /* the reader (-t/-x) or the writer (-c) that owns ar */
+   struct arc_add add;  /* -c: the walk of the root being archived */
+-  stralloc name;       /* -c: one name of the list read from the input */
++  struct arc_names names; /* -c: name list reader for -T/--files-from/-0 */
+   int mode;            /* 'c' create, 'x' extract, 't' list */
+   int verbose;         /* -v */
+   int fd;              /* archive fd: -1=stdio, -3=file (path in archive_path), >=0=open fd */
+@@ -52,6 +52,7 @@ struct tar_ctx {
+   stralloc lb;         /* -t: one listed name plus newline */
+   stralloc pb;         /* -x -C: the member name below the directory */
+   char** paths;        /* create: operands to add (NULL: read the list from stdin) */
++  const char* name_list_path; /* -T/--files-from path ("-" = stdin) */
+   int afd;             /* fd opened for -f file, closed with the archive */
+   char* archive_path;  /* archive file path for -f file (points into argv) */
+   struct arc_sel sel;  /* pattern selection: includes and excludes */
+@@ -146,8 +147,8 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
+ /* filter_ops table */
+ 
+ const struct filter_ops tar_ops = {
+-    .opts = "cxtvC:f:0zjJZaI:",
+-    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
++    .opts = "cxtvC:f:0T:zjJZaI:",
++    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
+                 "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
+                 "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
+@@ -265,42 +266,6 @@ tar_close_archive(struct tar_ctx* t) {
+ }
+ 
+ #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
+-/* the next name of the list on the input (newline or, with -0, NUL separated), NULL at the end */
+-static const char*
+-tar_next_name(struct tar_ctx* t) {
+-  char delim = t->null_input ? '\0' : '\n';
+-  const char* p;
+-  ssize_t n;
+-
+-  t->name.len = 0;
+-
+-  while((n = filter_in_peek(&t->in, &p)) > 0) {
+-    size_t i = byte_chr(p, (size_t)n, delim);
+-
+-    stralloc_catb(&t->name, p, i);
+-
+-    if(i < (size_t)n) {
+-      filter_in_skip(&t->in, i + 1);
+-
+-      if(t->name.len)
+-        break;
+-
+-      continue;
+-    }
+-
+-    filter_in_skip(&t->in, (size_t)n);
+-  }
+-
+-  if(n < 0)
+-    t->had_error = 1;
+-
+-  if(!t->name.len)
+-    return NULL;
+-
+-  stralloc_nul(&t->name);
+-  return t->name.s;
+-}
+-
+ /* -c: one slice of work. the unit is what libarchive wrote meanwhile; it is
+  * dead as soon as the next step() runs, which clears it first */
+ static int
+@@ -323,7 +288,21 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+ 
+   do {
+     if(!t->walking) {
+-      const char* path = t->paths ? *t->paths++ : tar_next_name(t);
++      const char* path = NULL;
++      size_t path_len = 0;
++
++      if(t->paths) {
++        path = *t->paths++;
++      } else {
++        int r = arc_names_next(&t->names, &path, &path_len);
++        if(r < 0) {
++          tar_error(t, "tar: name list read error");
++          t->status = 1;
++          return -1;
++        }
++        if(r == 0)
++          path = NULL;
++      }
+ 
+       if(!path) { /* every root is done: the trailer is the last unit */
+         if(arc_io_finish(&t->io) != 0) {
+@@ -434,6 +413,7 @@ tar_option(void* ctxv, int ch) {
+       break;
+ 
+     case '0': t->null_input = 1; break;
++    case 'T': t->name_list_path = shell_optarg; break;
+ 
+     case '\006': /* --exclude */
+       if(!t->sel_init) { arc_sel_init(&t->sel); t->sel_init = 1; }
+@@ -551,6 +531,14 @@ tar_setup(void* ctxv) {
+     t->paths = NULL;
+   }
+ 
++  /* -c: open the name list reader when operands are not given (-T or stdin) */
++  if(t->mode == 'c' && !t->paths) {
++    if(arc_names_open(&t->names, &t->in, t->name_list_path, t->null_input) != 0) {
++      tar_error(t, "tar: %s: Cannot open name list", t->name_list_path ? t->name_list_path : "-");
++      return -1;
++    }
++  }
++
+   /* -f file: opened before -C, as GNU tar does: a relative name is relative to the caller's directory */
+   if(t->archive_path) {
+     int fl = t->mode == 'c' ? O_WRONLY | O_CREAT | O_TRUNC : O_RDONLY;
+@@ -827,9 +815,9 @@ static void
+ tar_finish(void* ctxv) {
+   struct tar_ctx* t = (struct tar_ctx*)ctxv;
+   tar_close_archive(t);
++  arc_names_close(&t->names);
+   stralloc_free(&t->lb);
+   stralloc_free(&t->pb);
+-  stralloc_free(&t->name);
+   filter_in_close(&t->in);
+ 
+   /* t->cwdv entries point into shell_optarg (argv), do not free individual dirs */
+diff --git a/tests/builtin-tar.sh b/tests/builtin-tar.sh
+index 9a5e94bf..4ee0918d 100644
+--- a/tests/builtin-tar.sh
++++ b/tests/builtin-tar.sh
+@@ -178,6 +178,33 @@ case $(shell_cmd 'tar -tf nl.tar') in
+ *)            assert_equal "0" "1" "newline list archive contains a.txt" ;;
+ esac
+ 
++## ---------------------------------------------------------------- NUL list with newline in a name
++nlname='a
++b'
++printf 'nl file\n' >"tree/$nlname"
++printf "tree/$nlname\0" >listnulnl
++shell_cmd 'tar -c0f nulnl.tar < listnulnl'
++assert_equal "0" "$?" "tar -c0 creates from NUL list with newline in name"
++L=$(shell_cmd 'tar -tf nulnl.tar')
++case $L in
++*"tree/$nlname"*) assert_equal "0" "0" "NUL-with-newline list contains name with newline" ;;
++*)                assert_equal "0" "1" "NUL-with-newline list contains name with newline" ;;
++esac
++
++## ---------------------------------------------------------------- chunk-straddling names (one 200-byte name listed 3000 times)
++bigname=tree/$(printf '%0195d' 0 | tr 0 x)
++printf 'big\n' >"$bigname"
++i=0
++: >listbig
++while [ $i -lt 3000 ]; do
++  printf '%s\n' "$bigname" >>listbig
++  i=$((i + 1))
++done
++shell_cmd 'tar -cf biglist.tar < listbig'
++assert_equal "0" "$?" "tar -cf creates from 3000 long names"
++L=$(shell_cmd 'tar -tf biglist.tar | wc -l')
++assert_equal "3000" "$L" "tar -tf counts 3000 chunk-straddling names"
++
+ ## ---------------------------------------------------------------- no archive arg
+ shell_cmd 'tar -cf'
+ assert_equal "2" "$?" "tar -cf without a file fails"
+diff --git a/tests/fixed.sh b/tests/fixed.sh
+index 1fa17299..25565b94 100755
+--- a/tests/fixed.sh
++++ b/tests/fixed.sh
+@@ -7273,6 +7273,10 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
+     assert_equal "$G" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf f.tar a' 2>/dev/null)" "tar -t operand a selects nothing like GNU tar"
+   fi
+   rm -rf "$TD3"
++  ## name list: long names straddle chunks; -t must not close fd 0 (arc_names_close on a list never opened)
++  mkdir "$TD/nl" && printf 'x\n' >"$TD/nl/$(printf '%0190d' 0 | tr 0 n)"
++  assert_equal "3000" "$("$SHISH_SELF" -c 'cd "$1/nl" && n=$(printf "%0190d" 0 | tr 0 n); i=0; while [ $i -lt 3000 ]; do echo $n; i=$((i+1)); done >../list && tar -cf ../nl.tar <../list && tar -tf ../nl.tar | wc -l' sh "$TD" | tr -d ' ')" "tar -c reads 3000 long names from the list on stdin"
++  assert_equal "hi" "$(printf 'hi\n' | "$SHISH_SELF" -c 'cd "$1" && tar -tf nl.tar >/dev/null; read x; echo $x' sh "$TD")" "tar -tf leaves stdin open"
+ fi
+ rm -rf "$TD"
+ 

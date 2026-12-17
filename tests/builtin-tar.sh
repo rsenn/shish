@@ -178,6 +178,33 @@ case $(shell_cmd 'tar -tf nl.tar') in
 *)            assert_equal "0" "1" "newline list archive contains a.txt" ;;
 esac
 
+## ---------------------------------------------------------------- NUL list with newline in a name
+nlname='a
+b'
+printf 'nl file\n' >"tree/$nlname"
+printf "tree/$nlname\0" >listnulnl
+shell_cmd 'tar -c0f nulnl.tar < listnulnl'
+assert_equal "0" "$?" "tar -c0 creates from NUL list with newline in name"
+L=$(shell_cmd 'tar -tf nulnl.tar')
+case $L in
+*"tree/$nlname"*) assert_equal "0" "0" "NUL-with-newline list contains name with newline" ;;
+*)                assert_equal "0" "1" "NUL-with-newline list contains name with newline" ;;
+esac
+
+## ---------------------------------------------------------------- chunk-straddling names (one 200-byte name listed 3000 times)
+bigname=tree/$(printf '%0195d' 0 | tr 0 x)
+printf 'big\n' >"$bigname"
+i=0
+: >listbig
+while [ $i -lt 3000 ]; do
+  printf '%s\n' "$bigname" >>listbig
+  i=$((i + 1))
+done
+shell_cmd 'tar -cf biglist.tar < listbig'
+assert_equal "0" "$?" "tar -cf creates from 3000 long names"
+L=$(shell_cmd 'tar -tf biglist.tar | wc -l')
+assert_equal "3000" "$L" "tar -tf counts 3000 chunk-straddling names"
+
 ## ---------------------------------------------------------------- no archive arg
 shell_cmd 'tar -cf'
 assert_equal "2" "$?" "tar -cf without a file fails"

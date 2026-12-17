@@ -7273,6 +7273,10 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
     assert_equal "$G" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf f.tar a' 2>/dev/null)" "tar -t operand a selects nothing like GNU tar"
   fi
   rm -rf "$TD3"
+  ## name list: long names straddle chunks; -t must not close fd 0 (arc_names_close on a list never opened)
+  mkdir "$TD/nl" && printf 'x\n' >"$TD/nl/$(printf '%0190d' 0 | tr 0 n)"
+  assert_equal "3000" "$("$SHISH_SELF" -c 'cd "$1/nl" && n=$(printf "%0190d" 0 | tr 0 n); i=0; while [ $i -lt 3000 ]; do echo $n; i=$((i+1)); done >../list && tar -cf ../nl.tar <../list && tar -tf ../nl.tar | wc -l' sh "$TD" | tr -d ' ')" "tar -c reads 3000 long names from the list on stdin"
+  assert_equal "hi" "$(printf 'hi\n' | "$SHISH_SELF" -c 'cd "$1" && tar -tf nl.tar >/dev/null; read x; echo $x' sh "$TD")" "tar -tf leaves stdin open"
 fi
 rm -rf "$TD"
 

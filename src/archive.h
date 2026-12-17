@@ -10,6 +10,8 @@
 #include "filter.h"
 #include <stddef.h>
 #include <time.h>
+#include <unistd.h>
+#include "lib/stralloc.h"
 
 struct archive;
 
@@ -118,6 +120,31 @@ void arc_sel_free(struct arc_sel* sel);
 int arc_sel_add(struct arc_sel* sel, const char* pat, int excl, unsigned flags);
 int arc_sel_match(struct arc_sel* sel, const char* name);
 const char* arc_sel_unmatched(struct arc_sel* sel, size_t* i);
+
+/* name list reader for -T / --files-from / -0
+ * reads from a filter_in (upstream) or opens path ("-" = the filter input).
+ * delimiter: "\n" (a trailing "\r" is NOT stripped, GNU) or NUL.
+ * names longer than any chunk are assembled in n->cur. */
+struct arc_names {
+  struct filter_in* in;   /* upstream (NULL for file) */
+  int fd;                 /* file descriptor when in is NULL */
+  char buf[4096];         /* read buffer for fd */
+  size_t pos, end;        /* unread part of buf */
+  stralloc cur;           /* assembled name */
+  unsigned nul : 1;       /* NUL delimiter */
+  unsigned eof : 1;       /* end of input */
+};
+
+/* opens a name list from in (upstream, chain), path (file), or both (path overrides in when not NULL).
+ * path "-" means the filter input (stdin/upstream). 0 ok, -1 failed. */
+int arc_names_open(struct arc_names* n, struct filter_in* in, const char* path, int nul);
+
+/* returns 1 with the next non-empty name in *p (length in *len), 0 at end, -1 on error.
+ * the pointer is valid until the next arc_names_next or arc_names_close. */
+int arc_names_next(struct arc_names* n, const char** p, size_t* len);
+
+/* closes and frees. safe on a closed arc_names. */
+void arc_names_close(struct arc_names* n);
 
 #endif /* HAVE_LIBARCHIVE */
 #endif /* ARCHIVE_H */

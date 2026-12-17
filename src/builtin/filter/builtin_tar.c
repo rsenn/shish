@@ -42,7 +42,7 @@ struct tar_ctx {
   struct archive* ar;  /* libarchive handle */
   struct arc_io io;    /* the reader (-t/-x) or the writer (-c) that owns ar */
   struct arc_add add;  /* -c: the walk of the root being archived */
-  stralloc name;       /* -c: one name of the list read from the input */
+  struct arc_names names; /* -c: name list reader for -T/--files-from/-0 */
   int mode;            /* 'c' create, 'x' extract, 't' list */
   int verbose;         /* -v */
   int fd;              /* archive fd: -1=stdio, -3=file (path in archive_path), >=0=open fd */
@@ -52,6 +52,7 @@ struct tar_ctx {
   stralloc lb;         /* -t: one listed name plus newline */
   stralloc pb;         /* -x -C: the member name below the directory */
   char** paths;        /* create: operands to add (NULL: read the list from stdin) */
+  const char* name_list_path; /* -T/--files-from path ("-" = stdin) */
   int afd;             /* fd opened for -f file, closed with the archive */
   char* archive_path;  /* archive file path for -f file (points into argv) */
   struct arc_sel sel;  /* pattern selection: includes and excludes */
@@ -146,8 +147,8 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
 /* filter_ops table */
 
 const struct filter_ops tar_ops = {
-    .opts = "cxtvC:f:0zjJZaI:",
-    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+    .opts = "cxtvC:f:0T:zjJZaI:",
+    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
                 "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
                 "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
@@ -265,42 +266,6 @@ tar_close_archive(struct tar_ctx* t) {
 }
 
 #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
-/* the next name of the list on the input (newline or, with -0, NUL separated), NULL at the end */
-static const char*
-tar_next_name(struct tar_ctx* t) {
-  char delim = t->null_input ? '\0' : '\n';
-  const char* p;
-  ssize_t n;
-
-  t->name.len = 0;
-
-  while((n = filter_in_peek(&t->in, &p)) > 0) {
-    size_t i = byte_chr(p, (size_t)n, delim);
-
-    stralloc_catb(&t->name, p, i);
-
-    if(i < (size_t)n) {
-      filter_in_skip(&t->in, i + 1);
-
-      if(t->name.len)
-        break;
-
-      continue;
-    }
-
-    filter_in_skip(&t->in, (size_t)n);
-  }
-
-  if(n < 0)
-    t->had_error = 1;
-
-  if(!t->name.len)
-    return NULL;
-
-  stralloc_nul(&t->name);
-  return t->name.s;
-}
-
 /* -c: one slice of work. the unit is what libarchive wrote meanwhile; it is
  * dead as soon as the next step() runs, which clears it first */
 static int
@@ -323,7 +288,21 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
 
   do {
     if(!t->walking) {
-      const char* path = t->paths ? *t->paths++ : tar_next_name(t);
+      const char* path = NULL;
+      size_t path_len = 0;
+
+      if(t->paths) {
+        path = *t->paths++;
+      } else {
+        int r = arc_names_next(&t->names, &path, &path_len);
+        if(r < 0) {
+          tar_error(t, "tar: name list read error");
+          t->status = 1;
+          return -1;
+        }
+        if(r == 0)
+          path = NULL;
+      }
 
       if(!path) { /* every root is done: the trailer is the last unit */
         if(arc_io_finish(&t->io) != 0) {
@@ -434,6 +413,7 @@ tar_option(void* ctxv, int ch) {
       break;
 
     case '0': t->null_input = 1; break;
+    case 'T': t->name_list_path = shell_optarg; break;
 
     case '\006': /* --exclude */
       if(!t->sel_init) { arc_sel_init(&t->sel); t->sel_init = 1; }
@@ -549,6 +529,14 @@ tar_setup(void* ctxv) {
         return -1;
 
     t->paths = NULL;
+  }
+
+  /* -c: open the name list reader when operands are not given (-T or stdin) */
+  if(t->mode == 'c' && !t->paths) {
+    if(arc_names_open(&t->names, &t->in, t->name_list_path, t->null_input) != 0) {
+      tar_error(t, "tar: %s: Cannot open name list", t->name_list_path ? t->name_list_path : "-");
+      return -1;
+    }
   }
 
   /* -f file: opened before -C, as GNU tar does: a relative name is relative to the caller's directory */
@@ -827,9 +815,9 @@ static void
 tar_finish(void* ctxv) {
   struct tar_ctx* t = (struct tar_ctx*)ctxv;
   tar_close_archive(t);
+  arc_names_close(&t->names);
   stralloc_free(&t->lb);
   stralloc_free(&t->pb);
-  stralloc_free(&t->name);
   filter_in_close(&t->in);
 
   /* t->cwdv entries point into shell_optarg (argv), do not free individual dirs */
