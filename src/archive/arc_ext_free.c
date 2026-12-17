@@ -11,6 +11,7 @@ arc_ext_free(struct arc_ext* ext) {
     archive_write_free(ext->dw);
 
   stralloc_free(&ext->pb);
+  stralloc_free(&ext->nb);
   ext->dw = NULL;
   ext->open = 0;
 }

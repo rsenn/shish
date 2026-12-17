@@ -56,6 +56,8 @@ struct tar_ctx {
   const char* name_list_path; /* -T/--files-from path ("-" = stdin) */
   const char* excl_list_path; /* -X/--exclude-from path */
   unsigned no_recurse : 1; /* --no-recursion: a directory root is archived alone */
+  int xflags;          /* -x: ARCHIVE_EXTRACT_* flags handed to arc_ext */
+  unsigned keep : 1;   /* -k: an existing file is an error, not skipped */
   int afd;             /* fd opened for -f file, closed with the archive */
   char* archive_path;  /* archive file path for -f file (points into argv) */
   struct arc_sel sel;  /* pattern selection: includes and excludes */
@@ -151,8 +153,8 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
 /* filter_ops table */
 
 const struct filter_ops tar_ops = {
-    .opts = "cxtvC:f:0T:X:zjJZaI:",
-    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+    .opts = "cxtvC:f:0T:X:zjJZaI:kU",
+    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
                 "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
                 "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
@@ -214,7 +216,7 @@ tar_error(struct tar_ctx* t, const char* fmt, ...) {
 #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
 /* prints what the last arc_ext call reported; a warning leaves the status alone */
 static void
-tar_ext_report(struct tar_ctx* t, const char* name) {
+tar_ext_report(struct tar_ctx* t) {
   if(t->ext.warn) {
     int st = t->status;
 
@@ -223,7 +225,7 @@ tar_ext_report(struct tar_ctx* t, const char* name) {
   }
 
   if(t->ext.err)
-    tar_error(t, "tar: %s: %s", name, t->ext.err);
+    tar_error(t, "tar: %s: %s", t->ext.nb.s, t->ext.err);
 }
 #endif
 
@@ -438,6 +440,11 @@ tar_option(void* ctxv, int ch) {
     case 'T': t->name_list_path = shell_optarg; break;
     case 'X': t->excl_list_path = shell_optarg; break;
     case '\020': t->no_recurse = 1; break;
+    case 'k': t->keep = 1; t->xflags = (t->xflags & ~ARCHIVE_EXTRACT_NO_OVERWRITE_NEWER) | ARCHIVE_EXTRACT_NO_OVERWRITE; break;
+    case '\022': t->keep = 0; t->xflags = (t->xflags & ~ARCHIVE_EXTRACT_NO_OVERWRITE_NEWER) | ARCHIVE_EXTRACT_NO_OVERWRITE; break;
+    case '\023': t->keep = 0; t->xflags = (t->xflags & ~ARCHIVE_EXTRACT_NO_OVERWRITE) | ARCHIVE_EXTRACT_NO_OVERWRITE_NEWER; break;
+    case '\024': t->keep = 0; t->xflags &= ~(ARCHIVE_EXTRACT_NO_OVERWRITE | ARCHIVE_EXTRACT_NO_OVERWRITE_NEWER); break;
+    case 'U': t->xflags |= ARCHIVE_EXTRACT_UNLINK; break;
 
     case '\006': /* --exclude */
       if(!t->sel_init) { arc_sel_init(&t->sel); t->sel_init = 1; }
@@ -582,6 +589,7 @@ tar_setup(void* ctxv) {
   }
 
   t->paths = t->in.files;
+  t->xflags |= ARCHIVE_EXTRACT_PERM | ARCHIVE_EXTRACT_TIME;
 
   /* GNU defaults: an include pattern has no wildcards, an exclude has
    * wildcards on and both match /; the --wildcards family toggles */
@@ -679,14 +687,16 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
       return 0;
 
     if(!t->ext.dw && arc_ext_init(&t->ext, t->ar, t->ncwd > 0 ? t->cwdv[t->ncwd - 1].dir : NULL,
-                                  ARCHIVE_EXTRACT_PERM | ARCHIVE_EXTRACT_TIME) != 0) {
+                                  t->xflags) != 0) {
       tar_error(t, "tar: out of memory");
       return -1;
     }
 
+    t->ext.keep = t->keep;
+
     if(t->ext.open) { /* the data of the member, one block */
       arc_ext_data(&t->ext);
-      tar_ext_report(t, archive_entry_pathname(t->ext.entry));
+      tar_ext_report(t);
       return 1;
     }
 
@@ -728,7 +738,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
       if(!arc_ext_begin(&t->ext, entry))
         archive_read_data_skip(t->ar);
 
-      tar_ext_report(t, name);
+      tar_ext_report(t);
     } else {
       archive_read_data_skip(t->ar);
     }

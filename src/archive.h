@@ -134,9 +134,12 @@ struct arc_ext {
   const char* err;              /* last failure of this call, NULL: none (valid until the next call) */
   const char* warn;             /* a message that is no failure: leading "/" stripped, printed once */
   stralloc pb;                  /* base + name */
+  stralloc nb;                  /* the member name as the messages show it (no base) */
+  size_t rel;                   /* where the member name starts in pb */
   unsigned open : 1;            /* the data of entry is not copied yet */
   unsigned stripped : 1;        /* the name just checked had a leading "/" */
   unsigned warned : 1;          /* warn was given */
+  unsigned keep : 1;            /* an existing non-directory is an error (tar -k) */
 };
 
 /* flags: ARCHIVE_EXTRACT_* (PERM | TIME ...). 0 ok, -1 failed */

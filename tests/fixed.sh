@@ -7299,6 +7299,17 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
     printf 'a\n' >"$HX/src/a..b" && (cd "$HX/src" && /usr/bin/tar -cf ../ab.tar a..b) && mkdir "$HX/o2"
     assert_equal "a" "$("$SHISH_SELF" -c 'cd "$1/o2" && tar -xf ../ab.tar && cat a..b' sh "$HX")" "tar -x extracts a name that merely contains .."
   fi
+  ## keep / overwrite family against an existing older (2000) and newer (2100) file
+  KD="$TD/kp" && mkdir -p "$KD/s/d" && echo new >"$KD/s/d/a" && echo new2 >"$KD/s/d/b" && "$SHISH_SELF" -c 'cd "$1/s" && tar -cf ../a.tar d' sh "$KD"
+  for KO in "-k old 2" "--skip-old-files old 0" "--keep-newer-files new 0" "--overwrite new 0"; do
+    set -- $KO
+    rm -rf "$KD/o" && mkdir -p "$KD/o/d" && echo old >"$KD/o/d/a" && touch -d 2000-01-01 "$KD/o/d/a"
+    R=$("$SHISH_SELF" -c 'cd "$1" && tar -xf a.tar '"$1"' -C o 2>/dev/null; echo $?' sh "$KD")
+    assert_equal "$3 $2 new2" "$R $(cat "$KD/o/d/a") $(cat "$KD/o/d/b")" "tar -x $1 on an older existing file"
+  done
+  rm -rf "$KD/o" && mkdir -p "$KD/o/d" && echo old >"$KD/o/d/a" && touch -d 2100-01-01 "$KD/o/d/a"
+  "$SHISH_SELF" -c 'cd "$1" && tar -xf a.tar --keep-newer-files -C o' sh "$KD"
+  assert_equal "old" "$(cat "$KD/o/d/a")" "tar -x --keep-newer-files keeps a newer existing file"
   ## -tv prints GNU's line: mode string, user/group, size column that only grows, date, link targets
   if [ -x /usr/bin/tar ]; then
     mkdir "$TD/tv" && (cd "$TD/tv" && mkdir -p d/sub && echo a >d/a && head -c 1234567 /dev/zero >d/sub/big && ln -s a d/sl && ln d/a d/hl && /usr/bin/tar -cf ../tv.tar d)

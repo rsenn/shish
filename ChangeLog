@@ -1,4 +1,8 @@
 2026-12-17  Roman Senn  <roman.l.senn@gmail.com>
+   * src/archive.h, src/archive/arc_ext_begin.c, src/builtin/filter/builtin_tar.c: -k/--keep-old-files (an existing
+     non-directory is "Cannot open: File exists", status 2), --skip-old-files, --keep-newer-files, --overwrite and
+     -U/--unlink-first (task T10a). The extract flags live in tar_ctx.xflags; arc_ext keeps the member name
+     without the -C base (nb) for messages. Text size 742863. tests/fixed.sh: the four modes and a newer file.
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter

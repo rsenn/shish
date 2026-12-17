@@ -6,6 +6,7 @@
 #include <archive_entry.h>
 #include "../../lib/stralloc.h"
 #include "../../lib/str.h"
+#include <sys/stat.h>
 
 /* name below the base directory: leading "/" stripped, a ".." component refused
  * ("a..b" is fine). 0 ok, -1 refused */
@@ -32,6 +33,7 @@ arc_ext_path(struct arc_ext* ext, const char* name) {
     stralloc_catc(&ext->pb, '/');
   }
 
+  ext->rel = ext->pb.len;
   stralloc_cats(&ext->pb, name);
   stralloc_nul(&ext->pb);
   return 0;
@@ -44,6 +46,9 @@ arc_ext_begin(struct arc_ext* ext, struct archive_entry* entry) {
 
   ext->entry = entry;
   ext->err = ext->warn = NULL;
+  ext->nb.len = 0;
+  stralloc_cats(&ext->nb, archive_entry_pathname(entry));
+  stralloc_nul(&ext->nb);
 
   if(arc_ext_path(ext, archive_entry_pathname(entry)) != 0) {
     ext->err = "Member name contains '..'";
@@ -51,6 +56,9 @@ arc_ext_begin(struct arc_ext* ext, struct archive_entry* entry) {
   }
 
   archive_entry_set_pathname(entry, ext->pb.s);
+  ext->nb.len = 0;
+  stralloc_cats(&ext->nb, archive_entry_pathname(entry) + ext->rel);
+  stralloc_nul(&ext->nb);
 
   if(hl) {
     if(arc_ext_path(ext, hl) != 0) {
@@ -67,6 +75,15 @@ arc_ext_begin(struct arc_ext* ext, struct archive_entry* entry) {
   }
 
   ext->stripped = 0;
+
+  if(ext->keep && archive_entry_filetype(entry) != AE_IFDIR) {
+    struct stat st;
+
+    if(lstat(ext->pb.s, &st) == 0) {
+      ext->err = "Cannot open: File exists";
+      return 0;
+    }
+  }
 
   if((r = archive_write_header(ext->dw, entry)) < ARCHIVE_WARN) {
     ext->err = archive_error_string(ext->dw);
