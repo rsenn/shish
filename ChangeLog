@@ -1,4 +1,15 @@
 2026-12-17  Roman Senn  <roman.l.senn@gmail.com>
+   * cmake/Checks.cmake, cmake/deps/BuildLibArchive.cmake, cmake/LibArchive.cmake, cmake/patches/libarchive-wasi-dup.patch:
+     tar -c works in the web build. It trapped with "memory access out of bounds" (the 64 KiB wasm stack overflowed in
+     libarchive's disk reader; WASI_TTY now links with a 1 MiB stack), then failed with "statvfs failed" (wasi-libc's
+     statvfs is a stub: HAVE_STATVFS/HAVE_FSTATVFS are off for WASI) and "Unable to continue traversing directory tree"
+     (WASI has no dup(); the patch reopens the directory with openat(fd, ".")). tests/wasi-fetch.mjs covers fetch and tar.
+   * src/builtin/extra/builtin_fetch.c, src/builtin/builtins.map, builtin_table.c, builtin.h, cmake/Builtins.cmake,
+     cfg-cmake.sh, web/wasi-host.js, doc/wasm.md: fetch/curl/wget/wput for the web build (BUILTIN_FETCH, only with
+     WASI_TTY=ON). GET, POST and PUT of http:// and https:// through the wasi_net host import (a synchronous XHR in the
+     worker); -o/-O, -X, -H, -d (text, @file, @-), -T, -I, -i, -f. wasm size 1494425 -> 1497782.
+   * src/builtin/filter/builtin_tar.c: help_tar as a one-option-per-line table with a description column and
+     sections (operation, names, format, compression, create overrides, extraction, output). Text only.
    * src/archive.h, src/archive/arc_ext_begin.c, src/builtin/filter/builtin_tar.c: -k/--keep-old-files (an existing
      non-directory is "Cannot open: File exists", status 2), --skip-old-files, --keep-newer-files, --overwrite and
      -U/--unlink-first (task T10a). The extract flags live in tar_ctx.xflags; arc_ext keeps the member name

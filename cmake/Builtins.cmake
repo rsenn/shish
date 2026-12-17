@@ -179,6 +179,9 @@ macro(configure_shish_builtins)
     # (__timegm_js) in the browser WASI build. Exclude it for Emscripten/WASI.
     if("${NAME}" STREQUAL "DATE" AND (EMSCRIPTEN OR CMAKE_SYSTEM_NAME STREQUAL "WASI"))
       message(STATUS "Excluding ${ENABLED} builtin for WASI/Emscripten target")
+    elseif("${NAME}" STREQUAL "FETCH" AND NOT WASI_TTY)
+      # the request is made by the browser host (wasi_net imports); native builds have curl and wget
+      message(STATUS "Excluding ${ENABLED} builtin: only for -DWASI_TTY=ON")
     else()
       set_add(BUILTIN_SOURCES ${BUILTIN_FILES_${NAME}})
       set(BUILTIN_FLAGS "${BUILTIN_FLAGS} -DBUILTIN_${NAME}=1")
@@ -202,6 +205,8 @@ macro(configure_shish_builtins)
     # The date builtin uses timegm()/gmtime_r() which causes missing JS imports
     # (__timegm_js) in the browser WASI build. Force it off for Emscripten/WASI.
     if("${NAME}" STREQUAL "DATE" AND (EMSCRIPTEN OR CMAKE_SYSTEM_NAME STREQUAL "WASI"))
+      set(BUILTIN_CONFIG "${BUILTIN_CONFIG}\n#define BUILTIN_${NAME} 0")
+    elseif("${NAME}" STREQUAL "FETCH" AND NOT WASI_TTY)
       set(BUILTIN_CONFIG "${BUILTIN_CONFIG}\n#define BUILTIN_${NAME} 0")
     elseif(${BUILD_BUILTIN_${NAME}})
       set(BUILTIN_CONFIG "${BUILTIN_CONFIG}\n#define BUILTIN_${NAME} 1")

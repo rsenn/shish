@@ -284,6 +284,9 @@
 #ifndef BUILTIN_WHICH
 #define BUILTIN_WHICH 0
 #endif
+#ifndef BUILTIN_FETCH
+#define BUILTIN_FETCH 0
+#endif
 #ifndef BUILTIN_TAR
 #define BUILTIN_TAR 0
 #endif
@@ -404,6 +407,12 @@ struct builtin_cmd builtin_table[] = {
 #endif
 #if BUILTIN_HISTORY
     {"history", &builtin_history, B_DEFAULT, "[-c]", help_history},
+#endif
+#if BUILTIN_FETCH
+    {"fetch", &builtin_fetch, B_DEFAULT, "[-iIfO] [-o file] [-X method] [-H header] [-d data|-T file] URL", help_fetch},
+    {"curl", &builtin_fetch, B_DEFAULT, "[-iIfO] [-o file] [-X method] [-H header] [-d data|-T file] URL", help_fetch},
+    {"wget", &builtin_fetch, B_DEFAULT, "[-q] [-O file] [--post-data=text|--post-file=file] URL", help_fetch},
+    {"wput", &builtin_fetch, B_DEFAULT, "file URL", help_fetch},
 #endif
 #if BUILTIN_HOSTNAME
     {"hostname", &builtin_hostname, B_DEFAULT, "[-f] [name]", help_hostname},

@@ -77,6 +77,11 @@ macro(build_libarchive SOURCE BINARY SUFFIX PIC)
       "-DENABLE_PCREPOSIX:BOOL=OFF"
       "-DENABLE_PCRE2POSIX:BOOL=OFF")
 
+  # wasi-libc declares statvfs()/fstatvfs() but they fail (ENOSYS), and the disk reader then stops with "statvfs failed"
+  if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
+    list(APPEND LIBARCHIVE_DEP_ARGS_${SUFFIX} "-DHAVE_STATVFS:INTERNAL=0" "-DHAVE_FSTATVFS:INTERNAL=0")
+  endif()
+
   if(NOT LIBARCHIVE_BZIP2)
     list(APPEND LIBARCHIVE_DEP_ARGS_${SUFFIX} "-DENABLE_BZip2:BOOL=OFF")
   elseif(NOT BZIP2_FOUND)

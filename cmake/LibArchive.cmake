@@ -114,6 +114,20 @@ macro(configure_libarchive_builtin)
     message(STATUS "libarchive: not found, building it from source")
     libarchive_fetch()
 
+    # WASI has no dup(), which the directory reader of tar -c needs: see the patch for the reason
+    if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
+      set(LIBARCHIVE_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/patches/libarchive-wasi-dup.patch")
+      set(LIBARCHIVE_PATCH_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libarchive")
+      execute_process(COMMAND git apply --check --reverse "${LIBARCHIVE_PATCH}" WORKING_DIRECTORY "${LIBARCHIVE_PATCH_DIR}"
+                      RESULT_VARIABLE PATCHED OUTPUT_QUIET ERROR_QUIET)
+      if(NOT PATCHED EQUAL 0)
+        execute_process(COMMAND git apply "${LIBARCHIVE_PATCH}" WORKING_DIRECTORY "${LIBARCHIVE_PATCH_DIR}" RESULT_VARIABLE PATCHED)
+        if(NOT PATCHED EQUAL 0)
+          message(FATAL_ERROR "libarchive: ${LIBARCHIVE_PATCH} does not apply")
+        endif()
+      endif()
+    endif()
+
     if(CMAKE_POSITION_INDEPENDENT_CODE)
       set(LIBARCHIVE_PIC ON)
     else()

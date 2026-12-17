@@ -1670,6 +1670,67 @@ export function createHost(opts = {}) {
           },
         };
 
+    /* wasi_net: one request at a time, the response is held here until it is read.
+     * opts.fetch(method, url, [[name, value]...], body|null) -> {status, head, body}|null
+     * defaults to a synchronous XMLHttpRequest, which a worker may use. */
+    let reply = null,
+      rpos = 0;
+    const doFetch =
+      opts.fetch ||
+      ((method, url, hdrs, body) => {
+        if(typeof XMLHttpRequest === "undefined") throw err(E.ENOSYS);
+        const x = new XMLHttpRequest();
+        x.open(method, url, false);
+        x.responseType = "arraybuffer";
+        for(const [k, v] of hdrs)
+          try {
+            x.setRequestHeader(k, v);
+          } catch(e) {}
+        x.send(body);
+        return x.status ? { status: x.status, head: x.getAllResponseHeaders(), body: new Uint8Array(x.response) } : null;
+      });
+    const netApi = {
+      /* HTTP status, or minus a WASI errno (EIO: network error or CORS) */
+      fetch(mp, ml, up, ul, hp, hl, bp, bl) {
+        reply = null;
+        rpos = 0;
+        try {
+          const hdrs = str(hp, hl)
+            .split("\n")
+            .filter(Boolean)
+            .map(l => {
+              const i = l.indexOf(":");
+              return [l.slice(0, i), l.slice(i + 1).trim()];
+            });
+          const body = bl ? u8().slice(bp, bp + bl) : null;
+          reply = doFetch(str(mp, ml), str(up, ul), hdrs, body);
+          return reply ? reply.status : -E.EIO;
+        } catch(e) {
+          /* open() throws SyntaxError for an unusable URL */
+          return -(e && e.errno ? e.errno : e && e.name === "SyntaxError" ? E.EINVAL : E.EIO);
+        }
+      },
+
+      /* up to len body bytes; 0 at the end */
+      read(ptr, len) {
+        if(!reply) return 0;
+        chk(u8(), ptr, len);
+        const n = Math.min(len, reply.body.length - rpos);
+        u8().set(reply.body.subarray(rpos, rpos + n), ptr);
+        rpos += n;
+        return n;
+      },
+
+      /* the response header block; returns its full length, copies up to len */
+      head(ptr, len) {
+        if(!reply) return 0;
+        const b = new TextEncoder().encode(reply.head);
+        chk(u8(), ptr, Math.min(len, b.length));
+        u8().set(b.subarray(0, len), ptr);
+        return b.length;
+      },
+    };
+
     const inst = { instance: null, exports: null, memory: null, wasi, tty: ttyApi, start, initialize, addPipe };
     /* o.signal: an abort is a Ctrl-C (the interrupt flag), for as long as start() runs */
     const onAbort = () => tty.flag.raise();
@@ -1715,9 +1776,9 @@ export function createHost(opts = {}) {
       }
       const needed = groups.get("wasi_snapshot_preview1");
       if(needed) for(const n of needed) if (!wasi[n]) wasi[n] = () => E.ENOSYS;
-      const imports = { wasi_snapshot_preview1: wasi, wasi_tty: ttyApi };
+      const imports = { wasi_snapshot_preview1: wasi, wasi_tty: ttyApi, wasi_net: netApi };
       for(const [name, names] of groups) {
-        if(name === "wasi_snapshot_preview1" || name === "wasi_tty") continue;
+        if(name === "wasi_snapshot_preview1" || name === "wasi_tty" || name === "wasi_net") continue;
         const g = o.extraImports && o.extraImports[name];
         if(!g) throw new Error('wasi-host: no import group supplied for "' + name + '" (' + [...names].join(", ") + ")");
         for(const n of names) {

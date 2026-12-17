@@ -371,11 +371,36 @@ edited on `gh-pages`.
 ### Limits to state on the page
 
 No external commands (`sort`, `git` print `Function not implemented`: replace by a clearer message), no
-background jobs and no Ctrl-Z, no network, nothing persists after a reload. Needs a browser with WebAssembly
+background jobs and no Ctrl-Z, no sockets (only `fetch`, below), nothing persists after a reload. Needs a browser with WebAssembly
 exception handling and cross-origin isolation (check Chrome, Firefox, Safari per version; which EH form the
 wasi-sdk build emits is checked with `wasm-objdump`, the two sections above disagree).
 
+### fetch, curl, wget, wput (web build only)
+
+One builtin (`src/builtin/extra/builtin_fetch.c`, `-DBUILTIN_FETCH=ON`, only with `-DWASI_TTY=ON`; `cfg-wasi-web` sets
+both) moves archives in and out of the sandbox. `curl`, `wget` and `wput` are the same function reading `argv[0]`;
+native builds leave it out (they have the real tools).
+
+```sh
+fetch https://host/x.tar -o x.tar            # GET (curl: -O names the file from the URL)
+wget https://host/x.tar                      # saved as x.tar; -O - writes to stdout
+tar -cf - dir | fetch -T - https://host/up   # PUT (curl -T)
+curl -d @x.tar -H 'Content-Type: application/x-tar' https://host/upload   # POST
+wput x.tar https://host/up/x.tar             # PUT
+```
+
+The request is one host import group, `wasi_net` (`fetch(method, url, headers, body)` returns the HTTP status or minus
+a WASI errno, `read` takes the response body, `head` the response headers). The default host runs a synchronous
+`XMLHttpRequest`, which a worker may do, so `http://` and `https://` cost no code in the module. The tab's CORS rules
+apply: the server must send `Access-Control-Allow-Origin`, and a POST/PUT with a custom header needs a preflight answer.
+`raw.githubusercontent.com` and GitHub Pages send it, so they work for downloads; Pages cannot receive an upload. A
+refused request prints `network error or blocked by CORS` (the browser does not say which). The response is held in the
+host until it is read, so a big download needs that much memory twice. `createHost({fetch})` replaces the transport
+(`fetch(method, url, [[name, value]...], body|null)` returns `{status, head, body}` or `null`), which is how Bun tests it.
+
 ### Test
+
+`node tests/wasi-fetch.mjs` runs `fetch`/`curl`/`wget`/`wput` and `tar` in `shish-web.wasm` against a stub transport.
 
 The host has no DOM, so Bun runs it (Bun is the test runtime, not Node.js; Bun 1.4.2 is installed; the tests may use
 `bun:test` or plain scripts, but no Node-only API such as `node:wasi`, which the own host replaces anyway): `tests/web-tty.js` drives `wasi-host.js` with a scripted key stream

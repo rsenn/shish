@@ -444,7 +444,7 @@ cfg-wasi() {
 
 # browser flavour: tcgetattr/tcsetattr are wasi_tty imports, output build/wasi-tty/shish-web.wasm
 cfg-wasi-web() {
-  builddir=${builddir:-build/wasi-tty} cfg-wasi -DWASI_TTY=ON "$@"
+  builddir=${builddir:-build/wasi-tty} cfg-wasi -DWASI_TTY=ON -DBUILTIN_FETCH=ON "$@"
 }
 
 cfg-wasix() {
