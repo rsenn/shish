@@ -110,6 +110,10 @@
      arc_err and arc_write_err are gone (the -v lines and --totals use buffer_put on fd_err directly).
    * src/builtin/filter/builtin_tar.c: the boolean members of struct tar_ctx that were still int (verbose, sel_init,
      null_input, autoc, create_done, walking, opened, started, finished, had_error) are one-bit fields.
+   * src/builtin/filter/builtin_tar.c: errors that were already reported (tar_error sets status 2) are no longer
+     lowered to status 1 afterwards: a name list read error, a failed trailer write, a failed open of ".", and a
+     header read error in -x/-t are status 2, as GNU. The unused had_error member is gone (its only writer was the
+     old name reader; arc_names_next now returns -1 and the caller reports it).
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter

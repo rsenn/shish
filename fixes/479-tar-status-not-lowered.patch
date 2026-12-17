@@ -1,0 +1,52 @@
+diff --git a/src/builtin/filter/builtin_tar.c b/src/builtin/filter/builtin_tar.c
+index 3a559fc3..0fc7e17c 100644
+--- a/src/builtin/filter/builtin_tar.c
++++ b/src/builtin/filter/builtin_tar.c
+@@ -101,7 +101,6 @@ struct tar_ctx {
+   int nent;            /* -x/-t: headers read so far */
+   unsigned started : 1;         /* create: started writing */
+   unsigned finished : 1;        /* extract/list: finished reading */
+-  unsigned had_error : 1;       /* error flag */
+   int file_idx;        /* create: index into files for cwd matching */
+ };
+ 
+@@ -524,7 +523,6 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+ 
+   if(base_fd < 0) {
+     tar_error(t, strerror(errno));
+-    t->status = 1;
+     return 0;
+   }
+   arc_io_reset(&t->io);
+@@ -540,7 +538,6 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+         int r = arc_names_next(&t->names, &path, &path_len);
+         if(r < 0) {
+           tar_error(t, "name list read error");
+-          t->status = 1;
+           return -1;
+         }
+         if(r == 0)
+@@ -566,7 +563,6 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+       if(!path) { /* every root is done: the trailer is the last unit */
+         if(arc_io_finish(&t->io) != 0) {
+           tar_error(t, archive_error_string(t->io.ar));
+-          t->status = 1;
+         }
+ 
+         if(t->totals) { /* "Total bytes written: 10240" on stderr, as GNU without the rate */
+@@ -1261,7 +1257,6 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+ 
+     if(r != ARCHIVE_OK) {
+       tar_error(t, "read header failed: ", archive_error_string(t->ar));
+-      t->status = 1;
+       t->finished = 1;
+       return 0;
+     }
+@@ -1324,7 +1319,6 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+ 
+     if(r != ARCHIVE_OK) {
+       tar_error(t, "read header failed: ", archive_error_string(t->ar));
+-      t->status = 1;
+       t->finished = 1;
+       return 0;
+     }
