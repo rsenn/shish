@@ -7363,6 +7363,14 @@ tar: Exiting with failure status due to previous errors" "$M" "tar -t with a mis
   assert_equal "f" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf - --newer-mtime=2010-01-01 f old | tar -tf -' sh "$AD")" "tar -c --newer-mtime=DATE leaves out an older file"
   assert_equal "f" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf - --newer-mtime=./old f old | tar -tf -' sh "$AD")" "tar -c --newer-mtime=./file compares with that file's mtime"
   assert_equal "2" "$("$SHISH_SELF" -c 'tar -cf - -N bogus x 2>/dev/null; echo $?' sh)" "tar -N with a bad date is status 2"
+  ## --owner --group --numeric-owner --mode --mtime: the -tv line equals GNU tar's
+  if [ -x /usr/bin/tar ]; then
+    OD="$TD/ov" && mkdir -p "$OD" && echo a >"$OD/a" && chmod 664 "$OD/a" && touch -d 2020-05-06 "$OD/a"
+    for OO in "--mode=go-w" "--mtime=@0" "--owner=0 --group=0 --numeric-owner" "--owner=root --group=root" "--mode=0600 --mtime=2001-02-03" "--mode=a+x"; do
+      assert_equal "$(cd "$OD" && /usr/bin/tar -cf - $OO a | /usr/bin/tar -tvf -)" "$(cd "$OD" && "$SHISH_SELF" -c "tar -cf - $OO a | tar -tvf -")" "tar -c $OO lists like GNU tar"
+    done
+  fi
+  assert_equal "2" "$("$SHISH_SELF" -c 'tar -cf - --mode=zz x 2>/dev/null; echo $?' sh)" "tar --mode with a bad spec is status 2"
   ## --strip-components=N (hard links included), compared with GNU tar
   if [ -x /usr/bin/tar ]; then
     SD="$TD/sc" && mkdir -p "$SD/w/d/sub" && echo a >"$SD/w/d/a" && echo b >"$SD/w/d/sub/b" && ln "$SD/w/d/a" "$SD/w/d/hl" && /usr/bin/tar -cf "$SD/a.tar" -C "$SD/w" d

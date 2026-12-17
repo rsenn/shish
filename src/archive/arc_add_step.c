@@ -103,6 +103,8 @@ arc_add_step(struct arc_add* add, size_t budget) {
   if(!add->absolute)
     arc_add_strip(add, e);
 
+  arc_add_override(add, e);
+
   if(archive_write_header(add->io->ar, e) != ARCHIVE_OK)
     return arc_add_fail(add, add->io->ar);
 

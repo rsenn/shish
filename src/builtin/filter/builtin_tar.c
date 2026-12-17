@@ -28,6 +28,8 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <grp.h>
+#include <pwd.h>
 #include "../../lib/scan.h"
 #include "../../lib/date.h"
 
@@ -62,6 +64,7 @@ struct tar_ctx {
   int xset, xclr;      /* -x: flags the options force on / off over the defaults */
   int strip;           /* --strip-components */
   const char* format;  /* -H/--format, NULL: gnu */
+  struct arc_override ov; /* --owner --group --numeric-owner --mode --mtime */
   unsigned deref : 1, absolute : 1, one_fs : 1; /* -h, -P, --one-file-system */
   unsigned pax_attrs : 1; /* --xattrs --acls --selinux: needs pax */
   int nnames;          /* -c: roots read so far (none: refuse to write an empty archive) */
@@ -163,8 +166,8 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
 /* filter_ops table */
 
 const struct filter_ops tar_ops = {
-    .opts = "cxtvC:f:0T:X:zjJZaI:kUpmOH:hPSN:",
-    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+    .opts = "cxtvC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:",
+    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
                 "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
                 "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
@@ -285,6 +288,7 @@ tar_open_archive(struct tar_ctx* t) {
 
     t->ar = t->io.ar;
     arc_add_init(&t->add, &t->io, &t->sel);
+    t->add.ov = t->ov;
     t->add.deref = t->deref;
     t->add.one_fs = t->one_fs;
     t->add.absolute = t->absolute;
@@ -527,11 +531,52 @@ tar_option(void* ctxv, int ch) {
     case '\025': t->xclr |= ARCHIVE_EXTRACT_PERM | ARCHIVE_EXTRACT_ACL | ARCHIVE_EXTRACT_XATTR | ARCHIVE_EXTRACT_FFLAGS; t->xset &= ~ARCHIVE_EXTRACT_PERM; break;
     case '\026': t->xset |= ARCHIVE_EXTRACT_OWNER; t->xclr &= ~ARCHIVE_EXTRACT_OWNER; break;
     case '\027': t->xclr |= ARCHIVE_EXTRACT_OWNER; t->xset &= ~ARCHIVE_EXTRACT_OWNER; break;
-    case '\030': t->xset |= ARC_EXT_NUMERIC; break;
+    case '\030': t->xset |= ARC_EXT_NUMERIC; t->ov.numeric = 1; break;
     case 'm': t->xclr |= ARCHIVE_EXTRACT_TIME; break;
     case 'O': t->to_stdout = 1; break;
     case 'H': t->format = shell_optarg; break;
     case 'h': t->deref = 1; break;
+    case 'Q': case 'R': {
+      unsigned u = 0;
+      size_t n = scan_uint(shell_optarg, &u);
+      int is_uid = ch == 'Q';
+
+      if(n && !shell_optarg[n]) {
+        if(is_uid) t->ov.uid = u, t->ov.set_uid = 1;
+        else t->ov.gid = u, t->ov.set_gid = 1;
+      } else if(is_uid) {
+        struct passwd* pw = getpwnam(shell_optarg);
+
+        if(!pw) { tar_error(t, "tar: %s: Invalid owner", shell_optarg); return -1; }
+        t->ov.uid = pw->pw_uid, t->ov.set_uid = 1, t->ov.uname = shell_optarg;
+      } else {
+        struct group* gr = getgrnam(shell_optarg);
+
+        if(!gr) { tar_error(t, "tar: %s: Invalid group", shell_optarg); return -1; }
+        t->ov.gid = gr->gr_gid, t->ov.set_gid = 1, t->ov.gname = shell_optarg;
+      }
+
+      break;
+    }
+    case 'W': {
+      unsigned m = 0;
+
+      if(arc_mode_apply(shell_optarg, &m, 0) != 0) {
+        tar_error(t, "tar: %s: Invalid mode given", shell_optarg);
+        return -1;
+      }
+
+      t->ov.mode = shell_optarg;
+      break;
+    }
+    case 'y':
+      if(tar_date(shell_optarg, &t->ov.mtime) != 0) {
+        tar_error(t, "tar: %s: Invalid date format", shell_optarg);
+        return -1;
+      }
+
+      t->ov.set_mtime = 1;
+      break;
     case 'P': t->absolute = 1; break;
     case '\035': t->one_fs = 1; break;
     case '\034': case 'S': break; /* hard links are stored as files; sparse files are kept sparse */

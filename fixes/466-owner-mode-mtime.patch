@@ -1,0 +1,304 @@
+diff --git a/src/archive.h b/src/archive.h
+index 3e2fddc6..3e12b8b5 100644
+--- a/src/archive.h
++++ b/src/archive.h
+@@ -76,6 +76,20 @@ const char* arc_filter_ext(const char* path);
+  * safe on a closed io */
+ void arc_io_close(struct arc_io* io);
+ 
++/* what --owner --group --numeric-owner --mode --mtime make of an entry that is written */
++struct arc_override {
++  const char* uname;   /* --owner NAME (NULL: look the id up) */
++  const char* gname;   /* --group NAME */
++  const char* mode;    /* --mode CHANGES */
++  int64_t uid, gid;
++  time_t mtime;
++  unsigned set_uid : 1, set_gid : 1, set_mtime : 1;
++  unsigned numeric : 1;  /* --numeric-owner: no user or group names */
++};
++
++/* chmod-style CHANGES ("0644", "go-w", "a+rX,u=rw") on mode, no umask. 0 ok, -1 invalid */
++int arc_mode_apply(const char* spec, unsigned* mode, int is_dir);
++
+ /* resumable disk -> archive walk: one root at a time (a file or a tree), advanced by
+  * arc_add_step() in slices, so a step() never holds more than a slice of one file */
+ struct arc_add {
+@@ -91,6 +105,7 @@ struct arc_add {
+   unsigned soft : 1;            /* arc_add_step() returned 1 after a failure on one member (err, errname) */
+   unsigned open : 1;            /* a root is being walked */
+   const char* warn;             /* a message that is no failure ("Removing leading `/' ..."), given once */
++  struct arc_override ov;       /* owner, group, mode and mtime of what is written */
+   unsigned no_recurse : 1;      /* do not descend into a directory root */
+   unsigned deref : 1;           /* -h: a symlink is archived as what it points at */
+   unsigned one_fs : 1;          /* --one-file-system: do not cross into another mount */
+@@ -105,6 +120,9 @@ void arc_add_init(struct arc_add* add, struct arc_io* io, struct arc_sel* sel);
+  * being walked (arc_add_step() returned 0 or -1). 0 ok, -1 failed (add->err) */
+ int arc_add_path(struct arc_add* add, const char* root);
+ 
++/* applies add->ov to an entry about to be written */
++void arc_add_override(struct arc_add* add, struct archive_entry* e);
++
+ /* does at most one header or budget (<= 65536) bytes of file data. 1: call again,
+  * 0: the root is done, -1: it failed (add->err) and is abandoned */
+ int arc_add_step(struct arc_add* add, size_t budget);
+diff --git a/src/archive/arc_add_override.c b/src/archive/arc_add_override.c
+new file mode 100644
+index 00000000..be35358d
+--- /dev/null
++++ b/src/archive/arc_add_override.c
+@@ -0,0 +1,47 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include <archive_entry.h>
++#include <grp.h>
++#include <pwd.h>
++
++/* --owner --group --numeric-owner --mode --mtime on the entry about to be written */
++void
++arc_add_override(struct arc_add* add, struct archive_entry* e) {
++  struct arc_override* o = &add->ov;
++
++  if(o->set_uid) {
++    struct passwd* pw = o->numeric ? NULL : getpwuid((uid_t)o->uid);
++
++    archive_entry_set_uid(e, o->uid);
++    archive_entry_set_uname(e, o->uname ? o->uname : pw ? pw->pw_name : "");
++  }
++
++  if(o->set_gid) {
++    struct group* gr = o->numeric ? NULL : getgrgid((gid_t)o->gid);
++
++    archive_entry_set_gid(e, o->gid);
++    archive_entry_set_gname(e, o->gname ? o->gname : gr ? gr->gr_name : "");
++  }
++
++  if(o->numeric) {
++    if(!o->set_uid)
++      archive_entry_set_uname(e, "");
++
++    if(!o->set_gid)
++      archive_entry_set_gname(e, "");
++  }
++
++  if(o->mode) {
++    unsigned m = archive_entry_perm(e);
++
++    if(arc_mode_apply(o->mode, &m, archive_entry_filetype(e) == AE_IFDIR) == 0)
++      archive_entry_set_perm(e, m);
++  }
++
++  if(o->set_mtime)
++    archive_entry_set_mtime(e, o->mtime, 0);
++}
++
++#endif
+diff --git a/src/archive/arc_add_step.c b/src/archive/arc_add_step.c
+index 7f1622b7..b9a8ad17 100644
+--- a/src/archive/arc_add_step.c
++++ b/src/archive/arc_add_step.c
+@@ -103,6 +103,8 @@ arc_add_step(struct arc_add* add, size_t budget) {
+   if(!add->absolute)
+     arc_add_strip(add, e);
+ 
++  arc_add_override(add, e);
++
+   if(archive_write_header(add->io->ar, e) != ARCHIVE_OK)
+     return arc_add_fail(add, add->io->ar);
+ 
+diff --git a/src/archive/arc_mode_apply.c b/src/archive/arc_mode_apply.c
+new file mode 100644
+index 00000000..4cca14c8
+--- /dev/null
++++ b/src/archive/arc_mode_apply.c
+@@ -0,0 +1,76 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++/* chmod-style CHANGES ("0644", "go-w", "a+rX,u=rw") applied to mode, the way GNU tar's
++ * --mode does it (no umask). 0 ok, -1 not a valid spec */
++int
++arc_mode_apply(const char* spec, unsigned* mode, int is_dir) {
++  const char* p = spec;
++  unsigned orig = *mode;
++
++  if(*p >= '0' && *p <= '7') {
++    unsigned m = 0;
++
++    for(; *p >= '0' && *p <= '7'; p++)
++      m = m << 3 | (unsigned)(*p - '0');
++
++    if(*p)
++      return -1;
++
++    *mode = m & 07777;
++    return 0;
++  }
++
++  for(;;) {
++    unsigned who = 0;
++    int op;
++
++    for(; *p == 'u' || *p == 'g' || *p == 'o' || *p == 'a'; p++)
++      who |= *p == 'u' ? 0700 : *p == 'g' ? 0070 : *p == 'o' ? 0007 : 0777;
++
++    if(!who)
++      who = 0777;
++
++    if(*p != '+' && *p != '-' && *p != '=')
++      return -1;
++
++    while(*p == '+' || *p == '-' || *p == '=') {
++      unsigned perm = 0, special = 0;
++
++      op = *p++;
++
++      for(; *p == 'r' || *p == 'w' || *p == 'x' || *p == 'X' || *p == 's' || *p == 't'; p++) {
++        switch(*p) {
++          case 'r': perm |= 0444; break;
++          case 'w': perm |= 0222; break;
++          case 'x': perm |= 0111; break;
++          case 'X':
++            if(is_dir || (orig & 0111))
++              perm |= 0111;
++            break;
++          case 's': special |= (who & 0700 ? 04000 : 0) | (who & 0070 ? 02000 : 0); break;
++          case 't': special |= who & 0007 ? 01000 : 0; break;
++        }
++      }
++
++      perm &= who;
++
++      if(op == '+')
++        *mode |= perm | special;
++      else if(op == '-')
++        *mode &= ~(perm | special);
++      else
++        *mode = (*mode & ~(who | special)) | perm | special;
++    }
++
++    if(*p == ',') {
++      p++;
++      continue;
++    }
++
++    return *p ? -1 : 0;
++  }
++}
++
++#endif
+diff --git a/src/builtin/filter/builtin_tar.c b/src/builtin/filter/builtin_tar.c
+index 73621b6d..bdd538de 100644
+--- a/src/builtin/filter/builtin_tar.c
++++ b/src/builtin/filter/builtin_tar.c
+@@ -28,6 +28,8 @@
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <unistd.h>
++#include <grp.h>
++#include <pwd.h>
+ #include "../../lib/scan.h"
+ #include "../../lib/date.h"
+ 
+@@ -62,6 +64,7 @@ struct tar_ctx {
+   int xset, xclr;      /* -x: flags the options force on / off over the defaults */
+   int strip;           /* --strip-components */
+   const char* format;  /* -H/--format, NULL: gnu */
++  struct arc_override ov; /* --owner --group --numeric-owner --mode --mtime */
+   unsigned deref : 1, absolute : 1, one_fs : 1; /* -h, -P, --one-file-system */
+   unsigned pax_attrs : 1; /* --xattrs --acls --selinux: needs pax */
+   int nnames;          /* -c: roots read so far (none: refuse to write an empty archive) */
+@@ -163,8 +166,8 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
+ /* filter_ops table */
+ 
+ const struct filter_ops tar_ops = {
+-    .opts = "cxtvC:f:0T:X:zjJZaI:kUpmOH:hPSN:",
+-    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
++    .opts = "cxtvC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:",
++    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
+                 "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
+                 "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
+@@ -285,6 +288,7 @@ tar_open_archive(struct tar_ctx* t) {
+ 
+     t->ar = t->io.ar;
+     arc_add_init(&t->add, &t->io, &t->sel);
++    t->add.ov = t->ov;
+     t->add.deref = t->deref;
+     t->add.one_fs = t->one_fs;
+     t->add.absolute = t->absolute;
+@@ -527,11 +531,52 @@ tar_option(void* ctxv, int ch) {
+     case '\025': t->xclr |= ARCHIVE_EXTRACT_PERM | ARCHIVE_EXTRACT_ACL | ARCHIVE_EXTRACT_XATTR | ARCHIVE_EXTRACT_FFLAGS; t->xset &= ~ARCHIVE_EXTRACT_PERM; break;
+     case '\026': t->xset |= ARCHIVE_EXTRACT_OWNER; t->xclr &= ~ARCHIVE_EXTRACT_OWNER; break;
+     case '\027': t->xclr |= ARCHIVE_EXTRACT_OWNER; t->xset &= ~ARCHIVE_EXTRACT_OWNER; break;
+-    case '\030': t->xset |= ARC_EXT_NUMERIC; break;
++    case '\030': t->xset |= ARC_EXT_NUMERIC; t->ov.numeric = 1; break;
+     case 'm': t->xclr |= ARCHIVE_EXTRACT_TIME; break;
+     case 'O': t->to_stdout = 1; break;
+     case 'H': t->format = shell_optarg; break;
+     case 'h': t->deref = 1; break;
++    case 'Q': case 'R': {
++      unsigned u = 0;
++      size_t n = scan_uint(shell_optarg, &u);
++      int is_uid = ch == 'Q';
++
++      if(n && !shell_optarg[n]) {
++        if(is_uid) t->ov.uid = u, t->ov.set_uid = 1;
++        else t->ov.gid = u, t->ov.set_gid = 1;
++      } else if(is_uid) {
++        struct passwd* pw = getpwnam(shell_optarg);
++
++        if(!pw) { tar_error(t, "tar: %s: Invalid owner", shell_optarg); return -1; }
++        t->ov.uid = pw->pw_uid, t->ov.set_uid = 1, t->ov.uname = shell_optarg;
++      } else {
++        struct group* gr = getgrnam(shell_optarg);
++
++        if(!gr) { tar_error(t, "tar: %s: Invalid group", shell_optarg); return -1; }
++        t->ov.gid = gr->gr_gid, t->ov.set_gid = 1, t->ov.gname = shell_optarg;
++      }
++
++      break;
++    }
++    case 'W': {
++      unsigned m = 0;
++
++      if(arc_mode_apply(shell_optarg, &m, 0) != 0) {
++        tar_error(t, "tar: %s: Invalid mode given", shell_optarg);
++        return -1;
++      }
++
++      t->ov.mode = shell_optarg;
++      break;
++    }
++    case 'y':
++      if(tar_date(shell_optarg, &t->ov.mtime) != 0) {
++        tar_error(t, "tar: %s: Invalid date format", shell_optarg);
++        return -1;
++      }
++
++      t->ov.set_mtime = 1;
++      break;
+     case 'P': t->absolute = 1; break;
+     case '\035': t->one_fs = 1; break;
+     case '\034': case 'S': break; /* hard links are stored as files; sparse files are kept sparse */
+diff --git a/tests/fixed.sh b/tests/fixed.sh
+index c9b19f29..3fdb0057 100755
+--- a/tests/fixed.sh
++++ b/tests/fixed.sh
+@@ -7363,6 +7363,14 @@ tar: Exiting with failure status due to previous errors" "$M" "tar -t with a mis
+   assert_equal "f" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf - --newer-mtime=2010-01-01 f old | tar -tf -' sh "$AD")" "tar -c --newer-mtime=DATE leaves out an older file"
+   assert_equal "f" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf - --newer-mtime=./old f old | tar -tf -' sh "$AD")" "tar -c --newer-mtime=./file compares with that file's mtime"
+   assert_equal "2" "$("$SHISH_SELF" -c 'tar -cf - -N bogus x 2>/dev/null; echo $?' sh)" "tar -N with a bad date is status 2"
++  ## --owner --group --numeric-owner --mode --mtime: the -tv line equals GNU tar's
++  if [ -x /usr/bin/tar ]; then
++    OD="$TD/ov" && mkdir -p "$OD" && echo a >"$OD/a" && chmod 664 "$OD/a" && touch -d 2020-05-06 "$OD/a"
++    for OO in "--mode=go-w" "--mtime=@0" "--owner=0 --group=0 --numeric-owner" "--owner=root --group=root" "--mode=0600 --mtime=2001-02-03" "--mode=a+x"; do
++      assert_equal "$(cd "$OD" && /usr/bin/tar -cf - $OO a | /usr/bin/tar -tvf -)" "$(cd "$OD" && "$SHISH_SELF" -c "tar -cf - $OO a | tar -tvf -")" "tar -c $OO lists like GNU tar"
++    done
++  fi
++  assert_equal "2" "$("$SHISH_SELF" -c 'tar -cf - --mode=zz x 2>/dev/null; echo $?' sh)" "tar --mode with a bad spec is status 2"
+   ## --strip-components=N (hard links included), compared with GNU tar
+   if [ -x /usr/bin/tar ]; then
+     SD="$TD/sc" && mkdir -p "$SD/w/d/sub" && echo a >"$SD/w/d/a" && echo b >"$SD/w/d/sub/b" && ln "$SD/w/d/a" "$SD/w/d/hl" && /usr/bin/tar -cf "$SD/a.tar" -C "$SD/w" d

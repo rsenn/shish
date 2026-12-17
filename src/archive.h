@@ -76,6 +76,20 @@ const char* arc_filter_ext(const char* path);
  * safe on a closed io */
 void arc_io_close(struct arc_io* io);
 
+/* what --owner --group --numeric-owner --mode --mtime make of an entry that is written */
+struct arc_override {
+  const char* uname;   /* --owner NAME (NULL: look the id up) */
+  const char* gname;   /* --group NAME */
+  const char* mode;    /* --mode CHANGES */
+  int64_t uid, gid;
+  time_t mtime;
+  unsigned set_uid : 1, set_gid : 1, set_mtime : 1;
+  unsigned numeric : 1;  /* --numeric-owner: no user or group names */
+};
+
+/* chmod-style CHANGES ("0644", "go-w", "a+rX,u=rw") on mode, no umask. 0 ok, -1 invalid */
+int arc_mode_apply(const char* spec, unsigned* mode, int is_dir);
+
 /* resumable disk -> archive walk: one root at a time (a file or a tree), advanced by
  * arc_add_step() in slices, so a step() never holds more than a slice of one file */
 struct arc_add {
@@ -91,6 +105,7 @@ struct arc_add {
   unsigned soft : 1;            /* arc_add_step() returned 1 after a failure on one member (err, errname) */
   unsigned open : 1;            /* a root is being walked */
   const char* warn;             /* a message that is no failure ("Removing leading `/' ..."), given once */
+  struct arc_override ov;       /* owner, group, mode and mtime of what is written */
   unsigned no_recurse : 1;      /* do not descend into a directory root */
   unsigned deref : 1;           /* -h: a symlink is archived as what it points at */
   unsigned one_fs : 1;          /* --one-file-system: do not cross into another mount */
@@ -104,6 +119,9 @@ void arc_add_init(struct arc_add* add, struct arc_io* io, struct arc_sel* sel);
 /* starts walking root (descending into directories). call it only when no root is
  * being walked (arc_add_step() returned 0 or -1). 0 ok, -1 failed (add->err) */
 int arc_add_path(struct arc_add* add, const char* root);
+
+/* applies add->ov to an entry about to be written */
+void arc_add_override(struct arc_add* add, struct archive_entry* e);
 
 /* does at most one header or budget (<= 65536) bytes of file data. 1: call again,
  * 0: the root is done, -1: it failed (add->err) and is abandoned */

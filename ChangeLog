@@ -42,6 +42,10 @@
      DATE is a file name when it starts with / or ., else date_parse. --newer compares mtime and ctime, --newer-mtime the
      mtime only; an old directory is walked but not stored (arc_sel_old). Text size 749000.
      Hard links are still stored as copies (BUGS). tests/fixed.sh: -P, -h, -N.
+   * src/archive/arc_add_override.c, arc_mode_apply.c, src/archive.h, src/builtin/filter/builtin_tar.c: --owner,
+     --group (NAME or N), --numeric-owner on create, --mode=CHANGES (octal or chmod symbolic, no umask) and
+     --mtime=DATE|@N (task T11c). struct arc_override is applied to each entry before the header is written. A bad
+     owner, group, mode or date is status 2. Text size 752276. tests/fixed.sh: six -tv comparisons with GNU tar.
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter
