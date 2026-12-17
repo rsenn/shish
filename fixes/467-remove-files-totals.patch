@@ -1,0 +1,237 @@
+diff --git a/src/archive.h b/src/archive.h
+index 3e12b8b5..713a5cfd 100644
+--- a/src/archive.h
++++ b/src/archive.h
+@@ -106,6 +106,9 @@ struct arc_add {
+   unsigned open : 1;            /* a root is being walked */
+   const char* warn;             /* a message that is no failure ("Removing leading `/' ..."), given once */
+   struct arc_override ov;       /* owner, group, mode and mtime of what is written */
++  stralloc src;                 /* --remove-files: the source path of the member being copied */
++  stralloc dirs;                /* --remove-files: directories written, NUL separated, removed when the root is done */
++  unsigned remove : 1;          /* --remove-files: delete what was archived */
+   unsigned no_recurse : 1;      /* do not descend into a directory root */
+   unsigned deref : 1;           /* -h: a symlink is archived as what it points at */
+   unsigned one_fs : 1;          /* --one-file-system: do not cross into another mount */
+diff --git a/src/archive/arc_add_free.c b/src/archive/arc_add_free.c
+index b30d9f9a..55700749 100644
+--- a/src/archive/arc_add_free.c
++++ b/src/archive/arc_add_free.c
+@@ -3,6 +3,7 @@
+ #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
+ 
+ #include <archive.h>
++#include "../../lib/stralloc.h"
+ 
+ void
+ arc_add_free(struct arc_add* add) {
+@@ -10,6 +11,8 @@ arc_add_free(struct arc_add* add) {
+     archive_read_free(add->da);
+ 
+   add->da = NULL;
++  stralloc_free(&add->src);
++  stralloc_free(&add->dirs);
+   add->entry = NULL;
+   add->open = 0;
+ }
+diff --git a/src/archive/arc_add_step.c b/src/archive/arc_add_step.c
+index b9a8ad17..ca612a89 100644
+--- a/src/archive/arc_add_step.c
++++ b/src/archive/arc_add_step.c
+@@ -5,8 +5,29 @@
+ #include <archive.h>
+ #include <archive_entry.h>
+ #include <sys/stat.h>
++#include <unistd.h>
++#include "../../lib/stralloc.h"
++#include "../../lib/str.h"
+ #include "../../lib/byte.h"
+ 
++/* --remove-files: the directories of the finished root, the last written first */
++static void
++arc_add_rmdirs(struct arc_add* add) {
++  size_t end = add->dirs.len;
++
++  while(end) {
++    size_t start = end - 1;
++
++    while(start && add->dirs.s[start - 1])
++      start--;
++
++    rmdir(add->dirs.s + start);
++    end = start;
++  }
++
++  add->dirs.len = 0;
++}
++
+ /* the name without its leading "/" and "../" (not with -P): "../d/a" -> "d/a", warn names the prefix */
+ static void
+ arc_add_strip(struct arc_add* add, struct archive_entry* e) {
+@@ -72,10 +93,14 @@ arc_add_step(struct arc_add* add, size_t budget) {
+     if(archive_write_finish_entry(add->io->ar) != ARCHIVE_OK)
+       return arc_add_fail(add, add->io->ar);
+ 
++    if(add->remove)
++      unlink(add->src.s);
++
+     return 1;
+   }
+ 
+   if((r = archive_read_next_header(add->da, &e)) == ARCHIVE_EOF) {
++    arc_add_rmdirs(add);
+     add->open = 0;
+     return 0;
+   }
+@@ -110,6 +135,24 @@ arc_add_step(struct arc_add* add, size_t budget) {
+ 
+   add->last = e;
+ 
++  if(add->remove) { /* a file goes when its data is copied, a directory after its contents */
++    const char* sp = archive_entry_sourcepath(e);
++
++    add->src.len = 0;
++    stralloc_cats(&add->src, sp ? sp : "");
++    stralloc_nul(&add->src);
++
++    if(S_ISDIR(archive_entry_mode(e))) {
++      stralloc_catb(&add->dirs, add->src.s, add->src.len + 1);
++    } else if(!(S_ISREG(archive_entry_mode(e)) && archive_entry_size(e) > 0)) {
++      if(archive_write_finish_entry(add->io->ar) != ARCHIVE_OK)
++        return arc_add_fail(add, add->io->ar);
++
++      unlink(add->src.s);
++      return 1;
++    }
++  }
++
+   if(S_ISREG(archive_entry_mode(e)) && archive_entry_size(e) > 0)
+     add->entry = e;
+   else if(archive_write_finish_entry(add->io->ar) != ARCHIVE_OK)
+diff --git a/src/builtin/filter/builtin_tar.c b/src/builtin/filter/builtin_tar.c
+index bdd538de..5916e1ca 100644
+--- a/src/builtin/filter/builtin_tar.c
++++ b/src/builtin/filter/builtin_tar.c
+@@ -65,6 +65,8 @@ struct tar_ctx {
+   int strip;           /* --strip-components */
+   const char* format;  /* -H/--format, NULL: gnu */
+   struct arc_override ov; /* --owner --group --numeric-owner --mode --mtime */
++  int bfactor;         /* -b: blocks of 512 bytes per record, 0: default */
++  unsigned totals : 1, remove : 1, ignore_fail : 1; /* --totals --remove-files --ignore-failed-read */
+   unsigned deref : 1, absolute : 1, one_fs : 1; /* -h, -P, --one-file-system */
+   unsigned pax_attrs : 1; /* --xattrs --acls --selinux: needs pax */
+   int nnames;          /* -c: roots read so far (none: refuse to write an empty archive) */
+@@ -166,8 +168,8 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
+ /* filter_ops table */
+ 
+ const struct filter_ops tar_ops = {
+-    .opts = "cxtvC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:",
+-    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
++    .opts = "cxtvC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:b:V:",
++    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H blocking-factor:=b label:=V totals=\036 remove-files=\037 ignore-failed-read=\032 owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
+                 "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
+                 "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
+@@ -272,6 +274,13 @@ tar_open_archive(struct tar_ctx* t) {
+     {
+       const char* cn = t->autoc && t->archive_path ? arc_filter_ext(t->archive_path) : t->comp;
+ 
++      { /* GNU's record: 20 blocks of 512 bytes unless -b says otherwise */
++        int bs = (t->bfactor ? t->bfactor : 20) * 512;
++
++        archive_write_set_bytes_per_block(t->io.ar, bs);
++        archive_write_set_bytes_in_last_block(t->io.ar, bs);
++      }
++
+       if(arc_format_by_name(&t->io, t->format) != 0) {
+         tar_error(t, "tar: %s: Invalid archive format", t->format);
+         arc_io_close(&t->io);
+@@ -289,6 +298,7 @@ tar_open_archive(struct tar_ctx* t) {
+     t->ar = t->io.ar;
+     arc_add_init(&t->add, &t->io, &t->sel);
+     t->add.ov = t->ov;
++    t->add.remove = t->remove;
+     t->add.deref = t->deref;
+     t->add.one_fs = t->one_fs;
+     t->add.absolute = t->absolute;
+@@ -376,6 +386,20 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+           t->status = 1;
+         }
+ 
++        if(t->totals) { /* "Total bytes written: 10240" on stderr, as GNU without the rate */
++          char nb[FMT_ULONG + 40];
++          size_t n = 0;
++
++          byte_copy(nb, 21, "Total bytes written: ");
++          { /* the last record is padded when the writer closes */
++            unsigned long long bs = (t->bfactor ? t->bfactor : 20) * 512ull, w = (unsigned long long)archive_filter_bytes(t->io.ar, -1);
++
++            n = 21 + fmt_ulonglong(nb + 21, (w + bs - 1) / bs * bs);
++          }
++          nb[n++] = '\n';
++          arc_write_err(nb, n);
++        }
++
+         t->create_done = 1;
+         break;
+       }
+@@ -423,7 +447,13 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+         if(t->add.soft) {
+           const char* e = t->add.errnum ? strerror(t->add.errnum) : t->add.err;
+ 
+-          if(t->add.errname)
++          if(t->ignore_fail) { /* a warning: the status stays */
++            int st = t->status;
++
++            tar_error(t, "tar: %s: Warning: Cannot %s: %s", t->add.errname ? t->add.errname : t->add.root,
++                      t->add.errname ? "open" : "stat", e);
++            t->status = st;
++          } else if(t->add.errname)
+             tar_error(t, "tar: %s: Cannot open: %s", t->add.errname, e);
+           else
+             tar_error(t, "tar: %s: Cannot stat: %s", t->add.root, e);
+@@ -536,6 +566,22 @@ tar_option(void* ctxv, int ch) {
+     case 'O': t->to_stdout = 1; break;
+     case 'H': t->format = shell_optarg; break;
+     case 'h': t->deref = 1; break;
++    case 'V': break; /* the label is accepted; the writers have no place for it */
++    case '\036': t->totals = 1; break;
++    case '\037': t->remove = 1; break;
++    case '\032': t->ignore_fail = 1; break;
++    case 'b': {
++      unsigned u = 0;
++      size_t n = scan_uint(shell_optarg, &u);
++
++      if(!n || shell_optarg[n] || !u || u > 128) {
++        tar_error(t, "tar: %s: Invalid blocking factor", shell_optarg);
++        return -1;
++      }
++
++      t->bfactor = (int)u;
++      break;
++    }
+     case 'Q': case 'R': {
+       unsigned u = 0;
+       size_t n = scan_uint(shell_optarg, &u);
+diff --git a/tests/fixed.sh b/tests/fixed.sh
+index 3fdb0057..233e8d76 100755
+--- a/tests/fixed.sh
++++ b/tests/fixed.sh
+@@ -7371,6 +7371,18 @@ tar: Exiting with failure status due to previous errors" "$M" "tar -t with a mis
+     done
+   fi
+   assert_equal "2" "$("$SHISH_SELF" -c 'tar -cf - --mode=zz x 2>/dev/null; echo $?' sh)" "tar --mode with a bad spec is status 2"
++  ## --remove-files, -b, --totals, -V, --ignore-failed-read
++  RD="$TD/rm" && mkdir -p "$RD/t/sub" && echo a >"$RD/t/a" && echo b >"$RD/t/sub/b"
++  assert_equal "r.tar|t/ t/a t/sub/ t/sub/b" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf r.tar --remove-files t && echo "$(ls | tr "\n" " " | sed "s/ $//")|$(tar -tf r.tar | sort | tr "\n" " " | sed "s/ $//")"' sh "$RD")" "tar -c --remove-files deletes what it archived, directories last"
++  mkdir "$RD/t" && echo x >"$RD/t/f"
++  assert_equal "10240 2560 4096" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf b0.tar t && tar -cf b1.tar -b 1 t && tar -cf b4.tar -b 4 t && echo "$(wc -c <b0.tar | tr -d " ") $(wc -c <b1.tar | tr -d " ") $(wc -c <b4.tar | tr -d " ")"' sh "$RD")" "tar -c -b N pads the archive to a multiple of N blocks (default 20)"
++  assert_equal "Total bytes written: 10240" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf t.tar --totals t 2>&1' sh "$RD")" "tar -c --totals prints the byte count on stderr"
++  assert_equal "t/ t/f" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf - -V label t | tar -tf -' sh "$RD" | tr '\n' ' ' | sed 's/ $//')" "tar -V LABEL is accepted"
++  if [ "$(id -u)" != 0 ]; then
++    chmod 000 "$RD/t/f"
++    assert_equal "tar: t/f: Warning: Cannot open: Permission denied|0" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf i.tar --ignore-failed-read t 2>&1; echo "|$?"' sh "$RD" | tr -d '\n')" "tar --ignore-failed-read warns and keeps the status"
++    chmod 644 "$RD/t/f"
++  fi
+   ## --strip-components=N (hard links included), compared with GNU tar
+   if [ -x /usr/bin/tar ]; then
+     SD="$TD/sc" && mkdir -p "$SD/w/d/sub" && echo a >"$SD/w/d/a" && echo b >"$SD/w/d/sub/b" && ln "$SD/w/d/a" "$SD/w/d/hl" && /usr/bin/tar -cf "$SD/a.tar" -C "$SD/w" d

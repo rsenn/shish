@@ -106,6 +106,9 @@ struct arc_add {
   unsigned open : 1;            /* a root is being walked */
   const char* warn;             /* a message that is no failure ("Removing leading `/' ..."), given once */
   struct arc_override ov;       /* owner, group, mode and mtime of what is written */
+  stralloc src;                 /* --remove-files: the source path of the member being copied */
+  stralloc dirs;                /* --remove-files: directories written, NUL separated, removed when the root is done */
+  unsigned remove : 1;          /* --remove-files: delete what was archived */
   unsigned no_recurse : 1;      /* do not descend into a directory root */
   unsigned deref : 1;           /* -h: a symlink is archived as what it points at */
   unsigned one_fs : 1;          /* --one-file-system: do not cross into another mount */

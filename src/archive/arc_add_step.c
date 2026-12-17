@@ -5,7 +5,28 @@
 #include <archive.h>
 #include <archive_entry.h>
 #include <sys/stat.h>
+#include <unistd.h>
+#include "../../lib/stralloc.h"
+#include "../../lib/str.h"
 #include "../../lib/byte.h"
+
+/* --remove-files: the directories of the finished root, the last written first */
+static void
+arc_add_rmdirs(struct arc_add* add) {
+  size_t end = add->dirs.len;
+
+  while(end) {
+    size_t start = end - 1;
+
+    while(start && add->dirs.s[start - 1])
+      start--;
+
+    rmdir(add->dirs.s + start);
+    end = start;
+  }
+
+  add->dirs.len = 0;
+}
 
 /* the name without its leading "/" and "../" (not with -P): "../d/a" -> "d/a", warn names the prefix */
 static void
@@ -72,10 +93,14 @@ arc_add_step(struct arc_add* add, size_t budget) {
     if(archive_write_finish_entry(add->io->ar) != ARCHIVE_OK)
       return arc_add_fail(add, add->io->ar);
 
+    if(add->remove)
+      unlink(add->src.s);
+
     return 1;
   }
 
   if((r = archive_read_next_header(add->da, &e)) == ARCHIVE_EOF) {
+    arc_add_rmdirs(add);
     add->open = 0;
     return 0;
   }
@@ -109,6 +134,24 @@ arc_add_step(struct arc_add* add, size_t budget) {
     return arc_add_fail(add, add->io->ar);
 
   add->last = e;
+
+  if(add->remove) { /* a file goes when its data is copied, a directory after its contents */
+    const char* sp = archive_entry_sourcepath(e);
+
+    add->src.len = 0;
+    stralloc_cats(&add->src, sp ? sp : "");
+    stralloc_nul(&add->src);
+
+    if(S_ISDIR(archive_entry_mode(e))) {
+      stralloc_catb(&add->dirs, add->src.s, add->src.len + 1);
+    } else if(!(S_ISREG(archive_entry_mode(e)) && archive_entry_size(e) > 0)) {
+      if(archive_write_finish_entry(add->io->ar) != ARCHIVE_OK)
+        return arc_add_fail(add, add->io->ar);
+
+      unlink(add->src.s);
+      return 1;
+    }
+  }
 
   if(S_ISREG(archive_entry_mode(e)) && archive_entry_size(e) > 0)
     add->entry = e;

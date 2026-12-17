@@ -46,6 +46,13 @@
      --group (NAME or N), --numeric-owner on create, --mode=CHANGES (octal or chmod symbolic, no umask) and
      --mtime=DATE|@N (task T11c). struct arc_override is applied to each entry before the header is written. A bad
      owner, group, mode or date is status 2. Text size 752276. tests/fixed.sh: six -tv comparisons with GNU tar.
+   * src/archive/arc_add_step.c, arc_add_free.c, src/archive.h, src/builtin/filter/builtin_tar.c: --remove-files,
+     -b N/--blocking-factor, --totals, -V/--label and --ignore-failed-read (task T11d). --remove-files unlinks a file
+     once its data is copied and removes the directories of a root, last written first, when the root is done. The
+     record size is 20 blocks by default (the archive file was not padded before), -b N sets N blocks, up to 128;
+     --totals prints "Total bytes written: N" (the padded size) on stderr; a label is accepted and dropped;
+     --ignore-failed-read turns the Cannot open/stat error into a "Warning:" that keeps the status.
+     Text size 753431. tests/fixed.sh: one case per option.
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter

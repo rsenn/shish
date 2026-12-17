@@ -65,6 +65,8 @@ struct tar_ctx {
   int strip;           /* --strip-components */
   const char* format;  /* -H/--format, NULL: gnu */
   struct arc_override ov; /* --owner --group --numeric-owner --mode --mtime */
+  int bfactor;         /* -b: blocks of 512 bytes per record, 0: default */
+  unsigned totals : 1, remove : 1, ignore_fail : 1; /* --totals --remove-files --ignore-failed-read */
   unsigned deref : 1, absolute : 1, one_fs : 1; /* -h, -P, --one-file-system */
   unsigned pax_attrs : 1; /* --xattrs --acls --selinux: needs pax */
   int nnames;          /* -c: roots read so far (none: refuse to write an empty archive) */
@@ -166,8 +168,8 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
 /* filter_ops table */
 
 const struct filter_ops tar_ops = {
-    .opts = "cxtvC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:",
-    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+    .opts = "cxtvC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:b:V:",
+    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H blocking-factor:=b label:=V totals=\036 remove-files=\037 ignore-failed-read=\032 owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
                 "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
                 "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
@@ -272,6 +274,13 @@ tar_open_archive(struct tar_ctx* t) {
     {
       const char* cn = t->autoc && t->archive_path ? arc_filter_ext(t->archive_path) : t->comp;
 
+      { /* GNU's record: 20 blocks of 512 bytes unless -b says otherwise */
+        int bs = (t->bfactor ? t->bfactor : 20) * 512;
+
+        archive_write_set_bytes_per_block(t->io.ar, bs);
+        archive_write_set_bytes_in_last_block(t->io.ar, bs);
+      }
+
       if(arc_format_by_name(&t->io, t->format) != 0) {
         tar_error(t, "tar: %s: Invalid archive format", t->format);
         arc_io_close(&t->io);
@@ -289,6 +298,7 @@ tar_open_archive(struct tar_ctx* t) {
     t->ar = t->io.ar;
     arc_add_init(&t->add, &t->io, &t->sel);
     t->add.ov = t->ov;
+    t->add.remove = t->remove;
     t->add.deref = t->deref;
     t->add.one_fs = t->one_fs;
     t->add.absolute = t->absolute;
@@ -376,6 +386,20 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
           t->status = 1;
         }
 
+        if(t->totals) { /* "Total bytes written: 10240" on stderr, as GNU without the rate */
+          char nb[FMT_ULONG + 40];
+          size_t n = 0;
+
+          byte_copy(nb, 21, "Total bytes written: ");
+          { /* the last record is padded when the writer closes */
+            unsigned long long bs = (t->bfactor ? t->bfactor : 20) * 512ull, w = (unsigned long long)archive_filter_bytes(t->io.ar, -1);
+
+            n = 21 + fmt_ulonglong(nb + 21, (w + bs - 1) / bs * bs);
+          }
+          nb[n++] = '\n';
+          arc_write_err(nb, n);
+        }
+
         t->create_done = 1;
         break;
       }
@@ -423,7 +447,13 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
         if(t->add.soft) {
           const char* e = t->add.errnum ? strerror(t->add.errnum) : t->add.err;
 
-          if(t->add.errname)
+          if(t->ignore_fail) { /* a warning: the status stays */
+            int st = t->status;
+
+            tar_error(t, "tar: %s: Warning: Cannot %s: %s", t->add.errname ? t->add.errname : t->add.root,
+                      t->add.errname ? "open" : "stat", e);
+            t->status = st;
+          } else if(t->add.errname)
             tar_error(t, "tar: %s: Cannot open: %s", t->add.errname, e);
           else
             tar_error(t, "tar: %s: Cannot stat: %s", t->add.root, e);
@@ -536,6 +566,22 @@ tar_option(void* ctxv, int ch) {
     case 'O': t->to_stdout = 1; break;
     case 'H': t->format = shell_optarg; break;
     case 'h': t->deref = 1; break;
+    case 'V': break; /* the label is accepted; the writers have no place for it */
+    case '\036': t->totals = 1; break;
+    case '\037': t->remove = 1; break;
+    case '\032': t->ignore_fail = 1; break;
+    case 'b': {
+      unsigned u = 0;
+      size_t n = scan_uint(shell_optarg, &u);
+
+      if(!n || shell_optarg[n] || !u || u > 128) {
+        tar_error(t, "tar: %s: Invalid blocking factor", shell_optarg);
+        return -1;
+      }
+
+      t->bfactor = (int)u;
+      break;
+    }
     case 'Q': case 'R': {
       unsigned u = 0;
       size_t n = scan_uint(shell_optarg, &u);

@@ -7371,6 +7371,18 @@ tar: Exiting with failure status due to previous errors" "$M" "tar -t with a mis
     done
   fi
   assert_equal "2" "$("$SHISH_SELF" -c 'tar -cf - --mode=zz x 2>/dev/null; echo $?' sh)" "tar --mode with a bad spec is status 2"
+  ## --remove-files, -b, --totals, -V, --ignore-failed-read
+  RD="$TD/rm" && mkdir -p "$RD/t/sub" && echo a >"$RD/t/a" && echo b >"$RD/t/sub/b"
+  assert_equal "r.tar|t/ t/a t/sub/ t/sub/b" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf r.tar --remove-files t && echo "$(ls | tr "\n" " " | sed "s/ $//")|$(tar -tf r.tar | sort | tr "\n" " " | sed "s/ $//")"' sh "$RD")" "tar -c --remove-files deletes what it archived, directories last"
+  mkdir "$RD/t" && echo x >"$RD/t/f"
+  assert_equal "10240 2560 4096" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf b0.tar t && tar -cf b1.tar -b 1 t && tar -cf b4.tar -b 4 t && echo "$(wc -c <b0.tar | tr -d " ") $(wc -c <b1.tar | tr -d " ") $(wc -c <b4.tar | tr -d " ")"' sh "$RD")" "tar -c -b N pads the archive to a multiple of N blocks (default 20)"
+  assert_equal "Total bytes written: 10240" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf t.tar --totals t 2>&1' sh "$RD")" "tar -c --totals prints the byte count on stderr"
+  assert_equal "t/ t/f" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf - -V label t | tar -tf -' sh "$RD" | tr '\n' ' ' | sed 's/ $//')" "tar -V LABEL is accepted"
+  if [ "$(id -u)" != 0 ]; then
+    chmod 000 "$RD/t/f"
+    assert_equal "tar: t/f: Warning: Cannot open: Permission denied|0" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf i.tar --ignore-failed-read t 2>&1; echo "|$?"' sh "$RD" | tr -d '\n')" "tar --ignore-failed-read warns and keeps the status"
+    chmod 644 "$RD/t/f"
+  fi
   ## --strip-components=N (hard links included), compared with GNU tar
   if [ -x /usr/bin/tar ]; then
     SD="$TD/sc" && mkdir -p "$SD/w/d/sub" && echo a >"$SD/w/d/a" && echo b >"$SD/w/d/sub/b" && ln "$SD/w/d/a" "$SD/w/d/hl" && /usr/bin/tar -cf "$SD/a.tar" -C "$SD/w" d
