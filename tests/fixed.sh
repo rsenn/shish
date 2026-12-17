@@ -7310,6 +7310,15 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
   rm -rf "$KD/o" && mkdir -p "$KD/o/d" && echo old >"$KD/o/d/a" && touch -d 2100-01-01 "$KD/o/d/a"
   "$SHISH_SELF" -c 'cd "$1" && tar -xf a.tar --keep-newer-files -C o' sh "$KD"
   assert_equal "old" "$(cat "$KD/o/d/a")" "tar -x --keep-newer-files keeps a newer existing file"
+  ## -p, -m: mode under umask 077 without and with -p, mtime kept or not
+  PD="$TD/pm" && mkdir -p "$PD/s/d" && echo x >"$PD/s/d/m" && chmod 755 "$PD/s/d/m" && touch -d 2001-01-01 "$PD/s/d/m" && (cd "$PD/s" && /bin/sh -c 'exec "$0" -c "tar -cf ../m.tar d/m"' "$SHISH_SELF")
+  for PO in "- 700 978303600" "-p 755 978303600" "-m 700 now"; do
+    set -- $PO
+    O=$1; [ "$O" = - ] && O=
+    rm -rf "$PD/o" && mkdir "$PD/o" && (umask 077; cd "$PD" && "$SHISH_SELF" -c "tar -xf m.tar $O -C o")
+    T=$(stat -c %Y "$PD/o/d/m"); [ "$3" = now ] && { [ "$T" -gt 1000000000 ] && [ "$T" != 978303600 ] && T=now; }
+    assert_equal "$2 $3" "$(stat -c %a "$PD/o/d/m") $T" "tar -x $PO: mode and mtime"
+  done
   ## -tv prints GNU's line: mode string, user/group, size column that only grows, date, link targets
   if [ -x /usr/bin/tar ]; then
     mkdir "$TD/tv" && (cd "$TD/tv" && mkdir -p d/sub && echo a >d/a && head -c 1234567 /dev/zero >d/sub/big && ln -s a d/sl && ln d/a d/hl && /usr/bin/tar -cf ../tv.tar d)

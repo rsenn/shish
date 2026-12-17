@@ -3,6 +3,10 @@
      non-directory is "Cannot open: File exists", status 2), --skip-old-files, --keep-newer-files, --overwrite and
      -U/--unlink-first (task T10a). The extract flags live in tar_ctx.xflags; arc_ext keeps the member name
      without the -C base (nb) for messages. Text size 742863. tests/fixed.sh: the four modes and a newer file.
+   * src/builtin/filter/builtin_tar.c, src/archive.h, src/archive/arc_ext_init.c: -p/--same-permissions,
+     --no-same-permissions, --same-owner, --no-same-owner, --numeric-owner and -m/--touch (task T10b). A normal user
+     gets the member's mode under the umask and its mtime; root keeps mode and owner. ARC_EXT_NUMERIC skips the user
+     and group name lookup. Text size 743215. tests/fixed.sh: mode and mtime under umask 077 with and without -p, -m.
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter

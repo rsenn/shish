@@ -57,6 +57,7 @@ struct tar_ctx {
   const char* excl_list_path; /* -X/--exclude-from path */
   unsigned no_recurse : 1; /* --no-recursion: a directory root is archived alone */
   int xflags;          /* -x: ARCHIVE_EXTRACT_* flags handed to arc_ext */
+  int xset, xclr;      /* -x: flags the options force on / off over the defaults */
   unsigned keep : 1;   /* -k: an existing file is an error, not skipped */
   int afd;             /* fd opened for -f file, closed with the archive */
   char* archive_path;  /* archive file path for -f file (points into argv) */
@@ -153,8 +154,8 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
 /* filter_ops table */
 
 const struct filter_ops tar_ops = {
-    .opts = "cxtvC:f:0T:X:zjJZaI:kU",
-    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+    .opts = "cxtvC:f:0T:X:zjJZaI:kUpm",
+    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
                 "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
                 "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
@@ -445,6 +446,12 @@ tar_option(void* ctxv, int ch) {
     case '\023': t->keep = 0; t->xflags = (t->xflags & ~ARCHIVE_EXTRACT_NO_OVERWRITE) | ARCHIVE_EXTRACT_NO_OVERWRITE_NEWER; break;
     case '\024': t->keep = 0; t->xflags &= ~(ARCHIVE_EXTRACT_NO_OVERWRITE | ARCHIVE_EXTRACT_NO_OVERWRITE_NEWER); break;
     case 'U': t->xflags |= ARCHIVE_EXTRACT_UNLINK; break;
+    case 'p': t->xset |= ARCHIVE_EXTRACT_PERM | ARCHIVE_EXTRACT_ACL | ARCHIVE_EXTRACT_XATTR | ARCHIVE_EXTRACT_FFLAGS; break;
+    case '\025': t->xclr |= ARCHIVE_EXTRACT_PERM | ARCHIVE_EXTRACT_ACL | ARCHIVE_EXTRACT_XATTR | ARCHIVE_EXTRACT_FFLAGS; t->xset &= ~ARCHIVE_EXTRACT_PERM; break;
+    case '\026': t->xset |= ARCHIVE_EXTRACT_OWNER; t->xclr &= ~ARCHIVE_EXTRACT_OWNER; break;
+    case '\027': t->xclr |= ARCHIVE_EXTRACT_OWNER; t->xset &= ~ARCHIVE_EXTRACT_OWNER; break;
+    case '\030': t->xset |= ARC_EXT_NUMERIC; break;
+    case 'm': t->xclr |= ARCHIVE_EXTRACT_TIME; break;
 
     case '\006': /* --exclude */
       if(!t->sel_init) { arc_sel_init(&t->sel); t->sel_init = 1; }
@@ -589,7 +596,9 @@ tar_setup(void* ctxv) {
   }
 
   t->paths = t->in.files;
-  t->xflags |= ARCHIVE_EXTRACT_PERM | ARCHIVE_EXTRACT_TIME;
+  /* GNU: root keeps permissions and ownership by default, others get the mode under their umask */
+  t->xflags |= ARCHIVE_EXTRACT_TIME | (geteuid() == 0 ? ARCHIVE_EXTRACT_PERM | ARCHIVE_EXTRACT_OWNER : 0);
+  t->xflags = (t->xflags | t->xset) & ~t->xclr;
 
   /* GNU defaults: an include pattern has no wildcards, an exclude has
    * wildcards on and both match /; the --wildcards family toggles */

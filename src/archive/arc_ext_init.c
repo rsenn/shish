@@ -19,8 +19,11 @@ arc_ext_init(struct arc_ext* ext, struct archive* ar, const char* base, int flag
   if(!(ext->dw = archive_write_disk_new()))
     return -1;
 
-  archive_write_disk_set_options(ext->dw, flags | ARC_EXT_SECURE);
-  archive_write_disk_set_standard_lookup(ext->dw);
+  archive_write_disk_set_options(ext->dw, (flags & ~ARC_EXT_NUMERIC) | ARC_EXT_SECURE);
+
+  if(!(flags & ARC_EXT_NUMERIC))
+    archive_write_disk_set_standard_lookup(ext->dw);
+
   return 0;
 }
 

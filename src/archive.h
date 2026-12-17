@@ -142,7 +142,9 @@ struct arc_ext {
   unsigned keep : 1;            /* an existing non-directory is an error (tar -k) */
 };
 
-/* flags: ARCHIVE_EXTRACT_* (PERM | TIME ...). 0 ok, -1 failed */
+/* flags: ARCHIVE_EXTRACT_* (PERM | TIME ...), plus ARC_EXT_NUMERIC: user and group
+ * names of the archive are not looked up. 0 ok, -1 failed */
+#define ARC_EXT_NUMERIC (1 << 30)
 int arc_ext_init(struct arc_ext* ext, struct archive* ar, const char* base, int flags);
 
 /* starts extracting the member the reader is at: 1 its data follows (call arc_ext_data
