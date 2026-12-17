@@ -188,10 +188,29 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
 
 const struct filter_ops tar_ops = {
     .opts = "cxtruAdvlwC:f:0T:X:zjJZaI:kUpmOH:hPSN:Q:R:W:y:b:V:",
-    .longopts = "create=c extract=x list=t append=r update=u delete=D catenate=A concatenate=A diff=d compare=d difference=d warning:=K transform:=Y xform:=Y show-transformed-names=e utc=E occurrence?=F quoting-style:=G check-links=l interactive=w confirmation=w verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 keep-old-files=k skip-old-files=\022 keep-newer-files=\023 overwrite=\024 unlink-first=U same-permissions=p preserve-permissions=p no-same-permissions=\025 same-owner=\026 no-same-owner=\027 numeric-owner=\030 touch=m to-stdout=O format:=H blocking-factor:=b label:=V totals=\036 remove-files=\037 ignore-failed-read=\032 owner:=Q group:=R mode:=W mtime:=y dereference=h hard-dereference=\034 absolute-names=P one-file-system=\035 sparse=S newer:=N after-date:=N newer-mtime:=\033 xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
-                "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
-                "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
-                "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
+    .longopts = "create=c extract=x list=t append=r update=u delete=D "
+                "catenate=A concatenate=A diff=d compare=d difference=d "
+                "warning:=K transform:=Y xform:=Y show-transformed-names=e "
+                "utc=E occurrence?=F quoting-style:=G check-links=l "
+                "interactive=w confirmation=w verbose=v directory=C file=f "
+                "null=0 files-from:=T exclude-from:=X no-recursion=\020 "
+                "keep-old-files=k skip-old-files=\022 keep-newer-files=\023 "
+                "overwrite=\024 unlink-first=U same-permissions=p "
+                "preserve-permissions=p no-same-permissions=\025 "
+                "same-owner=\026 no-same-owner=\027 numeric-owner=\030 "
+                "touch=m to-stdout=O format:=H blocking-factor:=b label:=V "
+                "totals=\036 remove-files=\037 ignore-failed-read=\032 "
+                "owner:=Q group:=R mode:=W mtime:=y dereference=h "
+                "hard-dereference=\034 absolute-names=P one-file-system=\035 "
+                "sparse=S newer:=N after-date:=N newer-mtime:=\033 "
+                "xattrs=\031 acls=\031 selinux=\031 strip-components:=\021 "
+                "gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+                "uncompress=Z auto-compress=a use-compress-program:=I "
+                "lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
+                "exclude:=\006 wildcards=\007 no-wildcards=\010 "
+                "anchored=\011 no-anchored=\012 wildcards-match-slash=\013 "
+                "no-wildcards-match-slash=\014 recursion=\015 "
+                "exclude-vcs=\016 exclude-backups=\017",
     .size = sizeof(struct tar_ctx),
     .prepare = tar_prepare,
     .option = tar_option,
