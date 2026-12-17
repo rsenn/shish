@@ -189,3 +189,6 @@
   pathname 'd/<latin1>' to UTF-8" and the archive stops there. gnu (the default) stores it. Repro: touch "$(printf 'd/\351')"; tar -cf a.tar -H pax d
 - tar -c stores a hard link as a second copy of the file, GNU stores "name link to first" (so --hard-dereference is
   accepted and does nothing). Repro: echo a >a; ln a b; tar -cf x.tar a b; tar -tvf x.tar (GNU: "hrw... b link to a")
+- arithmetic expansion: "$((0$v))" and "$((1$v))" (a digit directly followed by $var) are a parse error ("unexpected token
+  NAME, expecting ')'"), and a variable holding an octal constant ("n=012; $((n))") gives 12, POSIX says 10.
+  Repro: v=12; echo $((0$v)); n=012; echo $((n))   (dash: 10 and 10)

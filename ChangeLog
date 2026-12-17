@@ -114,6 +114,11 @@
      lowered to status 1 afterwards: a name list read error, a failed trailer write, a failed open of ".", and a
      header read error in -x/-t are status 2, as GNU. The unused had_error member is gone (its only writer was the
      old name reader; arc_names_next now returns -1 and the caller reports it).
+   * src/builtin/filter/builtin_tar.c: struct tar_ctx is ordered to leave no holes (pahole: only the 4 bytes of tail
+     padding): the structures first, then the pointers and size_t, then the 4-byte integers, and the 23 one-bit flags
+     together in one word at the end. The unused errmsg flag is gone.
+   * tests/archive-compat.sh, BUGS: the header fields are printed with printf %d (shish's $((0$v)) fails to parse, and
+     a variable holding an octal constant is read as decimal; both are in BUGS).
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter

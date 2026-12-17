@@ -49,7 +49,7 @@ hdr() {
   for r in "0 100 t" "100 8 n" "108 8 n" "116 8 n" "124 12 n" "136 12 n" "156 1 t" "157 100 t"; do
     set -- $r
     v=$(dd if="$HF" bs=1 skip="$1" count="$2" 2>/dev/null | tr -d '\000 ')
-    if [ "$3" = n ]; then printf '%s|' "$((0$v))"; else printf '%s|' "$v"; fi
+    if [ "$3" = n ]; then printf '%d|' "0$v"; else printf '%s|' "$v"; fi
   done
 }
 

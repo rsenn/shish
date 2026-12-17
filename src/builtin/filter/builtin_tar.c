@@ -44,64 +44,74 @@ struct tar_cwd {
 };
 
 struct tar_ctx {
-  struct filter_in in; /* MUST BE FIRST: filter input state */
-  struct archive* ar;  /* libarchive handle */
-  struct arc_io io;    /* the reader (-t/-x) or the writer (-c) that owns ar */
-  struct arc_add add;  /* -c: the walk of the root being archived */
-  struct arc_names names; /* -c: name list reader for -T/--files-from/-0 */
-  int mode;            /* 'c' create, 'x' extract, 't' list */
-  unsigned verbose : 1;         /* -v */
-  int fd;              /* archive fd: -1=stdio, -3=file (path in archive_path), >=0=open fd */
-  struct tar_cwd* cwdv; /* array of -C directories with their at positions */
-  int ncwd;            /* number of entries in cwdv */
-  int cwd_cap;         /* capacity of cwdv */
-  stralloc lb;         /* -t: one listed name plus newline */
-  size_t ugw;          /* -tv: running width of the user/group size column */
-  stralloc pb;         /* -x -C: the member name below the directory */
-  char** paths;        /* create: operands to add (NULL: read the list from stdin) */
+  /* structures, largest alignment first: no holes between them */
+  struct filter_in in;     /* MUST BE FIRST: filter input state */
+  struct arc_io io;        /* the reader (-t/-x) or the writer (-c) that owns ar */
+  struct arc_add add;      /* -c: the walk of the root being archived */
+  struct arc_names names;  /* -c: name list reader for -T/--files-from/-0 */
+  struct arc_override ov;  /* --owner --group --numeric-owner --mode --mtime */
+  struct arc_sel sel;      /* pattern selection: includes and excludes */
+  struct arc_ext ext;      /* -x: the disk writer and the member being extracted */
+  struct arc_idx idx;      /* -u: the members the archive has */
+  struct arc_xform xf;     /* --transform */
+  struct arc_rewrite rw;   /* -r: the old archive being copied to the new one */
+  stralloc lb;             /* -t: one listed name plus newline */
+  stralloc pb;             /* -x -C: the member name below the directory */
+
+  /* pointers and size_t */
+  struct archive* ar;      /* libarchive handle */
+  struct tar_cwd* cwdv;    /* array of -C directories with their at positions */
+  char** paths;            /* create: operands to add (NULL: read the list from stdin) */
+  char* archive_path;      /* archive file path for -f file (points into argv) */
   const char* name_list_path; /* -T/--files-from path ("-" = stdin) */
   const char* excl_list_path; /* -X/--exclude-from path */
+  const char* format;      /* -H/--format, NULL: gnu */
+  const char* comp;        /* -z -j -J -Z --zstd ...: libarchive's filter name */
+  const char* prog;        /* -I PROG */
+  size_t ugw;              /* -tv: running width of the user/group size column */
+
+  /* 4-byte integers */
+  int mode;                /* 'c' create, 'x' extract, 't' list */
+  int fd;                  /* archive fd: -1=stdio, -3=file (path in archive_path), >=0=open fd */
+  int afd;                 /* fd opened for -f file, closed with the archive */
+  int ncwd;                /* number of entries in cwdv */
+  int cwd_cap;             /* capacity of cwdv */
+  int xflags;              /* -x: ARCHIVE_EXTRACT_* flags handed to arc_ext */
+  int xset, xclr;          /* -x: flags the options force on / off over the defaults */
+  int strip;               /* --strip-components */
+  int occur;               /* --occurrence=N: only the Nth match of a member name is used (0: all) */
+  int nseen;               /* --occurrence: matches seen */
+  int bfactor;             /* -b: blocks of 512 bytes per record, 0: default */
+  int nnames;              /* -c: roots read so far (none: refuse to write an empty archive) */
+  int nent;                /* -x/-t: headers read so far */
+  int file_idx;            /* create: index into files for cwd matching */
+  int status;              /* final exit status */
+  unsigned int inc_flags;  /* current flags for include patterns */
+  unsigned int exc_flags;  /* current flags for exclude patterns */
+
+  /* one-bit flags, all in the same word */
+  unsigned verbose : 1;    /* -v */
   unsigned no_recurse : 1; /* --no-recursion: a directory root is archived alone */
-  int xflags;          /* -x: ARCHIVE_EXTRACT_* flags handed to arc_ext */
-  int xset, xclr;      /* -x: flags the options force on / off over the defaults */
-  int strip;           /* --strip-components */
-  const char* format;  /* -H/--format, NULL: gnu */
-  struct arc_override ov; /* --owner --group --numeric-owner --mode --mtime */
-  int occur;           /* --occurrence=N: only the Nth match of a member name is used (0: all) */
-  int nseen;           /* --occurrence: matches seen */
-  unsigned occ_done : 1; /* --occurrence: the Nth member is being extracted, then the archive ends */
-  unsigned utc : 1;    /* --utc: -tv times in UTC */
-  int bfactor;         /* -b: blocks of 512 bytes per record, 0: default */
-  unsigned totals : 1, remove : 1, ignore_fail : 1; /* --totals --remove-files --ignore-failed-read */
-  unsigned deref : 1, absolute : 1, one_fs : 1; /* -h, -P, --one-file-system */
-  unsigned pax_attrs : 1; /* --xattrs --acls --selinux: needs pax */
-  int nnames;          /* -c: roots read so far (none: refuse to write an empty archive) */
-  unsigned errmsg : 1; /* "Exiting with failure status" was printed */
-  unsigned to_stdout : 1; /* -O: extracted data is the output */
-  unsigned keep : 1;   /* -k: an existing file is an error, not skipped */
-  int afd;             /* fd opened for -f file, closed with the archive */
-  char* archive_path;  /* archive file path for -f file (points into argv) */
-  struct arc_sel sel;  /* pattern selection: includes and excludes */
-  struct arc_ext ext;  /* -x: the disk writer and the member being extracted */
-  struct arc_idx idx;  /* -u: the members the archive has */
-  struct arc_xform xf; /* --transform */
-  struct arc_rewrite rw; /* -r: the old archive being copied to the new one */
-  unsigned rewriting : 1; /* -r: archive_path is rewritten through rw */
-  unsigned int inc_flags; /* current flags for include patterns */
-  unsigned int exc_flags; /* current flags for exclude patterns */
-  unsigned sel_init : 1;        /* whether sel has been initialized */
-  unsigned null_input : 1;      /* -0 / --null : NUL-delimited file list only */
-  const char* comp;    /* -z -j -J -Z --zstd ...: libarchive's filter name */
-  const char* prog;    /* -I PROG */
-  unsigned autoc : 1;           /* -a: the filter follows the suffix of -f FILE */
-  int status;          /* final exit status */
-  unsigned create_done : 1;     /* create: the trailer was written */
-  unsigned walking : 1;         /* create: a root is being walked */
-  unsigned opened : 1;          /* the archive was opened (or failed to) */
-  int nent;            /* -x/-t: headers read so far */
-  unsigned started : 1;         /* create: started writing */
-  unsigned finished : 1;        /* extract/list: finished reading */
-  int file_idx;        /* create: index into files for cwd matching */
+  unsigned occ_done : 1;   /* --occurrence: the Nth member is being extracted, then the archive ends */
+  unsigned utc : 1;        /* --utc: -tv times in UTC */
+  unsigned totals : 1;     /* --totals */
+  unsigned remove : 1;     /* --remove-files */
+  unsigned ignore_fail : 1; /* --ignore-failed-read */
+  unsigned deref : 1;      /* -h */
+  unsigned absolute : 1;   /* -P */
+  unsigned one_fs : 1;     /* --one-file-system */
+  unsigned pax_attrs : 1;  /* --xattrs --acls --selinux: needs pax */
+  unsigned to_stdout : 1;  /* -O: extracted data is the output */
+  unsigned keep : 1;       /* -k: an existing file is an error, not skipped */
+  unsigned rewriting : 1;  /* -r: archive_path is rewritten through rw */
+  unsigned sel_init : 1;   /* whether sel has been initialized */
+  unsigned null_input : 1; /* -0 / --null : NUL-delimited file list only */
+  unsigned autoc : 1;      /* -a: the filter follows the suffix of -f FILE */
+  unsigned create_done : 1; /* create: the trailer was written */
+  unsigned walking : 1;    /* create: a root is being walked */
+  unsigned opened : 1;     /* the archive was opened (or failed to) */
+  unsigned started : 1;    /* create: started writing */
+  unsigned finished : 1;   /* extract/list: finished reading */
 };
 
 /* ------------------------------------------------------------------ */
