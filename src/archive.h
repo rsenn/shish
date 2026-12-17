@@ -58,6 +58,10 @@ void arc_io_reset(struct arc_io* io);
  * state of a step machine, since finish() cannot emit output. 0 ok, -1 failed */
 int arc_io_finish(struct arc_io* io);
 
+/* the archive format of a writer made by arc_io_new_write(), before arc_io_open_write():
+ * "v7" "ustar" "oldgnu" "gnu" "pax" "posix"; NULL is gnu, GNU tar's default. 0 ok, -1 unknown */
+int arc_format_by_name(struct arc_io* io, const char* name);
+
 /* adds an output compression to a writer made by arc_io_new_write(), before
  * arc_io_open_write(): name is libarchive's ("gzip" "bzip2" "xz" "compress" "lzma" "lzip" "lzop" "lz4" "zstd"
  * ...), program a command that filters the stream ("-I PROG"). 0 ok, -1 not supported

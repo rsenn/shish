@@ -7153,7 +7153,7 @@ d/f
 "$SHISH_SELF" -c "tar -tf '$PT/e.tar'" >/dev/null 2>&1
 assert_equal "1" "$?" "tar -tf on an empty file is status 1"
 "$SHISH_SELF" -c "tar -xf '$PT/j.tar'" >/dev/null 2>&1
-assert_equal "1" "$?" "tar -xf on a garbage archive is status 1"
+assert_equal "2" "$?" "tar -xf on a garbage archive is status 2, like GNU tar"
 rm -rf "$PT"
 
 R=$("$SHISH_SELF" -c 'ls -l --time-style=+%Y /etc/hostname | cut -d" " -f6; env --default-signal=PIPE echo ok; env --default-signal=NOSUCH true; echo $?' 2>&1)
@@ -7340,6 +7340,19 @@ tar: Exiting with failure status due to previous errors" "$M" "tar -t with a mis
     chmod 644 "$VD/tree/b"
   fi
   assert_equal "tar: x: Invalid number for --strip-components" "$("$SHISH_SELF" -c 'tar -xf a --strip-components=x' 2>&1)" "an option error is reported once, without a usage line"
+  ## -H/--format: the magic of each format, GNU's default, long names and links in gnu format
+  FD="$TD/fm" && mkdir -p "$FD/d" && LN=$(printf '%0120d' 0 | tr 0 n) && echo x >"$FD/d/$LN" && ln -s "d/$LN$LN" "$FD/d/lk" && touch "$FD/d/$(printf '\303\251')"
+  "$SHISH_SELF" -c 'cd "$1" && tar -cf def.tar d && tar -cf gnu.tar -H gnu d && echo s >d/short && tar -cf ustar.tar --format=ustar d/short && tar -cf pax.tar -H pax d/short' sh "$FD"
+  magic() { dd if="$1" bs=1 skip=257 count=8 2>/dev/null | od -An -tx1 | sed 's/^ //'; }
+  assert_equal "75 73 74 61 72 00 30 30" "$(magic "$FD/ustar.tar")" "tar -H ustar writes the ustar magic"
+  assert_equal "75 73 74 61 72 00 30 30" "$(magic "$FD/pax.tar")" "tar -H pax writes the ustar magic"
+  assert_equal "75 73 74 61 72 20 20 00" "$(magic "$FD/def.tar")" "tar -c defaults to the gnu format"
+  assert_equal "75 73 74 61 72 20 20 00" "$(magic "$FD/gnu.tar")" "tar -H gnu writes the gnu magic"
+  if [ -x /usr/bin/tar ]; then
+    assert_equal "$(/usr/bin/tar -tf "$FD/gnu.tar" | sort)" "$("$SHISH_SELF" -c 'tar -tf "$1"' sh "$FD/gnu.tar" | sort)" "a gnu archive with a 120-byte name and a long link lists like GNU tar"
+    assert_equal "d/$LN$LN" "$(/usr/bin/tar -tvf "$FD/gnu.tar" | sed -n 's/.* -> //p')" "a gnu archive stores a link target longer than 100 bytes"
+  fi
+  assert_equal "2" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf z.tar -H bogus d 2>/dev/null; echo $?' sh "$FD")" "tar -H with an unknown format is status 2"
   ## --strip-components=N (hard links included), compared with GNU tar
   if [ -x /usr/bin/tar ]; then
     SD="$TD/sc" && mkdir -p "$SD/w/d/sub" && echo a >"$SD/w/d/a" && echo b >"$SD/w/d/sub/b" && ln "$SD/w/d/a" "$SD/w/d/hl" && /usr/bin/tar -cf "$SD/a.tar" -C "$SD/w" d

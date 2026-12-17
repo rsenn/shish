@@ -29,6 +29,12 @@
      An option or setup error is reported once: tar_error sets in->err_msg = "" and filter_run prints nothing more;
      tar's usage status is 2. A directory listed by -c ends in "/". Text size 745847.
      tests/fixed.sh: -v, empty archive, missing and unreadable files, one option error line.
+   * src/archive/arc_format_by_name.c, src/archive.h, src/builtin/filter/builtin_tar.c: -H/--format=v7|ustar|oldgnu|gnu|
+     pax|posix (task T11a). The default is gnu, GNU tar's, not pax_restricted: long names and link targets use the
+     GNU extension and the magic is "ustar  \0". --xattrs, --acls and --selinux force pax (an error with another
+     named format). An unknown format is status 2; an archive that cannot be opened is status 2 now (GNU), tests
+     adjusted (garbage archive). Text size 746888. tests/fixed.sh: the magic of each format, a 120-byte name and a long
+     link target against GNU tar. Known: pax cannot store a non-UTF-8 name in the C locale ("Can't translate pathname").
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter

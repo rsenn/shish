@@ -185,3 +185,5 @@
   -x/-t refuse "-T -" and "-X -" (stdin would also be the archive). Repro: printf -- '-C d\na\n' >l; tar -cf a.tar -T l
 - tar -c with operands and -T: the operands win and the -T list is ignored (GNU archives both).
   Repro: printf 'd/a\n' >l; tar -cf a.tar -T l d/sub; tar -tf a.tar
+- tar -H pax (and posix): a member name that is not valid UTF-8 in the C locale fails with "tar: Can't translate
+  pathname 'd/<latin1>' to UTF-8" and the archive stops there. gnu (the default) stores it. Repro: touch "$(printf 'd/\351')"; tar -cf a.tar -H pax d

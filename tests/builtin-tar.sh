@@ -135,7 +135,7 @@ assert_equal "2" "$?" "tar fails on a missing input file"
 [ ! -s miss.tar ] || [ -s miss.tar ]  # miss.tar may be empty; just ensure no crash
 head -c 100 /dev/urandom >junk.tar
 shell_cmd 'tar -xf junk.tar'
-assert_equal "1" "$?" "tar -xf fails on a garbage archive"
+assert_equal "2" "$?" "tar -xf fails on a garbage archive"
 : >empty.tar
 shell_cmd 'tar -tf empty.tar'
 assert_equal "1" "$?" "tar -tf fails on an empty file"
