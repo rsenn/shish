@@ -2,7 +2,8 @@
 
 #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
 
-#include <unistd.h>
+#include "../fdtable.h"
+#include "../../lib/buffer.h"
 #include "../../lib/byte.h"
 #include "../../lib/str.h"
 
@@ -41,9 +42,7 @@ arc_err(int* status, int level, const char* who, const char* name, const char* m
 
   buf[pos++] = '\n';
 
-  if(write(STDERR_FILENO, buf, pos) < 0) {
-    /* nowhere left to report it */
-  }
+  arc_write_err(buf, pos);
 
   if(level > *status)
     *status = level;

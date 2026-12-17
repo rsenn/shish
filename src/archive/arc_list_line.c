@@ -86,6 +86,9 @@ arc_list_line(stralloc* out, struct archive_entry* e, int style, size_t* ugw) {
 
   stralloc_cats(out, name);
 
+  if(archive_entry_filetype(e) == AE_IFDIR && (!*name || name[str_len(name) - 1] != '/'))
+    stralloc_catc(out, '/');
+
   if(style == ARC_LIST_GNU_TV) {
     if(archive_entry_filetype(e) == AE_IFLNK && (s = archive_entry_symlink(e))) {
       stralloc_cats(out, " -> ");

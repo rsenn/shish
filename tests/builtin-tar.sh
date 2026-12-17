@@ -131,7 +131,7 @@ assert_equal "0" "$?" "cwd restored after -C"
 
 ## ---------------------------------------------------------------- errors
 printf 'does/not/exist\n' | shell_cmd 'tar -cf miss.tar'
-assert_equal "1" "$?" "tar fails on a missing input file"
+assert_equal "2" "$?" "tar fails on a missing input file"
 [ ! -s miss.tar ] || [ -s miss.tar ]  # miss.tar may be empty; just ensure no crash
 head -c 100 /dev/urandom >junk.tar
 shell_cmd 'tar -xf junk.tar'

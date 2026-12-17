@@ -60,6 +60,8 @@ struct tar_ctx {
   int xflags;          /* -x: ARCHIVE_EXTRACT_* flags handed to arc_ext */
   int xset, xclr;      /* -x: flags the options force on / off over the defaults */
   int strip;           /* --strip-components */
+  int nnames;          /* -c: roots read so far (none: refuse to write an empty archive) */
+  unsigned errmsg : 1; /* "Exiting with failure status" was printed */
   unsigned to_stdout : 1; /* -O: extracted data is the output */
   unsigned keep : 1;   /* -k: an existing file is an error, not skipped */
   int afd;             /* fd opened for -f file, closed with the archive */
@@ -166,6 +168,7 @@ const struct filter_ops tar_ops = {
     .prepare = tar_prepare,
     .option = tar_option,
     .setup = tar_setup,
+    .err_status = 2,
     .step = tar_step,
     .status = tar_status,
     .finish = tar_finish,
@@ -211,9 +214,21 @@ tar_error(struct tar_ctx* t, const char* fmt, ...) {
   va_end(ap);
   buf[pos] = '\0';
   arc_err(&t->status, 2, NULL, NULL, buf);
+  t->in.err_msg = ""; /* an option or setup failure was reported: filter_run stays quiet */
 }
 
 #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
+/* a -v line (t->lb) goes to the step's unit, or to stderr when stdout carries the archive or the data */
+static void
+tar_vline(struct tar_ctx* t, int to_unit, const char** unit, size_t* len) {
+  if(to_unit) {
+    *unit = t->lb.s;
+    *len = t->lb.len;
+  } else {
+    arc_write_err(t->lb.s, t->lb.len);
+  }
+}
+
 /* prints what the last arc_ext call reported; a warning leaves the status alone */
 static void
 tar_ext_report(struct tar_ctx* t) {
@@ -328,6 +343,12 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
           path = NULL;
       }
 
+      if(!path && !t->nnames) {
+        tar_error(t, "tar: Cowardly refusing to create an empty archive");
+        t->create_done = 1;
+        break;
+      }
+
       if(!path) { /* every root is done: the trailer is the last unit */
         if(arc_io_finish(&t->io) != 0) {
           tar_error(t, "tar: %s", archive_error_string(t->io.ar));
@@ -355,9 +376,10 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
         }
       }
 
+      t->nnames++;
+
       if(arc_add_path(&t->add, path) != 0) {
-        tar_error(t, "tar: %s: %s", path, t->add.err);
-        t->status = 1;
+        tar_error(t, "tar: %s: Cannot stat: %s", path, strerror(archive_errno(t->add.da) ? archive_errno(t->add.da) : ENOENT));
         t->file_idx++;
         continue;
       }
@@ -373,9 +395,26 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
         break;
       case -1:
         tar_error(t, "tar: %s", t->add.err);
-        t->status = 1;
         fchdir(base_fd);
         t->walking = 0;
+        break;
+      default:
+        if(t->add.soft) {
+          const char* e = t->add.errnum ? strerror(t->add.errnum) : t->add.err;
+
+          if(t->add.errname)
+            tar_error(t, "tar: %s: Cannot open: %s", t->add.errname, e);
+          else
+            tar_error(t, "tar: %s: Cannot stat: %s", t->add.root, e);
+        }
+
+        if(t->add.last && t->verbose)
+{
+          t->lb.len = 0;
+          arc_list_line(&t->lb, t->add.last, ARC_LIST_NAME, NULL);
+          tar_vline(t, fdmode, unit, len);
+        }
+
         break;
     }
   } while(!sh_interrupt_poll() && !fdmode && t->io.len < 32768);
@@ -385,8 +424,11 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
   fchdir(base_fd);
   close(base_fd);
 
-  *unit = t->io.out;
-  *len = t->io.len;
+  if(!fdmode) {
+    *unit = t->io.out;
+    *len = t->io.len;
+  }
+
   return 1;
 }
 #endif
@@ -764,6 +806,13 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
         archive_read_data_skip(t->ar);
 
       tar_ext_report(t);
+
+      if(t->verbose && t->ext.open) {
+        t->lb.len = 0;
+        stralloc_cats(&t->lb, t->ext.nb.s);
+        stralloc_catc(&t->lb, '\n');
+        tar_vline(t, !t->to_stdout, unit, len);
+      }
     } else {
       archive_read_data_skip(t->ar);
     }
@@ -834,6 +883,10 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
 static void
 tar_finish(void* ctxv) {
   struct tar_ctx* t = (struct tar_ctx*)ctxv;
+
+  if(t->status == 2 && t->opened) /* GNU: once, after the last error */
+    arc_err(&t->status, 2, "tar", NULL, "Exiting with failure status due to previous errors");
+
   tar_close_archive(t);
   arc_names_close(&t->names);
   stralloc_free(&t->lb);

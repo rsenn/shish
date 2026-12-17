@@ -80,6 +80,11 @@ struct arc_add {
   struct archive* da;           /* the disk reader; kept after a failure for err */
   struct archive_entry* entry;  /* a regular file whose data is still to copy */
   const char* err;              /* the libarchive message of the last failure (valid until the next arc_add_path) */
+  struct archive_entry* last;   /* the header arc_add_step() just wrote, else NULL (for -v) */
+  const char* root;             /* the root being walked (the caller keeps it alive) */
+  const char* errname;          /* soft failure: the member that could not be read */
+  int errnum;                   /* soft failure: its errno */
+  unsigned soft : 1;            /* arc_add_step() returned 1 after a failure on one member (err, errname) */
   unsigned open : 1;            /* a root is being walked */
   unsigned no_recurse : 1;      /* do not descend into a directory root */
 };
@@ -149,6 +154,7 @@ struct arc_ext {
 
 /* prints "who: name: msg" (the parts that are not NULL) to fd 2 in one write and raises
  * *status to level: 0 ok, 1 files differ or changed, 2 fatal. returns level */
+int arc_write_err(const char* s, size_t n);
 int arc_err(int* status, int level, const char* who, const char* name, const char* msg);
 
 /* the name without its first strip components (and a leading "/"). flags is for the

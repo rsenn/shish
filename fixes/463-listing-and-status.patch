@@ -1,0 +1,343 @@
+diff --git a/src/archive.h b/src/archive.h
+index 8e4a0df8..ac5db948 100644
+--- a/src/archive.h
++++ b/src/archive.h
+@@ -80,6 +80,11 @@ struct arc_add {
+   struct archive* da;           /* the disk reader; kept after a failure for err */
+   struct archive_entry* entry;  /* a regular file whose data is still to copy */
+   const char* err;              /* the libarchive message of the last failure (valid until the next arc_add_path) */
++  struct archive_entry* last;   /* the header arc_add_step() just wrote, else NULL (for -v) */
++  const char* root;             /* the root being walked (the caller keeps it alive) */
++  const char* errname;          /* soft failure: the member that could not be read */
++  int errnum;                   /* soft failure: its errno */
++  unsigned soft : 1;            /* arc_add_step() returned 1 after a failure on one member (err, errname) */
+   unsigned open : 1;            /* a root is being walked */
+   unsigned no_recurse : 1;      /* do not descend into a directory root */
+ };
+@@ -149,6 +154,7 @@ struct arc_ext {
+ 
+ /* prints "who: name: msg" (the parts that are not NULL) to fd 2 in one write and raises
+  * *status to level: 0 ok, 1 files differ or changed, 2 fatal. returns level */
++int arc_write_err(const char* s, size_t n);
+ int arc_err(int* status, int level, const char* who, const char* name, const char* msg);
+ 
+ /* the name without its first strip components (and a leading "/"). flags is for the
+diff --git a/src/archive/arc_add_path.c b/src/archive/arc_add_path.c
+index 321f545a..3cadd468 100644
+--- a/src/archive/arc_add_path.c
++++ b/src/archive/arc_add_path.c
+@@ -18,6 +18,7 @@ arc_add_path(struct arc_add* add, const char* root) {
+     return -1;
+   }
+ 
++  add->root = root;
+   add->open = 1;
+   return 0;
+ }
+diff --git a/src/archive/arc_add_step.c b/src/archive/arc_add_step.c
+index c47ece59..faecdc0c 100644
+--- a/src/archive/arc_add_step.c
++++ b/src/archive/arc_add_step.c
+@@ -20,6 +20,9 @@ arc_add_step(struct arc_add* add, size_t budget) {
+   struct archive_entry* e;
+   int r;
+ 
++  add->last = NULL;
++  add->soft = 0;
++
+   if(!add->open)
+     return 0;
+ 
+@@ -50,7 +53,15 @@ arc_add_step(struct arc_add* add, size_t budget) {
+     return 0;
+   }
+ 
+-  if(r < ARCHIVE_OK)
++  if(r == ARCHIVE_FAILED) { /* one member unreadable: the walk goes on */
++    add->err = archive_error_string(add->da);
++    add->errnum = archive_errno(add->da);
++    add->errname = e ? archive_entry_pathname(e) : NULL;
++    add->soft = 1;
++    return 1;
++  }
++
++  if(r < ARCHIVE_WARN)
+     return arc_add_fail(add, add->da);
+ 
+   if(add->sel && arc_sel_match(add->sel, archive_entry_pathname(e)) < 0)
+@@ -62,6 +73,8 @@ arc_add_step(struct arc_add* add, size_t budget) {
+   if(archive_write_header(add->io->ar, e) != ARCHIVE_OK)
+     return arc_add_fail(add, add->io->ar);
+ 
++  add->last = e;
++
+   if(S_ISREG(archive_entry_mode(e)) && archive_entry_size(e) > 0)
+     add->entry = e;
+   else if(archive_write_finish_entry(add->io->ar) != ARCHIVE_OK)
+diff --git a/src/archive/arc_err.c b/src/archive/arc_err.c
+index 56dc5e25..5f387354 100644
+--- a/src/archive/arc_err.c
++++ b/src/archive/arc_err.c
+@@ -2,7 +2,8 @@
+ 
+ #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
+ 
+-#include <unistd.h>
++#include "../fdtable.h"
++#include "../../lib/buffer.h"
+ #include "../../lib/byte.h"
+ #include "../../lib/str.h"
+ 
+@@ -41,9 +42,7 @@ arc_err(int* status, int level, const char* who, const char* name, const char* m
+ 
+   buf[pos++] = '\n';
+ 
+-  if(write(STDERR_FILENO, buf, pos) < 0) {
+-    /* nowhere left to report it */
+-  }
++  arc_write_err(buf, pos);
+ 
+   if(level > *status)
+     *status = level;
+diff --git a/src/archive/arc_list_line.c b/src/archive/arc_list_line.c
+index c1f817db..67a016b1 100644
+--- a/src/archive/arc_list_line.c
++++ b/src/archive/arc_list_line.c
+@@ -86,6 +86,9 @@ arc_list_line(stralloc* out, struct archive_entry* e, int style, size_t* ugw) {
+ 
+   stralloc_cats(out, name);
+ 
++  if(archive_entry_filetype(e) == AE_IFDIR && (!*name || name[str_len(name) - 1] != '/'))
++    stralloc_catc(out, '/');
++
+   if(style == ARC_LIST_GNU_TV) {
+     if(archive_entry_filetype(e) == AE_IFLNK && (s = archive_entry_symlink(e))) {
+       stralloc_cats(out, " -> ");
+diff --git a/src/archive/arc_write_err.c b/src/archive/arc_write_err.c
+new file mode 100644
+index 00000000..53a53052
+--- /dev/null
++++ b/src/archive/arc_write_err.c
+@@ -0,0 +1,15 @@
++#include "../archive.h"
++
++#if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++
++#include "../fdtable.h"
++#include "../../lib/buffer.h"
++
++/* n bytes to the shell's stderr (fd 2 as redirected by 2>file), flushed */
++int
++arc_write_err(const char* s, size_t n) {
++  buffer_put(fd_err->w, s, n);
++  return buffer_flush(fd_err->w);
++}
++
++#endif
+diff --git a/src/builtin/filter/builtin_tar.c b/src/builtin/filter/builtin_tar.c
+index 3206831f..bdf1af14 100644
+--- a/src/builtin/filter/builtin_tar.c
++++ b/src/builtin/filter/builtin_tar.c
+@@ -60,6 +60,8 @@ struct tar_ctx {
+   int xflags;          /* -x: ARCHIVE_EXTRACT_* flags handed to arc_ext */
+   int xset, xclr;      /* -x: flags the options force on / off over the defaults */
+   int strip;           /* --strip-components */
++  int nnames;          /* -c: roots read so far (none: refuse to write an empty archive) */
++  unsigned errmsg : 1; /* "Exiting with failure status" was printed */
+   unsigned to_stdout : 1; /* -O: extracted data is the output */
+   unsigned keep : 1;   /* -k: an existing file is an error, not skipped */
+   int afd;             /* fd opened for -f file, closed with the archive */
+@@ -166,6 +168,7 @@ const struct filter_ops tar_ops = {
+     .prepare = tar_prepare,
+     .option = tar_option,
+     .setup = tar_setup,
++    .err_status = 2,
+     .step = tar_step,
+     .status = tar_status,
+     .finish = tar_finish,
+@@ -211,9 +214,21 @@ tar_error(struct tar_ctx* t, const char* fmt, ...) {
+   va_end(ap);
+   buf[pos] = '\0';
+   arc_err(&t->status, 2, NULL, NULL, buf);
++  t->in.err_msg = ""; /* an option or setup failure was reported: filter_run stays quiet */
+ }
+ 
+ #if defined(HAVE_LIBARCHIVE) && HAVE_LIBARCHIVE
++/* a -v line (t->lb) goes to the step's unit, or to stderr when stdout carries the archive or the data */
++static void
++tar_vline(struct tar_ctx* t, int to_unit, const char** unit, size_t* len) {
++  if(to_unit) {
++    *unit = t->lb.s;
++    *len = t->lb.len;
++  } else {
++    arc_write_err(t->lb.s, t->lb.len);
++  }
++}
++
+ /* prints what the last arc_ext call reported; a warning leaves the status alone */
+ static void
+ tar_ext_report(struct tar_ctx* t) {
+@@ -328,6 +343,12 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+           path = NULL;
+       }
+ 
++      if(!path && !t->nnames) {
++        tar_error(t, "tar: Cowardly refusing to create an empty archive");
++        t->create_done = 1;
++        break;
++      }
++
+       if(!path) { /* every root is done: the trailer is the last unit */
+         if(arc_io_finish(&t->io) != 0) {
+           tar_error(t, "tar: %s", archive_error_string(t->io.ar));
+@@ -355,9 +376,10 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+         }
+       }
+ 
++      t->nnames++;
++
+       if(arc_add_path(&t->add, path) != 0) {
+-        tar_error(t, "tar: %s: %s", path, t->add.err);
+-        t->status = 1;
++        tar_error(t, "tar: %s: Cannot stat: %s", path, strerror(archive_errno(t->add.da) ? archive_errno(t->add.da) : ENOENT));
+         t->file_idx++;
+         continue;
+       }
+@@ -373,9 +395,26 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+         break;
+       case -1:
+         tar_error(t, "tar: %s", t->add.err);
+-        t->status = 1;
+         fchdir(base_fd);
+         t->walking = 0;
++        break;
++      default:
++        if(t->add.soft) {
++          const char* e = t->add.errnum ? strerror(t->add.errnum) : t->add.err;
++
++          if(t->add.errname)
++            tar_error(t, "tar: %s: Cannot open: %s", t->add.errname, e);
++          else
++            tar_error(t, "tar: %s: Cannot stat: %s", t->add.root, e);
++        }
++
++        if(t->add.last && t->verbose)
++{
++          t->lb.len = 0;
++          arc_list_line(&t->lb, t->add.last, ARC_LIST_NAME, NULL);
++          tar_vline(t, fdmode, unit, len);
++        }
++
+         break;
+     }
+   } while(!sh_interrupt_poll() && !fdmode && t->io.len < 32768);
+@@ -385,8 +424,11 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
+   fchdir(base_fd);
+   close(base_fd);
+ 
+-  *unit = t->io.out;
+-  *len = t->io.len;
++  if(!fdmode) {
++    *unit = t->io.out;
++    *len = t->io.len;
++  }
++
+   return 1;
+ }
+ #endif
+@@ -764,6 +806,13 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+         archive_read_data_skip(t->ar);
+ 
+       tar_ext_report(t);
++
++      if(t->verbose && t->ext.open) {
++        t->lb.len = 0;
++        stralloc_cats(&t->lb, t->ext.nb.s);
++        stralloc_catc(&t->lb, '\n');
++        tar_vline(t, !t->to_stdout, unit, len);
++      }
+     } else {
+       archive_read_data_skip(t->ar);
+     }
+@@ -834,6 +883,10 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+ static void
+ tar_finish(void* ctxv) {
+   struct tar_ctx* t = (struct tar_ctx*)ctxv;
++
++  if(t->status == 2 && t->opened) /* GNU: once, after the last error */
++    arc_err(&t->status, 2, "tar", NULL, "Exiting with failure status due to previous errors");
++
+   tar_close_archive(t);
+   arc_names_close(&t->names);
+   stralloc_free(&t->lb);
+diff --git a/src/filter/filter_run.c b/src/filter/filter_run.c
+index da87b98f..574bf145 100644
+--- a/src/filter/filter_run.c
++++ b/src/filter/filter_run.c
+@@ -28,7 +28,9 @@ filter_run(const struct filter_ops* ops, int argc, char* argv[], buffer* out) {
+     struct filter_in* in = ctx;
+     int usage = 0;
+ 
+-    if(in->err_msg && in->err_arg && *in->err_arg)
++    if(in->err_msg && !*in->err_msg) /* "": the filter reported the error itself */
++      usage = -1;
++    else if(in->err_msg && in->err_arg && *in->err_arg)
+       builtin_errmsg(argv, (char*)in->err_arg, (char*)in->err_msg);
+     else if(in->err_msg)
+       builtin_errmsg(argv, (char*)in->err_msg, NULL);
+@@ -36,7 +38,7 @@ filter_run(const struct filter_ops* ops, int argc, char* argv[], buffer* out) {
+       usage = builtin_invopt(argv);
+ 
+     filter_close(ops, ctx);
+-    return usage ? usage : ops->err_status ? ops->err_status : 1;
++    return usage > 0 ? usage : ops->err_status ? ops->err_status : 1;
+   }
+ 
+   if(ops->output && (name = ops->output(ctx))) {
+diff --git a/tests/builtin-tar.sh b/tests/builtin-tar.sh
+index 4ee0918d..784d71e9 100644
+--- a/tests/builtin-tar.sh
++++ b/tests/builtin-tar.sh
+@@ -131,7 +131,7 @@ assert_equal "0" "$?" "cwd restored after -C"
+ 
+ ## ---------------------------------------------------------------- errors
+ printf 'does/not/exist\n' | shell_cmd 'tar -cf miss.tar'
+-assert_equal "1" "$?" "tar fails on a missing input file"
++assert_equal "2" "$?" "tar fails on a missing input file"
+ [ ! -s miss.tar ] || [ -s miss.tar ]  # miss.tar may be empty; just ensure no crash
+ head -c 100 /dev/urandom >junk.tar
+ shell_cmd 'tar -xf junk.tar'
+diff --git a/tests/fixed.sh b/tests/fixed.sh
+index 9fa1c500..6c5f80fd 100755
+--- a/tests/fixed.sh
++++ b/tests/fixed.sh
+@@ -7250,7 +7250,8 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
+   (cd "$TD3" && "$SHISH_SELF" -c 'tar -cf f.tar e2' 2>&1)
+   assert_equal "" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf f.tar a' 2>/dev/null | tr -d ' ')" "tar -t operand a does not select e2/abc (no prefix match)"
+   M=$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf a.tar nomember' 2>&1 >/dev/null)
+-  assert_equal "tar: nomember: Not found in archive" "$M" "tar -t with a missing member says Not found in archive"
++  assert_equal "tar: nomember: Not found in archive
++tar: Exiting with failure status due to previous errors" "$M" "tar -t with a missing member says Not found in archive"
+   (cd "$TD3" && "$SHISH_SELF" -c 'tar -tf a.tar nomember' >/dev/null 2>&1)
+   assert_equal 2 $? "tar -t with a missing member is status 2"
+   (cd "$TD3" && mkdir ex && "$SHISH_SELF" -c 'cd ex && tar -xf ../a.tar d/a' 2>&1)
+@@ -7326,6 +7327,19 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
+   ## -C with an absolute directory
+   mkdir -p "$TD/ab" && "$SHISH_SELF" -c 'tar -xf "$1/a.tar" -C "$1/ab"' sh "$TD"
+   assert_equal "a" "$(cat "$TD/ab/d/a")" "tar -xf -C /absolute/dir extracts below it"
++  ## messages and statuses: an unreadable file, -v, an empty archive
++  VD="$TD/vv" && mkdir -p "$VD/tree" && echo a >"$VD/tree/a" && echo b >"$VD/tree/b" && echo c >"$VD/tree/c"
++  assert_equal "tree/ tree/a tree/b tree/c" "$("$SHISH_SELF" -c 'cd "$1" && tar -cvf v.tar tree' sh "$VD" | sort | tr '\n' ' ' | sed 's/ $//')" "tar -cvf FILE prints the members on stdout"
++  assert_equal "tree/ tree/a tree/b tree/c" "$("$SHISH_SELF" -c 'cd "$1" && tar -cvf - tree 2>&1 >/dev/null' sh "$VD" | sort | tr '\n' ' ' | sed 's/ $//')" "tar -cvf - prints the members on stderr"
++  mkdir "$VD/x" && assert_equal "tree/ tree/a tree/b tree/c" "$("$SHISH_SELF" -c 'cd "$1" && tar -xvf v.tar -C x' sh "$VD" | sort | tr '\n' ' ' | sed 's/ $//')" "tar -xvf prints the extracted members"
++  assert_equal "tar: Cowardly refusing to create an empty archive 2" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf e.tar </dev/null 2>&1; echo $?' sh "$VD" | sed '/Exiting/d' | tr '\n' ' ' | sed 's/ $//')" "tar -c with no names refuses to write an empty archive"
++  assert_equal "tar: nosuch: Cannot stat: No such file or directory|2" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf m.tar nosuch 2>&1 | sed "/Exiting/d"; tar -cf m.tar nosuch 2>/dev/null; echo "|$?"' sh "$VD" | tr -d '\n')" "a missing file is Cannot stat, status 2"
++  if [ "$(id -u)" != 0 ]; then
++    chmod 000 "$VD/tree/b"
++    assert_equal "tar: tree/b: Cannot open: Permission denied|2|tree/ tree/a tree/c" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf u.tar tree 2>&1 | sed "/Exiting/d"; tar -cf u.tar tree 2>/dev/null; echo "|$?|$(tar -tf u.tar | sort | tr "\n" " " | sed "s/ $//")"' sh "$VD" | tr -d '\n')" "an unreadable file is one Cannot open line, status 2, the rest is archived"
++    chmod 644 "$VD/tree/b"
++  fi
++  assert_equal "tar: x: Invalid number for --strip-components" "$("$SHISH_SELF" -c 'tar -xf a --strip-components=x' 2>&1)" "an option error is reported once, without a usage line"
+   ## --strip-components=N (hard links included), compared with GNU tar
+   if [ -x /usr/bin/tar ]; then
+     SD="$TD/sc" && mkdir -p "$SD/w/d/sub" && echo a >"$SD/w/d/a" && echo b >"$SD/w/d/sub/b" && ln "$SD/w/d/a" "$SD/w/d/hl" && /usr/bin/tar -cf "$SD/a.tar" -C "$SD/w" d

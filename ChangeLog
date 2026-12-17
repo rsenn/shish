@@ -19,6 +19,16 @@
    * src/archive/arc_err.c, src/archive.h, src/builtin/filter/builtin_tar.c: arc_err prints "who: name: msg" in one
      write to fd 2 and keeps the worst status (task A10). tar_error formats its message and hands it to arc_err, which
      also stops ignoring the result of write. The status levels are tested with Task 16.
+   * src/builtin/filter/builtin_tar.c, src/archive.h, src/archive/arc_add_*.c, arc_err.c, arc_write_err.c,
+     arc_list_line.c, src/filter/filter_run.c: listing, messages and exit statuses like GNU tar (task T12).
+     -v prints one name per member on stdout, or on stderr when the archive or the -O data owns stdout. An unreadable
+     file is "tar: NAME: Cannot open: Permission denied" and the walk goes on (arc_add_step returns the soft failure
+     in add->soft); a missing root is "Cannot stat: No such file or directory". Both are status 2, and "Exiting with
+     failure status due to previous errors" is printed once at the end. No names to archive is "Cowardly refusing to
+     create an empty archive". Messages go through fd_err, so 2>file works (they went to the process's fd 2 before).
+     An option or setup error is reported once: tar_error sets in->err_msg = "" and filter_run prints nothing more;
+     tar's usage status is 2. A directory listed by -c ends in "/". Text size 745847.
+     tests/fixed.sh: -v, empty archive, missing and unreadable files, one option error line.
 
    * src/archive.h, src/archive/arc_names_open.c, src/archive/arc_names_next.c, src/archive/arc_names_close.c: name list
      reader for tar -c (doc/tar-plan.md task T-A4). arc_names reads newline or NUL separated names from the filter

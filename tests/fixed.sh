@@ -7250,7 +7250,8 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
   (cd "$TD3" && "$SHISH_SELF" -c 'tar -cf f.tar e2' 2>&1)
   assert_equal "" "$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf f.tar a' 2>/dev/null | tr -d ' ')" "tar -t operand a does not select e2/abc (no prefix match)"
   M=$(cd "$TD3" && "$SHISH_SELF" -c 'tar -tf a.tar nomember' 2>&1 >/dev/null)
-  assert_equal "tar: nomember: Not found in archive" "$M" "tar -t with a missing member says Not found in archive"
+  assert_equal "tar: nomember: Not found in archive
+tar: Exiting with failure status due to previous errors" "$M" "tar -t with a missing member says Not found in archive"
   (cd "$TD3" && "$SHISH_SELF" -c 'tar -tf a.tar nomember' >/dev/null 2>&1)
   assert_equal 2 $? "tar -t with a missing member is status 2"
   (cd "$TD3" && mkdir ex && "$SHISH_SELF" -c 'cd ex && tar -xf ../a.tar d/a' 2>&1)
@@ -7326,6 +7327,19 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
   ## -C with an absolute directory
   mkdir -p "$TD/ab" && "$SHISH_SELF" -c 'tar -xf "$1/a.tar" -C "$1/ab"' sh "$TD"
   assert_equal "a" "$(cat "$TD/ab/d/a")" "tar -xf -C /absolute/dir extracts below it"
+  ## messages and statuses: an unreadable file, -v, an empty archive
+  VD="$TD/vv" && mkdir -p "$VD/tree" && echo a >"$VD/tree/a" && echo b >"$VD/tree/b" && echo c >"$VD/tree/c"
+  assert_equal "tree/ tree/a tree/b tree/c" "$("$SHISH_SELF" -c 'cd "$1" && tar -cvf v.tar tree' sh "$VD" | sort | tr '\n' ' ' | sed 's/ $//')" "tar -cvf FILE prints the members on stdout"
+  assert_equal "tree/ tree/a tree/b tree/c" "$("$SHISH_SELF" -c 'cd "$1" && tar -cvf - tree 2>&1 >/dev/null' sh "$VD" | sort | tr '\n' ' ' | sed 's/ $//')" "tar -cvf - prints the members on stderr"
+  mkdir "$VD/x" && assert_equal "tree/ tree/a tree/b tree/c" "$("$SHISH_SELF" -c 'cd "$1" && tar -xvf v.tar -C x' sh "$VD" | sort | tr '\n' ' ' | sed 's/ $//')" "tar -xvf prints the extracted members"
+  assert_equal "tar: Cowardly refusing to create an empty archive 2" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf e.tar </dev/null 2>&1; echo $?' sh "$VD" | sed '/Exiting/d' | tr '\n' ' ' | sed 's/ $//')" "tar -c with no names refuses to write an empty archive"
+  assert_equal "tar: nosuch: Cannot stat: No such file or directory|2" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf m.tar nosuch 2>&1 | sed "/Exiting/d"; tar -cf m.tar nosuch 2>/dev/null; echo "|$?"' sh "$VD" | tr -d '\n')" "a missing file is Cannot stat, status 2"
+  if [ "$(id -u)" != 0 ]; then
+    chmod 000 "$VD/tree/b"
+    assert_equal "tar: tree/b: Cannot open: Permission denied|2|tree/ tree/a tree/c" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf u.tar tree 2>&1 | sed "/Exiting/d"; tar -cf u.tar tree 2>/dev/null; echo "|$?|$(tar -tf u.tar | sort | tr "\n" " " | sed "s/ $//")"' sh "$VD" | tr -d '\n')" "an unreadable file is one Cannot open line, status 2, the rest is archived"
+    chmod 644 "$VD/tree/b"
+  fi
+  assert_equal "tar: x: Invalid number for --strip-components" "$("$SHISH_SELF" -c 'tar -xf a --strip-components=x' 2>&1)" "an option error is reported once, without a usage line"
   ## --strip-components=N (hard links included), compared with GNU tar
   if [ -x /usr/bin/tar ]; then
     SD="$TD/sc" && mkdir -p "$SD/w/d/sub" && echo a >"$SD/w/d/a" && echo b >"$SD/w/d/sub/b" && ln "$SD/w/d/a" "$SD/w/d/hl" && /usr/bin/tar -cf "$SD/a.tar" -C "$SD/w" d

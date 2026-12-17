@@ -20,6 +20,9 @@ arc_add_step(struct arc_add* add, size_t budget) {
   struct archive_entry* e;
   int r;
 
+  add->last = NULL;
+  add->soft = 0;
+
   if(!add->open)
     return 0;
 
@@ -50,7 +53,15 @@ arc_add_step(struct arc_add* add, size_t budget) {
     return 0;
   }
 
-  if(r < ARCHIVE_OK)
+  if(r == ARCHIVE_FAILED) { /* one member unreadable: the walk goes on */
+    add->err = archive_error_string(add->da);
+    add->errnum = archive_errno(add->da);
+    add->errname = e ? archive_entry_pathname(e) : NULL;
+    add->soft = 1;
+    return 1;
+  }
+
+  if(r < ARCHIVE_WARN)
     return arc_add_fail(add, add->da);
 
   if(add->sel && arc_sel_match(add->sel, archive_entry_pathname(e)) < 0)
@@ -61,6 +72,8 @@ arc_add_step(struct arc_add* add, size_t budget) {
 
   if(archive_write_header(add->io->ar, e) != ARCHIVE_OK)
     return arc_add_fail(add, add->io->ar);
+
+  add->last = e;
 
   if(S_ISREG(archive_entry_mode(e)) && archive_entry_size(e) > 0)
     add->entry = e;

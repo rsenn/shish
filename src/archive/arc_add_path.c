@@ -18,6 +18,7 @@ arc_add_path(struct arc_add* add, const char* root) {
     return -1;
   }
 
+  add->root = root;
   add->open = 1;
   return 0;
 }

@@ -28,7 +28,9 @@ filter_run(const struct filter_ops* ops, int argc, char* argv[], buffer* out) {
     struct filter_in* in = ctx;
     int usage = 0;
 
-    if(in->err_msg && in->err_arg && *in->err_arg)
+    if(in->err_msg && !*in->err_msg) /* "": the filter reported the error itself */
+      usage = -1;
+    else if(in->err_msg && in->err_arg && *in->err_arg)
       builtin_errmsg(argv, (char*)in->err_arg, (char*)in->err_msg);
     else if(in->err_msg)
       builtin_errmsg(argv, (char*)in->err_msg, NULL);
@@ -36,7 +38,7 @@ filter_run(const struct filter_ops* ops, int argc, char* argv[], buffer* out) {
       usage = builtin_invopt(argv);
 
     filter_close(ops, ctx);
-    return usage ? usage : ops->err_status ? ops->err_status : 1;
+    return usage > 0 ? usage : ops->err_status ? ops->err_status : 1;
   }
 
   if(ops->output && (name = ops->output(ctx))) {
