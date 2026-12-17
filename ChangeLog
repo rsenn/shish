@@ -8,6 +8,12 @@
      stores the list path (reading it comes with T8).
    * tests/builtin-tar.sh, tests/fixed.sh: a NUL list with a newline in a name, one 200-byte file listed 3000 times,
      and tar -t leaves stdin open. Text size 739225.
+   * src/builtin/filter/builtin_tar.c, src/archive.h, src/archive/arc_add_step.c: --files-from/-T, --exclude-from/-X and
+     --no-recursion (T8). -T on -c names the roots (from a file or "-", the filter input); on -x/-t the names are
+     include patterns. -X adds one exclude pattern per line. --no-recursion sets arc_add.no_recurse, which skips the
+     descent into a directory root; --recursion clears it. "-T -" with an archive read from stdin is status 2.
+     Text size 740265. "-C dir" list lines and -T together with operands are listed in BUGS.
+   * tests/fixed.sh: the six T8 cases.
 
 2026-12-16  Roman Senn  <roman.l.senn@gmail.com>
 

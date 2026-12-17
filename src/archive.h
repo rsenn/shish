@@ -80,6 +80,7 @@ struct arc_add {
   struct archive_entry* entry;  /* a regular file whose data is still to copy */
   const char* err;              /* the libarchive message of the last failure (valid until the next arc_add_path) */
   unsigned open : 1;            /* a root is being walked */
+  unsigned no_recurse : 1;      /* do not descend into a directory root */
 };
 
 void arc_add_init(struct arc_add* add, struct arc_io* io, struct arc_sel* sel);

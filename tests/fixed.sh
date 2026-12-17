@@ -7277,6 +7277,15 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
   mkdir "$TD/nl" && printf 'x\n' >"$TD/nl/$(printf '%0190d' 0 | tr 0 n)"
   assert_equal "3000" "$("$SHISH_SELF" -c 'cd "$1/nl" && n=$(printf "%0190d" 0 | tr 0 n); i=0; while [ $i -lt 3000 ]; do echo $n; i=$((i+1)); done >../list && tar -cf ../nl.tar <../list && tar -tf ../nl.tar | wc -l' sh "$TD" | tr -d ' ')" "tar -c reads 3000 long names from the list on stdin"
   assert_equal "hi" "$(printf 'hi\n' | "$SHISH_SELF" -c 'cd "$1" && tar -tf nl.tar >/dev/null; read x; echo $x' sh "$TD")" "tar -tf leaves stdin open"
+  ## --no-recursion, -T, -X
+  assert_equal "d/" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf - --no-recursion d | tar -tf -' sh "$TD")" "tar -c --no-recursion d archives d/ alone"
+  assert_equal "d/a" "$("$SHISH_SELF" -c 'cd "$1" && find d -name a | tar -cf - -T - | tar -tf -' sh "$TD")" "tar -c -T - reads the roots from a filter chain"
+  printf 'd/a\n' >"$TD/lst"
+  assert_equal "d/a" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf - -T lst | tar -tf -' sh "$TD")" "tar -c -T file archives the listed roots"
+  assert_equal "d/a" "$("$SHISH_SELF" -c 'cd "$1" && tar -tf a.tar -T lst' sh "$TD")" "tar -t -T file selects the listed members"
+  printf 'a\n' >"$TD/exl"
+  assert_equal "d/" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf - -X exl d | tar -tf -' sh "$TD")" "tar -c -X file excludes the listed patterns"
+  assert_equal "2" "$("$SHISH_SELF" -c 'cd "$1" && tar -tf - -T - <a.tar 2>/dev/null; echo $?' sh "$TD" | tail -1)" "tar -t -T - -f - is a usage error"
 fi
 rm -rf "$TD"
 

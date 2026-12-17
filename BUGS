@@ -181,3 +181,7 @@
   A real fix needs a dup import in the wasi_tty flavour or an fd_renumber path for the open-then-move case.
 - process substitution "<(cmd)" is not parsed (diff <(head a) <(head b) -> "unexpected token ("); POSIX has none, bash
   does. phalanx gap log, 2026-12-14
+- tar -T list: a "-C dir" line in the list does not change the directory of the names that follow (GNU does), and
+  -x/-t refuse "-T -" and "-X -" (stdin would also be the archive). Repro: printf -- '-C d\na\n' >l; tar -cf a.tar -T l
+- tar -c with operands and -T: the operands win and the -T list is ignored (GNU archives both).
+  Repro: printf 'd/a\n' >l; tar -cf a.tar -T l d/sub; tar -tf a.tar

@@ -53,6 +53,8 @@ struct tar_ctx {
   stralloc pb;         /* -x -C: the member name below the directory */
   char** paths;        /* create: operands to add (NULL: read the list from stdin) */
   const char* name_list_path; /* -T/--files-from path ("-" = stdin) */
+  const char* excl_list_path; /* -X/--exclude-from path */
+  unsigned no_recurse : 1; /* --no-recursion: a directory root is archived alone */
   int afd;             /* fd opened for -f file, closed with the archive */
   char* archive_path;  /* archive file path for -f file (points into argv) */
   struct arc_sel sel;  /* pattern selection: includes and excludes */
@@ -147,8 +149,8 @@ tar_prepare(void* ctxv, int* argc, char*** argv) {
 /* filter_ops table */
 
 const struct filter_ops tar_ops = {
-    .opts = "cxtvC:f:0T:zjJZaI:",
-    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+    .opts = "cxtvC:f:0T:X:zjJZaI:",
+    .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 files-from:=T exclude-from:=X no-recursion=\020 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005 "
                 "exclude:=\006 wildcards=\007 no-wildcards=\010 anchored=\011 no-anchored=\012 "
                 "wildcards-match-slash=\013 no-wildcards-match-slash=\014 recursion=\015 exclude-vcs=\016 exclude-backups=\017",
@@ -234,6 +236,7 @@ tar_open_archive(struct tar_ctx* t) {
 
     t->ar = t->io.ar;
     arc_add_init(&t->add, &t->io, &t->sel);
+    t->add.no_recurse = t->no_recurse;
     return 0;
   } else {
     /* -f FILE reads its fd, otherwise the archive is the filter input (stdin, a chain) */
@@ -414,6 +417,8 @@ tar_option(void* ctxv, int ch) {
 
     case '0': t->null_input = 1; break;
     case 'T': t->name_list_path = shell_optarg; break;
+    case 'X': t->excl_list_path = shell_optarg; break;
+    case '\020': t->no_recurse = 1; break;
 
     case '\006': /* --exclude */
       if(!t->sel_init) { arc_sel_init(&t->sel); t->sel_init = 1; }
@@ -445,6 +450,7 @@ tar_option(void* ctxv, int ch) {
       t->exc_flags &= ~ARC_SEL_SLASH;
       break;
     case '\015': /* --recursion */
+      t->no_recurse = 0;
       break;
     case '\016': { /* --exclude-vcs */
       static const char* vcs[] = {".git", ".svn", ".hg", ".bzr", "CVS", ".gitignore", ".gitattributes", ".cvsignore"};
@@ -504,6 +510,46 @@ tar_each(void* ctxv, const char* src) {
   return 0;
 }
 
+/* reads the list at path into the selection: includes (excl 0) or excludes (excl 1).
+ * "-" is refused: only -c reads its -T list from the filter input */
+static int
+tar_list_patterns(struct tar_ctx* t, const char* path, int excl) {
+  struct arc_names n;
+  const char* p;
+  size_t len;
+  int r;
+
+  if(str_equal(path, "-")) { /* the filter input is not initialised yet, and -f - would read it too */
+    tar_error(t, "tar: Options '-T -' and '-f -' both read stdin");
+    return -1;
+  }
+
+  if(arc_names_open(&n, &t->in, path, t->null_input) != 0) {
+    tar_error(t, "tar: %s: Cannot open: %s", path, strerror(errno));
+    return -1;
+  }
+
+  if(!t->sel_init) {
+    arc_sel_init(&t->sel);
+    t->sel_init = 1;
+  }
+
+  while((r = arc_names_next(&n, &p, &len)) > 0)
+    if(arc_sel_add(&t->sel, p, excl, excl ? t->exc_flags : t->inc_flags) != 0) {
+      r = -2;
+      break;
+    }
+
+  arc_names_close(&n);
+
+  if(r < 0) {
+    tar_error(t, r == -2 ? "tar: out of memory" : "tar: %s: read error", path);
+    return -1;
+  }
+
+  return 0;
+}
+
 /* ------------------------------------------------------------------ *
  * setup: validate options and open archive                           *
  * ------------------------------------------------------------------ */
@@ -530,6 +576,12 @@ tar_setup(void* ctxv) {
 
     t->paths = NULL;
   }
+
+  if(t->mode != 'c' && t->name_list_path && tar_list_patterns(t, t->name_list_path, 0) != 0)
+    return -1;
+
+  if(t->excl_list_path && tar_list_patterns(t, t->excl_list_path, 1) != 0)
+    return -1;
 
   /* -c: open the name list reader when operands are not given (-T or stdin) */
   if(t->mode == 'c' && !t->paths) {
