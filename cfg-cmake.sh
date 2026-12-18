@@ -476,6 +476,16 @@ cfg-cosmo() {
   : ${CXX:=x86_64-unknown-cosmo-c++}
   : ${AR:=x86_64-unknown-cosmo-ar}
   export PATH CC CXX AR build host builddir prefix
+  # cosmocc runs APE helpers (fixupobj) through the kernel: with wine's binfmt "MZ" entry registered after
+  # the APE one, wine gets them and never returns, and cmake hangs at its first link ("Checking alloca()")
+  timeout 10 "$cosmo/bin/fixupobj" </dev/null >/dev/null 2>&1
+  if [ $? = 124 ]; then
+    echo "cfg-cosmo: $cosmo/bin/fixupobj hangs: wine's binfmt_misc entry takes the APE binaries (both match MZ)." >&2
+    echo "  fix, as root (the newest entry wins):  echo -1 >/proc/sys/fs/binfmt_misc/APE;" >&2
+    echo "    echo ':APE:M::MZqFpD::/usr/bin/ape:' >/proc/sys/fs/binfmt_misc/register" >&2
+    echo "  or switch wine off:  echo -1 >/proc/sys/fs/binfmt_misc/wine" >&2
+    exit 1
+  fi
   CFLAGS="${CFLAGS:+$CFLAGS }-mcosmo" CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }-mcosmo" \
   STATIC=yes cfg \
     -DCMAKE_SYSTEM_NAME=Linux \

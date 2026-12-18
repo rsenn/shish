@@ -1,4 +1,8 @@
 2026-12-17  Roman Senn  <roman.l.senn@gmail.com>
+   * src/archive.h: include "../lib/stralloc.h", not "lib/stralloc.h" (the autotools build has no -I at the top, so
+     builtin_tar.c did not compile there).
+   * cfg-cmake.sh: cfg-cosmo stops with the fix when cosmocc's fixupobj hangs. wine's binfmt_misc "MZ" entry, registered
+     after the APE one, takes the APE helpers, so cmake sat forever at "Checking alloca() in <alloca.h>" (its first link).
    * src/builtin/extra/builtin_fetch.c, tests/wasi-fetch.mjs: resume a download: wget -c/--continue, curl -C -|offset,
      fetch -r. Sends "Range: bytes=N-" (N = size of the -o file, or the offset); 206 appends, 200 restarts the file,
      416 means it is complete.

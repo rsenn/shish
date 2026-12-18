@@ -9,7 +9,7 @@
 #include <stddef.h>
 #include <time.h>
 #include <unistd.h>
-#include "lib/stralloc.h"
+#include "../lib/stralloc.h"
 #include "../text/dfa.h"
 
 struct archive;
