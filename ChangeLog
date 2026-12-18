@@ -1,3 +1,16 @@
+2026-12-18  Roman Senn  <roman.l.senn@gmail.com>
+   * cmake/deps/BuildZstd.cmake, cmake/deps/zstd-module-path.cmake: the mingw build configures zstd again. A toolchain
+     file that sets CMAKE_MODULE_PATH (mingw64.cmake) replaced zstd's own CMakeModules entry at project(), so
+     include(AddZstdCompilationFlags) failed; CMAKE_PROJECT_INCLUDE appends it back.
+   * CMakeLists.txt: link bcrypt into libshell on WIN32/MINGW (libarchive's BCryptGenRandom and AES counter mode).
+   * src/archive/arc_rewrite_finish.c: under WINDOWS_NATIVE fchmod() is a no-op and fsync() is _commit(), which mingw
+     lacks (shish.exe did not link). In src/ Windows-only code is guarded with WINDOWS_NATIVE (lib/windoze.h), not _WIN32.
+   * cmake/deps/bzip2.CMakeLists.txt: build bzip2 cdecl. Upstream bzlib.h makes every function __stdcall on Win32, so the
+     i686 library exported _BZ2_bzDecompress@4 while libarchive, which sees the cdecl bzlib.h of the mingw sysroot first,
+     asked for _BZ2_bzDecompress (bsdcat did not link). Both build/x86_64-w64-mingw32 and build/i686-w64-mingw32 link
+     shish.exe, shformat.exe and shparse2ast.exe; not run, only built. No test in tests/fixed.sh: the failures exist only
+     in a mingw cross build.
+
 2026-12-17  Roman Senn  <roman.l.senn@gmail.com>
    * src/archive.h: include "../lib/stralloc.h", not "lib/stralloc.h" (the autotools build has no -I at the top, so
      builtin_tar.c did not compile there).

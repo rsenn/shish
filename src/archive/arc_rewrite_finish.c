@@ -6,6 +6,12 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "../../lib/windoze.h"
+#if WINDOWS_NATIVE
+#include <io.h>
+#define fchmod(fd, mode) 0 /* no mode bits on a Windows file handle */
+#define fsync(fd) _commit(fd)
+#endif
 #include "../../lib/alloc.h"
 
 int

@@ -220,6 +220,11 @@ if(BUILTIN_COMPRESS OR BUILTIN_UNCOMPRESS OR BUILTIN_TAR)
   target_link_libraries(shish PRIVATE ${LIBARCHIVE_LIBRARIES})
   target_link_libraries(libshell PUBLIC ${LIBARCHIVE_LIBRARIES})
 
+  # libarchive uses CNG (BCryptGenRandom, AES) on native Windows
+  if(WIN32 OR MINGW)
+    target_link_libraries(libshell PUBLIC bcrypt)
+  endif()
+
   # If you want to support optional compilation blocks in your source files:
   target_compile_definitions(shish PRIVATE HAVE_LIBARCHIVE=1)
   # the builtins (src/builtin/**) are compiled into libshell, so it needs the

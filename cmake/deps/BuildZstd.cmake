@@ -3,6 +3,7 @@
 # Downloads and builds zstd as a static library into ${BINARY}/deps-${SUFFIX}, once per
 # SUFFIX ("shared"/"static") with its own PIC setting. Sets ZSTD_INCLUDE_DIR_${SUFFIX} and
 # ZSTD_LIBRARY_FILE_${SUFFIX}; the ExternalProject target is zstd_${SUFFIX}.
+set(ZSTD_DEPS_DIR "${CMAKE_CURRENT_LIST_DIR}") # CMAKE_CURRENT_LIST_DIR inside a macro is the caller's
 macro(build_zstd BINARY SUFFIX PIC)
   include(ExternalProject)
 
@@ -33,6 +34,7 @@ macro(build_zstd BINARY SUFFIX PIC)
       "-DCMAKE_C_COMPILER:FILEPATH=${CMAKE_C_COMPILER}"
       "-DCMAKE_SYSROOT:PATH=${CMAKE_SYSROOT}"
       "-DCMAKE_TOOLCHAIN_FILE:FILEPATH=${CMAKE_TOOLCHAIN_FILE}"
+      "-DCMAKE_PROJECT_INCLUDE:FILEPATH=${ZSTD_DEPS_DIR}/zstd-module-path.cmake"
       "-DCMAKE_C_FLAGS:STRING=-w"
       "-DCMAKE_VERBOSE_MAKEFILE:BOOL=${CMAKE_VERBOSE_MAKEFILE}"
       "-DCMAKE_BUILD_TYPE:STRING=${CMAKE_BUILD_TYPE}"

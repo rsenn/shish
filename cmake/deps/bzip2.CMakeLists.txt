@@ -4,6 +4,13 @@
 cmake_minimum_required(VERSION 3.10)
 project(bzip2 C)
 
+# Upstream bzlib.h declares every function __stdcall (WINAPI) on Win32; on i686 that decorates the
+# symbols (_BZ2_bzDecompress@4) while the cdecl bzlib.h of the mingw sysroot, which comes first
+# on the include path, asks for _BZ2_bzDecompress. Build it cdecl.
+file(READ bzlib.h BZLIB_H)
+string(REPLACE "#ifdef _WIN32\n#   include <windows.h>" "#if 0\n#   include <windows.h>" BZLIB_H "${BZLIB_H}")
+file(WRITE bzlib.h "${BZLIB_H}")
+
 add_library(bz2 STATIC
   blocksort.c
   huffman.c
