@@ -13,6 +13,7 @@
 #include "../expand.h"
 #include "../var.h"
 #include "../term.h"
+#include "../program.h"
 #include <unistd.h>
 #include <errno.h>
 
@@ -169,9 +170,9 @@ const char help_read[] = "    Read a line and split it into variables.\n"
                          "    -N nchars       read exactly nchars characters, ignoring delim\n"
                          "    -p prompt       print prompt before reading (if input is a tty)\n"
                          "    -S offset       seek fd before reading: N/+N/-N relative, @N from the start,\n"
-                         "                    ^N from the end (shish extension, not portable)\n"
+                         "                    ^N from the end (" PROGRAM_NAME " extension, not portable)\n"
                          "    -T var          assign the offset of the next read to var, read nothing\n"
-                         "                    (shish extension, not portable)\n"
+                         "                    (" PROGRAM_NAME " extension, not portable)\n"
                          "    -u fd           read from fd instead of stdin\n"
                          "    name            variable(s) to split the input into by $IFS\n";
 

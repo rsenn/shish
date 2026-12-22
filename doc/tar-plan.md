@@ -53,7 +53,7 @@ That code is not copied four times and does not go in the wrong layer.
 
 | Layer | Fits? | Why |
 |---|---|---|
-| `lib/` | no | generic primitives with no shell dependency; the shared code needs `struct filter_in`, `buffer` chains, `sh_interrupt_poll` |
+| `lib/` | no | generic primitives with no shell dependency; the shared code needs `struct filter_in`, `buffer` chains, `interrupt_poll` |
 | `text/` | no | text engines (`text/dfa`); an archive is not text |
 | `src/builtin/*/builtin_*.c` | not for shared parts | one file is one builtin; copying between them is the thing to avoid |
 | **`src/archive/` + `src/archive.h`** | **yes** | same arrangement as `src/filter.h` + `src/filter/`; `file(GLOB LIBSHELL_SOURCES src/*.h src/*/*.c)` picks it up, no CMake change |
@@ -114,7 +114,7 @@ arc_err            (status*, who, name, msg)  "who: name: msg", keeps the worst 
 - **`-f FILE`**: both sides use the `_open_fd` variants; `out` stays empty, `step` returns empty units until done
   (`fd_filter_op` loops over empty units).
 - **Operands** are taken off `in.files` in `setup()` (D4); the archive stream is always `in` (stdin or upstream).
-- The same code serves `filter_run` and a chain; both only call `step()`. Every loop checks `sh_interrupt_poll()`;
+- The same code serves `filter_run` and a chain; both only call `step()`. Every loop checks `interrupt_poll()`;
   `EPIPE` on the output is already quiet.
 
 Rejected: a sink callback into a downstream `buffer*` (a stage has none, D1); `lib/walk` instead of

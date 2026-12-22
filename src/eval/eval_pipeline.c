@@ -1,4 +1,5 @@
 #include "../../lib/byte.h"
+#include "../job.h"
 #include "../../lib/str.h"
 #include "../../lib/alloc.h"
 #include "../../lib/wait.h"
@@ -568,7 +569,7 @@ eval_pipeline(struct eval* e, struct npipe* npipe) {
      them the terminal when monitor mode is on (see job_fork.c) --
      running the last member unforked here would leave it outside
      that group while it's still the terminal's foreground group. */
-  int lastpipe = !npipe->bgnd && !sh->opts.monitor && !pipeline_last_leaves_shell(npipe);
+  int lastpipe = !npipe->bgnd && !job_monitor() && !pipeline_last_leaves_shell(npipe);
 
   /* filter chaining over the whole non-last prefix, into the last stage
      (already unforked by lastpipe, so overwriting its stdin is safe).

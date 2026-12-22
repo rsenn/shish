@@ -66,7 +66,26 @@ macro(option_build_minimal)
 endmacro()
 
 #
+# option_subsystems
+#
+# Parts of the shell that can be left out to make it smaller.
+#
+macro(option_subsystems)
+  option(ENABLE_JOB_CONTROL "Job control: monitor mode, jobs, fg, bg (the process table stays)" ON)
+  option(ENABLE_LINE_EDITING "Interactive line editor: keys, completion, history browsing" ON)
+  option(ENABLE_HISTORY "Command history and the history builtin" ON)
+
+  if(NOT ENABLE_JOB_CONTROL)
+    add_definitions(-DNO_JOB_CONTROL=1)
+  endif()
+  if(NOT ENABLE_LINE_EDITING)
+    add_definitions(-DNO_LINE_EDITING=1)
+  endif()
+endmacro()
+
+#
 # option_debug_mode
+#
 #
 #
 macro(option_debug_mode)

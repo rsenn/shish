@@ -3,11 +3,11 @@
 
 /* two builds share these files:
  *   emscripten      shutil.js     (BUILD_SHUTIL_WASM) exports via EMSCRIPTEN_KEEPALIVE
- *   PHALANX_REACTOR shish-reactor (BUILD_PHALANX_REACTOR, WASI) exports via -Wl,--export=NAME */
+ *   HARNESS_REACTOR shish-reactor (BUILD_HARNESS_REACTOR, WASI) exports via -Wl,--export=NAME */
 #if defined(__EMSCRIPTEN__)
 #include <emscripten.h>
 #define SHUTIL_EXPORT EMSCRIPTEN_KEEPALIVE
-#elif defined(PHALANX_REACTOR)
+#elif defined(HARNESS_REACTOR)
 #define SHUTIL_EXPORT
 #endif
 
@@ -47,22 +47,6 @@ char* shutil_format_n(const char* src, size_t len);
 char* shutil_parse_ast_n(const char* src, size_t len, int loc_mode);
 char* shutil_check_n(const char* src, size_t len, const char* policy, size_t policy_len);
 
-
-/* the reactor's own state: one-time shell init (variables, functions and cwd live on after it) */
-#ifdef PHALANX_REACTOR
-void phalanx_begin(void);
-
-/* phalanx_run() results beyond a shell exit status (0..255) */
-enum {
-  PHALANX_SYNTAX = 256,   /* syntax error, nothing ran; details in shutil_error() */
-  PHALANX_REJECTED = 257, /* "mode reject" and the gate blocked something, nothing ran */
-  PHALANX_POLICY = 258    /* policy this build cannot enforce, nothing ran */
-};
-
-enum { PHALANX_NEUTRALISE = 0, PHALANX_REJECT = 1, PHALANX_UNSUPPORTED = -1 };
-
-int phalanx_mode(const char* p, size_t n);
-#endif
 
 #endif
 #endif

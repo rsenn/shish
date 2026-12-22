@@ -117,7 +117,7 @@ exec_command(struct command* cmd, int argc, char** argv, enum execflag flag) {
 
     /* interactive-use-only, see eval_node_bgnd.c's matching comment
        (job-start-banner-printed-noninteractively) */
-    if(sh->opts.monitor && sh_interactive)
+    if(job_monitor() && sh_interactive)
       job_banner(job, fd_err->w, JOB_START);
 
     return 0;
@@ -203,7 +203,7 @@ exec_command(struct command* cmd, int argc, char** argv, enum execflag flag) {
 
       /* SIGINT during the builtin: the status of a child it would have killed;
          eval_interrupt_poll() consumes the flag and unwinds */
-      if(sh_interrupt_flag)
+      if(interrupt_flag)
         ret = 130;
 
       /* output the builtin wrote went nowhere ("echo >&-", /dev/full) */

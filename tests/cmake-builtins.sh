@@ -95,7 +95,7 @@ assert_equal "1 1 1" "$(state grp SED) $(state grp PS) $(state grp SKILL)" \
 configure har -DENABLE_HARNESS_BUILTINS=ON
 assert_equal "1 1 1 0 0 1 0 0" "$(state har CAT) $(state har SED) $(state har PS) $(state har TAR) $(state har COMPRESS) $(state har DIGEST) $(state har PUSHD) $(state har FETCH)" \
   "-DENABLE_HARNESS_BUILTINS=ON is coreutils+textutils+procps+digest and leaves out tar, compress, pushd, fetch"
-configure cmp -DENABLE_COMPRESSION_BUILTINS=ON -DENABLE_ARCHIVER_BUILTINS=ON
+configure cmp -DENABLE_COMPRESS_BUILTINS=ON -DENABLE_ARCHIVER_BUILTINS=ON
 assert_equal "1 1 1 0" "$(state cmp COMPRESS) $(state cmp UNCOMPRESS) $(state cmp TAR) $(state cmp CAT)" \
   "compression and archiver are independent of harness"
 configure grpall -DENABLE_ALL_BUILTINS=ON -DENABLE_TEXTUTILS_BUILTINS=ON
@@ -113,6 +113,25 @@ assert_equal "1 0 0 0 0" "$(state mi CD) $(state mi KILL) $(state mi PWD) $(stat
 configure mi -DBUILTIN_ECHO=ON -DENABLE_TEXTUTILS_BUILTINS=ON
 assert_equal "1 1 0" "$(state mi ECHO) $(state mi SED) $(state mi KILL)" \
   "BUILTIN_<NAME> and groups add to a base set"
+
+## ENABLE_BUILTINS / DISABLE_BUILTINS: names and groups, applied once, the switches stay
+configure ls -DENABLE_BUILTINS='cat,textutils' -DDISABLE_BUILTINS='awk echo'
+assert_equal "1 1 0 0" "$(state ls CAT) $(state ls SED) $(state ls AWK) $(state ls ECHO)" \
+  "ENABLE_BUILTINS and DISABLE_BUILTINS take names and groups, disabling wins"
+configure ls
+assert_equal "1 0" "$(state ls SED) $(state ls ECHO)" "the switches they set survive a later configure"
+assert_equal 0 "$(grep -cE '^(ENABLE|DISABLE)_BUILTINS:' ls/CMakeCache.txt)" "the lists themselves are not cached"
+configure ls -DENABLE_BUILTINS=echo
+assert_equal "1 1" "$(state ls ECHO) $(state ls SED)" "a later list changes only what it names"
+configure bad -DENABLE_BUILTINS=nosuch
+assert_equal 1 "$(grep -c 'neither a builtin nor a group' bad.log)" "an unknown name is an error"
+
+## "+name" and "-name" inside one list
+configure pm '-DENABLE_BUILTINS=+harness +posix -cat -compress -archiver'
+assert_equal "0 1 1 0 0" "$(state pm CAT) $(state pm SED) $(state pm CD) $(state pm TAR) $(state pm COMPRESS)" \
+  "+group enables and -name or -group disables, left to right"
+configure pm -DENABLE_BUILTINS=-textutils,+awk
+assert_equal "1 0" "$(state pm AWK) $(state pm SED)" "a later entry wins"
 
 cd / && rm -rf "$TESTDIR"
 

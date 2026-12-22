@@ -1,7 +1,7 @@
 # wasi-host.js: requirements, design and tasks
 
 One browser WASI host (`web/wasi-host.js`, ESM, no DOM) for three consumers: the shish web demo, the QuickJS
-REPL demo and the phalanx harness. Agreed 2026-12-09 between the shish, quickjs and phalanx sessions.
+REPL demo and the AI harness. Agreed 2026-12-09 between the shish, quickjs and AI harness sessions.
 Status: **host core built** (task 1; decisions of 2026-12-09 below), terminal build flavour not started. Summary: `doc/wasm.md` "Common host design"; task list:
 `TODO.md` section 22. Notation below: **[decided]**, **[open]**, **[built]**.
 
@@ -21,7 +21,7 @@ under `bun test tests/wasi-host.test.js`):
 
 ### 1.1 Common
 
-- **Owner** [decided]: shish repo, `web/wasi-host.js` is the single source. quickjs and phalanx keep a copy,
+- **Owner** [decided]: shish repo, `web/wasi-host.js` is the single source. quickjs and the AI harness keep a copy,
   synced by a POSIX sh script, plus a check test that byte-diffs the copy against `../shish/web/wasi-host.js`.
   No npm package, no submodule, no cross-repo import. [open] final owner call (separate repo?): the user.
 - Hand-written ESM, no DOM, no build step, no run-time npm dependency, no line limit (lifted 2026-12-09), implements only
@@ -37,7 +37,7 @@ under `bun test tests/wasi-host.test.js`):
 |---|---|---|
 | shish | line editor (emacs/vi, history, Tab), `read`, `cat` with no file, `trap`, `sleep`, Ctrl-C/Ctrl-D, resize, writable VFS, `cd` (needs a preopen) | `src/wasi/wasi_tty.c` (libc wrappers), `-DWASI_TTY=ON`, `term_escape` parses the resize report, `src/eval/` and `sleep`/`yes` poll `interrupted()` |
 | quickjs | the real `repl.js` on a tty (colour, cursor, raw mode), `poll()` with a timer, exact EOF | `-DWASI_TTY=ON`; `os.ttyGetWinSize` falls back to `COLUMNS`/`LINES` and `repl.js` parses the resize report; `JS_SetInterruptHandler` calls `wasi_tty.interrupted()`; fix the `repl.js` spin at EOF |
-| phalanx | `quickjs.wasm` and `shish.wasm` in **one** Worker sharing one VFS, synchronous calls; a terminal for the TUI; streaming stdout/stderr | `phalanx.host_call(op, in_ptr, in_len, out_ptr, out_cap) -> i32` (JSON in/out) passed as `extraImports`; switch `phalanx/lib/wasm-bridge.js` (fds 0-2 only today) to the host |
+| AI harness | `quickjs.wasm` and `shish.wasm` in **one** Worker sharing one VFS, synchronous calls; a terminal for the TUI; streaming stdout/stderr | `harness.host_call(op, in_ptr, in_len, out_ptr, out_cap) -> i32` (JSON in/out) passed as `extraImports`; switch the harness's `wasm-bridge.js` (fds 0-2 only today) to the host |
 
 ### 1.3 `wasi_tty` imports [decided]
 
@@ -98,7 +98,7 @@ const vfs  = createVfs({ '/home/user': {}, '/tmp': {} });         // shared tree
 const host = createHost({ vfs, input, onStdout, onStderr });       // one tty, one fd table per instance
 
 const sh = await host.spawn(shishBytes, { args: ['shish'], env: { HOME: '/home/user' }, tty: true });
-const js = await host.spawn(qjsBytes,   { args: ['qjs', 'repl.js'], extraImports: { phalanx } });
+const js = await host.spawn(qjsBytes,   { args: ['qjs', 'repl.js'], extraImports: { harness } });
 
 sh.start();                       // runs _start, returns the exit code (reactor: sh.initialize(), sh.exports.*)
 host.tty.resize(24, 80);  host.tty.interrupt();
@@ -108,10 +108,10 @@ vfs.readFile(p); vfs.writeFile(p, data); vfs.readdir(p); vfs.stat(p); vfs.mkdir(
 | Piece | Rule |
 |---|---|
 | `input` | `{read(max, timeoutMs), ready(timeoutMs)}`, both blocking. `read` returns `null` = EOF (closed), empty `Uint8Array` = timeout, else bytes. `ready` is also true at EOF (a read would not block). The Worker passes the SAB ring; a test passes a scripted array, no Worker |
-| `spawn` | one fd table per instance over the one `vfs`; only the `tty: true` instance gets fd 0-2 as a terminal; `extraImports` adds import groups (`phalanx`); a build declares only the groups it uses |
+| `spawn` | one fd table per instance over the one `vfs`; only the `tty: true` instance gets fd 0-2 as a terminal; `extraImports` adds import groups (`harness`); a build declares only the groups it uses |
 | non-tty instance | stdin is empty (read returns 0 bytes = EOF); `start()` handles `proc_exit` itself and returns the exit code, it never throws to the caller |
 | instances | the host is instance-agnostic: one wasm per Worker (the two demos) or two in one Worker (harness + shell, synchronous `host_call`) |
-| not in the host | `fetch`/network and the LLM transport: page level, through the ring (`JS-API.md` 8.6 in phalanx) |
+| not in the host | `fetch`/network and the LLM transport: page level, through the ring (the harness's `JS-API.md` 8.6) |
 | output | `onStdout`/`onStderr` callbacks (streaming); on the page they write to the output ring |
 
 ### 1.6 SAB rings [decided layout, fixed for real in task 3]
@@ -149,7 +149,7 @@ path_create_directory path_filestat_get path_filestat_set_times path_link path_o
 path_remove_directory path_rename path_symlink path_unlink_file
 ```
 
-`random_get` is not imported by shish; phalanx and quickjs may need it [open: list the `qjs.wasm` imports].
+`random_get` is not imported by shish; the AI harness and quickjs may need it [open: list the `qjs.wasm` imports].
 The host implements the union of what the three modules import, nothing more. Unsupported ones return
 `ENOSYS` (52) rather than trap.
 
@@ -165,7 +165,7 @@ The host implements the union of what the three modules import, nothing more. Un
 | `clock_time_get` | realtime and monotonic clocks; monotonic never goes backwards |
 | `proc_exit` | handled inside `start()`; the exit code is its return value |
 | persistence | **built 2026-12-09**: `vfs.snapshot()`/`restore()`/`rev()`, `createHost({onPersist})` (called when the guest waits for input and on exit, if the tree changed), `web/wasi-host-idb.js` `idbStore(name)` on the main thread (the Worker only posts snapshots). Whole-tree snapshots, last writer wins across tabs. OPFS not used |
-| Shell API mapping | phalanx `fs.read/write/list/mount` map onto `vfs.readFile/writeFile/readdir/...`; `mount` is not designed [open: phalanx] |
+| Shell API mapping | the harness's `fs.read/write/list/mount` map onto `vfs.readFile/writeFile/readdir/...`; `mount` is not designed [open: the AI harness] |
 
 ## 3. Line discipline (host side)
 
@@ -218,7 +218,7 @@ shish tasks 1-3 write the first version of the host. Details of the shish tasks:
 | 4 | `ESC[8;R;Ct` in `term_ansi`, `interrupted()` polled in `src/eval/` and `sleep` | shish | **built 2026-12-09** (`src/eval/eval_interrupt.c`, `term_redraw()`) |
 | 5-8 | page (`web/term.html`, `term.js`, `shell-worker.js`), demo content, browser matrix, publish through `rsenn` `sites/shish` | shish | decided, not started |
 | q1 | copy of the host + copy-check; `-DWASI_TTY=ON` in `CMakeLists.txt`; `repl.js` EOF fix and resize-report parsing; `JS_SetInterruptHandler` hook; list the imports of `qjs.wasm`; `wasm-objdump` EH form | quickjs | decided, not started |
-| p1 | copy of the host + copy-check; `phalanx.host_call` as `extraImports`; `wasm-bridge.js` switched to the host; two instances in one Worker; `fs.mount` mapping | phalanx | decided (8.6), not started |
+| p1 | copy of the host + copy-check; `harness.host_call` as `extraImports`; `wasm-bridge.js` switched to the host; two instances in one Worker; `fs.mount` mapping | AI harness | decided (8.6), not started |
 | all | EH form per module and minimum browser (`wasm-objdump`; shish's `build/wasi/shish.wasm` has a Tag section, so it uses wasm exception handling, legacy or exnref not yet determined) | each session | open |
 
 ## 6. Open questions for the user
@@ -227,7 +227,7 @@ shish tasks 1-3 write the first version of the host. Details of the shish tasks:
 2. Exception-handling form: which browsers and Bun/Node versions are the minimum (needs `wasm-objdump` per module;
    `qjs.wasm` unchecked)?
 3. Persistence (IndexedDB or OPFS) and a no-SharedArrayBuffer fallback: postponed, confirm.
-4. `fs.mount` semantics for phalanx: designed by phalanx.
+4. `fs.mount` semantics for the AI harness: designed by the AI harness.
 
 ## 7. Implementer brief (self-contained)
 
@@ -235,7 +235,7 @@ shish tasks 1-3 write the first version of the host. Details of the shish tasks:
 > this file supersede it where they differ (clock-only poll: 1 event; echo `\n` via `OPOST`; EINTR on a blocking
 > tty read; `rename(a, a)` succeeds; `/tmp` and `/dev/null` exist).
 
-Everything needed to write `web/wasi-host.js` and its tests without seeing the shish, quickjs or phalanx
+Everything needed to write `web/wasi-host.js` and its tests without seeing the shish, quickjs or the AI harness
 repositories. Sections 1-6 are the project record; where this section is more exact, **this section wins**.
 Items marked **[refinement]** make an agreed rule concrete and still have to be confirmed by the quickjs and
 shish sessions.

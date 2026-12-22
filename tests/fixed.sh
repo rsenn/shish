@@ -7122,10 +7122,10 @@ assert_equal "nonl:1
 empty:0" "$(printf '%s\n' "$R" | sed "s|$GT/||")" "the unterminated last line of one operand keeps its own name before an empty operand"
 rm -rf "$GT"
 
-# phalanx gaps (shish-gaps.jsonl): grep --exclude/--exclude-dir/--include and options after operands,
+# AI harness gaps: grep --exclude/--exclude-dir/--include and options after operands,
 # grep -a, getopt cluster with an option argument, SIGPIPE ignored on entry, tar -f FILE, ls --time-style,
 # env --default-signal, pgrep -a
-PG=${TMPDIR:-/tmp}/fixed-phalanx.$$
+PG=${TMPDIR:-/tmp}/fixed-harness.$$
 mkdir -p "$PG/.git" "$PG/.h" "$PG/sub" && for f in .git/n .h/n a.min.js sub/n sub/b.txt; do echo needle >"$PG/$f"; done
 R=$(cd "$PG" && "$SHISH_SELF" -c "grep -rnE needle --exclude-dir=.git --exclude-dir='.*' --exclude='*.min.js' . | sort")
 assert_equal "./sub/b.txt:1:needle

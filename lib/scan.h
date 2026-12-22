@@ -57,6 +57,12 @@ int scan_fromhex(unsigned char c);
 
 size_t scan_8longn(const char* src, size_t n, unsigned long* dest);
 
+/* read little endian base 128 */
+size_t scan_uleb128n(const char*, size_t n, uint64* dest);
+size_t scan_sleb128n(const char*, size_t n, int64* dest);
+size_t scan_uleb128(const char*, uint64* dest);
+size_t scan_sleb128(const char*, int64* dest);
+
 #ifdef UINT64_H
 size_t scan_8longlong(const char* src, uint64* dest);
 size_t scan_8longlongn(const char* src, size_t n, uint64* dest);

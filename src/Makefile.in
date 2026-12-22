@@ -26,10 +26,10 @@ dep:              makefiles dep-recursive
 # local directory configuration
 # ---------------------------------------------------------------------------
 RECURSIVE = 1
-SUBDIRS   = builtin eval exec expand expr fd fdstack fdtable filter history \
+SUBDIRS   = ast builtin eval exec expand expr fd fdstack fdtable filter history interrupt harness \
   job parse prompt redir sh source term trace tree var vartab wordlist
 
-PROGRAMS = shish$(EXEEXT) shformat$(EXEEXT) @SHPARSE2AST_PROGRAM@
+PROGRAMS = $(PROGRAM_NAME)$(EXEEXT) @SHFORMAT_PROGRAM@ @SHPARSE2AST_PROGRAM@
 LIB     = $(top_builddir)/lib/libowfat.a
 LDADD   = $(top_builddir)/src/libshell.a \
           $(top_builddir)/text/libtext.a
@@ -63,8 +63,8 @@ sh_fmt.o: $(srcdir)/sh/sh_fmt.c
 	@$(ECHO_CC)
 	@$(COMPILE) -DSHFORMAT=1 -MMD -c -o $@ $<
 
-shish$(EXEEXT):
-shish$(EXEEXT): sh_main.o
+$(PROGRAM_NAME)$(EXEEXT):
+$(PROGRAM_NAME)$(EXEEXT): sh_main.o
 	$(LINK) -o $@ $< $(LDADD) $(LIB) $(LIBS)
 
 shparse2ast$(EXEEXT):

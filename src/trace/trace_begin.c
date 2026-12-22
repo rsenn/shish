@@ -3,6 +3,7 @@
 #ifdef ENABLE_TRACE
 #include "../eval.h"
 #include "../sh.h"
+#include "../program.h"
 #include "../../lib/byte.h"
 #include "../../lib/fmt.h"
 #include "../../lib/str.h"
@@ -81,7 +82,7 @@ trace_parse(const char* s) {
 
 static void
 trace_setup(void) {
-  const char *sel = getenv("SHISH_TRACE"), *file = getenv("SHISH_TRACE_FILE");
+  const char *sel = getenv(PROGRAM_ENV "_TRACE"), *file = getenv(PROGRAM_ENV "_TRACE_FILE");
 
   trace_init_done = 1;
 
@@ -91,7 +92,7 @@ trace_setup(void) {
   trace_parse(sel);
 
   {
-    const char* t = getenv("SHISH_TRACE_TIME");
+    const char* t = getenv(PROGRAM_ENV "_TRACE_TIME");
 
     trace_time = t && *t && str_diff(t, "0");
   }

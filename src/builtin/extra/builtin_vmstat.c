@@ -318,7 +318,7 @@ builtin_vmstat(int argc, char* argv[]) {
     /* sleep() ends early on SIGINT */
     sleep((unsigned)delay);
 
-    if(sh_interrupt_poll())
+    if(interrupt_poll())
       break;
   }
 

@@ -5,6 +5,16 @@
 # initialize autoconf (require version 2.5x)
 # ---------------------------------------------------------------------------
 AC_PREREQ([2.50])
+
+dnl "--program-name=NAME" is this project's own option: configure rejects unknown ones, so it gets a
+dnl case of its own in autoconf's argument parser, ahead of "--program-prefix"
+m4_define([_AC_INIT_PARSE_ARGS], m4_bpatsubst(m4_dquote(m4_defn([_AC_INIT_PARSE_ARGS])),
+  [  -program-prefix | --program-prefix | ], [  -program-name | --program-name)
+    ac_prev=program_name_arg ;;
+  -program-name=* | --program-name=*)
+    program_name_arg=$ac_optarg ;;
+
+\&]))
 AC_INIT([shish], [0.10])
 AC_CONFIG_SRCDIR([src/sh/sh_main.c])
 dnl AC_LANG_SOURCE([C])
@@ -243,15 +253,23 @@ m4_define([DEFAULT_BUILTINS],
 
 #echo "ALL_BUILTINS: m4_defn([ALL_BUILTINS])" 1>&2
 
-dnl "all" leaves out digest: it needs third_party/Hash-Algorithms, which
-dnl only the CMake build (cmake/Digest.cmake) fetches and compiles.
+dnl "all" leaves out digest (needs third_party/Hash-Algorithms, fetched by the
+dnl CMake build only) and fetch (browser WASI build only).
 m4_define([ALL_BUILTINS_NO_DIGEST],
   m4_normalize(m4_foreach_w([BUILTIN], m4_defn([ALL_BUILTINS]),
-    [m4_if(BUILTIN, [digest], [], [BUILTIN ])])))
+    [m4_case(BUILTIN, [digest], [], [fetch], [], [BUILTIN ])])))
 
 if test -z "${enabled_builtins}"; then
   enabled_builtins="m4_defn([DEFAULT_BUILTINS])"
 fi
+dnl base sets replace the default tiers, like ENABLE_POSIX_BUILTINS / ENABLE_MINIMAL_BUILTINS in CMake
+dnl (same lists as cmake/BuiltinGroups.cmake, tests/builtin-map.sh compares them)
+m4_define([BASE_POSIX], [alias break cd command continue eval exec exit export false fc getopts hash jobs kill pwd read readonly return set shift source times trap true type ulimit umask unset wait])
+m4_define([BASE_MINIMAL], [alias break cd command continue eval exec exit export fc getopts hash jobs read readonly return set shift source times trap type ulimit umask unset wait])
+AC_ARG_ENABLE([posix-builtins], [AC_HELP_STRING([--enable-posix-builtins], [build only the POSIX shell builtins (plus any group)])], [
+  if test "x$enableval" = xyes; then enabled_builtins="BASE_POSIX"; fi])
+AC_ARG_ENABLE([minimal-builtins], [AC_HELP_STRING([--enable-minimal-builtins], [the POSIX shell builtins without a /bin program (wins over --enable-posix-builtins)])], [
+  if test "x$enableval" = xyes; then enabled_builtins="BASE_MINIMAL"; fi])
 AC_MSG_CHECKING([for builtins])
 AC_ARG_ENABLE([builtins],[AC_HELP_STRING([--enable-builtins=LIST], [also enable these builtins (space or comma separated; "all" or "*" = every builtin)])],[
   for b in `echo "$enableval" | tr ',' ' '`; do
@@ -268,7 +286,7 @@ dnl group templates, same lists as cmake/BuiltinGroups.cmake (tests/builtin-map.
 m4_define([GROUP_COREUTILS], [basename cat chgrp chmod chown cp cut date dirname env find head hostname id link ln ls mkdir mktemp mv nl paste readlink realpath rm rmdir seq sleep sort split stat tail tee timeout touch tr uname uniq unlink wc which xargs])
 m4_define([GROUP_TEXTUTILS], [awk grep sed])
 m4_define([GROUP_PROCPS], [free pgrep pkill ps skill snice uptime vmstat])
-m4_define([GROUP_COMPRESSION], [compress uncompress])
+m4_define([GROUP_COMPRESS], [compress uncompress])
 m4_define([GROUP_ARCHIVER], [tar])
 m4_define([GROUP_HARNESS], GROUP_COREUTILS GROUP_TEXTUTILS GROUP_PROCPS digest)
 
@@ -280,12 +298,27 @@ BUILTIN_GROUP_SWITCH([coreutils], [COREUTILS])
 BUILTIN_GROUP_SWITCH([textutils], [TEXTUTILS])
 BUILTIN_GROUP_SWITCH([procps], [PROCPS])
 BUILTIN_GROUP_SWITCH([harness], [HARNESS])
-BUILTIN_GROUP_SWITCH([compression], [COMPRESSION])
+BUILTIN_GROUP_SWITCH([compress], [COMPRESS])
 BUILTIN_GROUP_SWITCH([archiver], [ARCHIVER])
 AC_ARG_ENABLE([all-builtins], [AC_HELP_STRING([--enable-all-builtins], [enable every builtin (wins over the group switches; digest needs the CMake build)])], [
   if test "x$enableval" = xyes; then
     enabled_builtins="m4_defn([ALL_BUILTINS_NO_DIGEST])"
   fi])
+dnl without libarchive there is no compress, uncompress or tar
+AC_ARG_WITH([libarchive], [AC_HELP_STRING([--without-libarchive], [leave out compress, uncompress and tar])], [], [with_libarchive=yes])
+if test "x$with_libarchive" = xno; then
+  disabled_builtins="compress uncompress tar"
+fi
+AC_ARG_WITH([disabled-builtins], [AC_HELP_STRING([--with-disabled-builtins=LIST], [leave these builtins out (space or comma separated)])], [
+  disabled_builtins="$disabled_builtins `echo "$withval" | tr ',' ' '`"])
+AC_ARG_ENABLE([job-control], [AC_HELP_STRING([--disable-job-control], [no monitor mode, jobs, fg, bg])], [], [enable_job_control=yes])
+AC_ARG_ENABLE([line-editing], [AC_HELP_STRING([--disable-line-editing], [no interactive line editor])], [], [enable_line_editing=yes])
+AC_ARG_ENABLE([history], [AC_HELP_STRING([--disable-history], [no command history])], [], [enable_history=yes])
+test "x$enable_job_control" = xno && disabled_builtins="$disabled_builtins jobs"
+test "x$enable_history" = xno && disabled_builtins="$disabled_builtins history"
+for b in $disabled_builtins; do
+  enabled_builtins=`for e in $enabled_builtins; do test "x$e" = "x$b" || printf '%s ' "$e"; done`
+done
 if test -n "${enabled_builtins}"; then
   enabled_builtins=`set -- ${enabled_builtins}; IFS=" "; echo $* | tr ' ' '\n' | awk '!seen[[$0]]++' | tr '\n' ' '`
   enabled_builtins=`echo $enabled_builtins`
@@ -374,6 +407,68 @@ AC_ARG_ENABLE([shparse2ast],[AC_HELP_STRING([--enable-shparse2ast], [also build 
 AS_IF([test "x$enable_shparse2ast" = xyes],[SHPARSE2AST_PROGRAM='shparse2ast$(EXEEXT)'],[SHPARSE2AST_PROGRAM=])
 AC_SUBST([SHPARSE2AST_PROGRAM])
 
+# ---------------------------------------------------------------------------
+# the switches of the CMake build (cmake/Options.cmake, CMakeLists.txt); off unless said otherwise
+# ---------------------------------------------------------------------------
+AC_DEFUN([SHISH_ENABLE], [AC_ARG_ENABLE([$1], [AC_HELP_STRING([--$4-$1], [$3])], [], [enable_[]m4_translit([$1], [-], [_])=$2])])
+
+SHISH_ENABLE([minimal], [no], [optimize for size: libc regex, -fno-builtin, LTO], [enable])
+SHISH_ENABLE([static], [no], [link the executables statically], [enable])
+AC_ARG_ENABLE([lto], [AC_HELP_STRING([--enable-lto], [link-time optimization])], [], [enable_lto=$enable_minimal])
+SHISH_ENABLE([strip], [no], [strip the executables], [enable])
+SHISH_ENABLE([trace], [no], [compile in the SHISH_TRACE evaluator trace], [enable])
+SHISH_ENABLE([werror], [no], [treat warnings as errors], [enable])
+SHISH_ENABLE([utf8], [no], [utf-8 aware string processing], [enable])
+SHISH_ENABLE([system-regex], [no], [use the libc regex.h for grep, find and expr], [enable])
+SHISH_ENABLE([ast-harness], [no], [build the shish --ast-harness mode], [enable])
+SHISH_ENABLE([shformat], [yes], [do not build shformat], [disable])
+AC_ARG_WITH([efence], [AC_HELP_STRING([--with-efence], [link with Electric Fence])], [], [with_efence=no])
+
+AS_IF([test "x$enable_static" = xyes], [CPPFLAGS="$CPPFLAGS -DLINK_STATIC=1"; LDFLAGS="$LDFLAGS -static"])
+AS_IF([test "x$enable_minimal" = xyes], [CFLAGS="$CFLAGS -fno-builtin"; test "x$enable_static" = xyes || enable_system_regex=yes])
+AS_IF([test "x$enable_lto" = xyes], [AX_CHECK_LINK_FLAG([-flto], [CFLAGS="$CFLAGS -flto"; LDFLAGS="$LDFLAGS -flto"])])
+AS_IF([test "x$enable_strip" = xyes], [LDFLAGS="$LDFLAGS -s"])
+AS_IF([test "x$enable_trace" = xyes], [CPPFLAGS="$CPPFLAGS -DENABLE_TRACE=1"])
+AS_IF([test "x$enable_werror" = xyes], [CFLAGS="$CFLAGS -Werror"])
+AS_IF([test "x$enable_utf8" = xyes], [CPPFLAGS="$CPPFLAGS -DUSE_UTF8=1"])
+AS_IF([test "x$enable_system_regex" = xyes], [CPPFLAGS="$CPPFLAGS -DUSE_SYSTEM_REGEX=1"])
+AS_IF([test "x$with_efence" = xyes], [AC_CHECK_LIB([efence], [malloc], [LIBS="$LIBS -lefence"], [AC_MSG_ERROR([--with-efence: libefence not found])])])
+
+dnl branding, like PROGRAM_NAME in CMake (--program-name, parsed at the top of this file)
+m4_divert_once([HELP_WITH], [  --program-name=NAME     name of the shell instead of shish])
+test -n "$program_name_arg" || program_name_arg=shish
+case "$program_name_arg" in
+  [[!A-Za-z_]]* | *[[!A-Za-z0-9_-]]*) AC_MSG_ERROR([--program-name: letters, digits, _ and - only, not starting with a digit or -]) ;;
+esac
+program_env=`echo "$program_name_arg" | tr 'abcdefghijklmnopqrstuvwxyz-' 'ABCDEFGHIJKLMNOPQRSTUVWXYZ_'`
+AC_DEFINE_UNQUOTED([PROGRAM_NAME], ["$program_name_arg"], [Name of the shell])
+AC_DEFINE_UNQUOTED([PROGRAM_ENV], ["$program_env"], [Prefix of the shell's environment variables])
+AC_SUBST([PROGRAM_NAME], [$program_name_arg])
+
+JOB_OFF=
+TERM_OFF=
+AS_IF([test "x$enable_job_control" = xno], [CPPFLAGS="$CPPFLAGS -DNO_JOB_CONTROL=1"; JOB_OFF="job_banner job_print job_foreground"])
+AS_IF([test "x$enable_line_editing" = xno], [CPPFLAGS="$CPPFLAGS -DNO_LINE_EDITING=1"
+  TERM_OFF="term_ansi term_backspace term_complete term_delete term_end term_erase term_getline term_home term_insertc term_left term_newline term_overwritec term_redraw term_right term_search term_setline term_vimode term_vi_escape"])
+AC_SUBST([JOB_OFF])
+AC_SUBST([TERM_OFF])
+
+dnl the sources of the harness are only compiled with --enable-ast-harness
+AS_IF([test "x$enable_ast_harness" = xyes],
+  [CPPFLAGS="$CPPFLAGS -DAST_HARNESS=1"; HARNESS_OFF=],
+  [HARNESS_OFF="harness_run sh_splice sh_format sh_parse"])
+AC_SUBST([HARNESS_OFF])
+AS_IF([test "x$enable_shformat" = xyes], [SHFORMAT_PROGRAM='shformat$(EXEEXT)'], [SHFORMAT_PROGRAM=])
+AC_SUBST([SHFORMAT_PROGRAM])
+
+dnl compression codecs (LIBARCHIVE_<codec> in CMake): a codec that is off takes its builtin names with it
+m4_foreach_w([CODEC], [zlib:GZIP bzip2:BZIP2 lz4:LZ4 lzma:LZMA zstd:ZSTD lzo2:LZO], [
+  m4_define([CODEC_LIB], m4_substr(CODEC, 0, m4_index(CODEC, [:])))
+  AC_ARG_WITH(CODEC_LIB, [AC_HELP_STRING([--without-]CODEC_LIB, [no ]CODEC_LIB[ in compress/uncompress])], [
+    test "x$withval" = xno && CPPFLAGS="$CPPFLAGS -DLIBARCHIVE_NO_]m4_substr(CODEC, m4_incr(m4_index(CODEC, [:])))[=1"])
+])
+AC_SUBST([CPPFLAGS])
+
 AC_CONFIG_FILES([
 Makefile
 config.mk
@@ -411,6 +506,7 @@ text/sed/Makefile
 text/awk/Makefile
 scripts/Makefile
 src/Makefile
+src/ast/Makefile
 src/builtin/Makefile
 src/builtin/core/Makefile
 src/builtin/extra/Makefile
@@ -425,6 +521,8 @@ src/fdstack/Makefile
 src/fdtable/Makefile
 src/filter/Makefile
 src/history/Makefile
+  src/harness/Makefile
+  src/interrupt/Makefile
 src/job/Makefile
 src/parse/Makefile
 src/prompt/Makefile

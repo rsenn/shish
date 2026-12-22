@@ -4,6 +4,8 @@
 #include "../../lib/str.h"
 #include "../../lib/windoze.h"
 
+#ifndef NO_LINE_EDITING /* comes in with BUILTIN_HISTORY, whatever the editor does */
+
 #if !WINDOWS_NATIVE
 /* decodes history entry <k> (1 = newest) into <out>; 0 if there is none */
 static int
@@ -162,3 +164,4 @@ term_search(void) {
   stralloc_free(&saved);
 #endif
 }
+#endif

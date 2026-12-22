@@ -54,11 +54,11 @@ shutil_check_n(const char* src, size_t len, const char* policy, size_t policy_le
   stralloc_init(&text);
   stralloc_init(&out);
 
-  if(sh_harness_scan(list, &reasons))
+  if(harness_scan(list, &reasons))
     sh_format(list, &text);
 
   buffer_tosa(&b, &out);
-  sh_harness_json(&b, list, &reasons, &text);
+  harness_json(&b, list, &reasons, &text);
   buffer_flush(&b);
   stralloc_nul(&out);
 

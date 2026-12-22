@@ -71,7 +71,8 @@ There are no processes to fork. Compile the utilities you need in as
 ## WASI (wasmtime, wasmer, Node, webassembly.sh)
 
 Needs [wasi-sdk](https://github.com/WebAssembly/wasi-sdk) (tested with 34,
-`/opt/wasi-sdk`; set `WASI_SDK_PREFIX` otherwise):
+`/opt/wasi-sdk`, else the newest `/opt/wasi-sdk-NN`; set `WASI_SDK_PREFIX` otherwise). Plain
+`cmake -S . -B build/wasi -DCMAKE_SYSTEM_NAME=WASI` finds it the same way and loads its toolchain file:
 
 ```sh
 . ./cfg-cmake.sh
@@ -176,20 +177,20 @@ The `_n` forms take a byte length and keep embedded NULs; the others stop at the
 returns 0 and leaves the details in `shutil_error()` (valid until the next `shutil_*` call). Nothing touches the
 file system. Test: `node tests/shutil.js` (also runs under Bun).
 
-## phalanx reactor (WASI, one instance, many scripts)
+## AI harness reactor (WASI, one instance, many scripts)
 
-`-DBUILD_PHALANX_REACTOR=ON -DBUILD_AST_HARNESS=ON` with `cfg-wasi`'s settings builds `shish-reactor.wasm`: `-mexec-model=reactor`,
+`-DBUILD_HARNESS_REACTOR=ON -DBUILD_AST_HARNESS=ON` with `cfg-wasi`'s settings builds `shish-reactor.wasm`: `-mexec-model=reactor`,
 export `_initialize`, no `_start`. Same legacy-EH engine requirement as `shish.wasm`. Variables, functions and the cwd
-persist between calls. Exports: `phalanx_run`, `phalanx_getenv`, `phalanx_cwd`, `shutil_error`, `shutil_free`, the
+persist between calls. Exports: `harness_eval`, `harness_getenv`, `harness_cwd`, `shutil_error`, `shutil_free`, the
 `shutil_*_n` calls above, `malloc`, `free`.
 
 ```c
-int   phalanx_run(const char* script, size_t script_len, const char* policy, size_t policy_len);
-char* phalanx_getenv(const char* name, size_t len);   /* shell variable, malloc'd, 0 if unset */
-char* phalanx_cwd(void);                              /* malloc'd; free both with shutil_free */
+int   harness_eval(const char* script, size_t script_len, const char* policy, size_t policy_len);
+char* harness_getenv(const char* name, size_t len);   /* shell variable, malloc'd, 0 if unset */
+char* harness_cwd(void);                              /* malloc'd; free both with shutil_free */
 ```
 
-`phalanx_run` checks the script, replaces every blocked command by `:`, runs the result; output goes to fd 1/2.
+`harness_eval` checks the script, replaces every blocked command by `:`, runs the result; output goes to fd 1/2.
 `exit N` and a syntax error inside `eval` end only the call. Result: the exit status (0..255), or
 
 | Code | Meaning |
@@ -199,7 +200,7 @@ char* phalanx_cwd(void);                              /* malloc'd; free both wit
 | 258 | policy this build cannot enforce, nothing ran |
 
 `policy` may hold `mode neutralise` (default) or `mode reject` lines and `#` comments; any other line yields 258.
-Known gap: an `EXIT` trap does not run at the end of a call (see `BUGS`). Test: `node tests/phalanx-reactor.js`
+Known gap: an `EXIT` trap does not run at the end of a call (see `BUGS`). Test: `node tests/harness-reactor.js`
 (also Bun); the host must preopen `/tmp` for `cd /tmp`.
 
 ## WASIX (wasmer)
@@ -278,7 +279,7 @@ Without them shish falls back to plain line input (what webassembly.sh gives, se
    - plain ESM, no DOM, no build step, no npm dependency at run time (xterm.js is the only third-party
      file, and only on the page);
    - no line limit (lifted 2026-12-09, the host is about 1600 lines); it implements only the imports the module really uses (28 today, plus `wasi_tty.*`);
-   - the host work is the same one phalanx needs for `quickjs.wasm` (`phalanx/doc/phalanx/JS-API.md`, 8.6),
+   - the host work is the same one the AI harness needs for `quickjs.wasm` (the harness's `JS-API.md`, 8.6),
      so it carries no shish specifics outside `wasi_tty`.
    Decided 2026-12-09. The Emscripten + xterm-pty route is dropped, not kept as a fallback: if a task below
    grows, it is cut down, not replaced.
@@ -305,7 +306,7 @@ Without them shish falls back to plain line input (what webassembly.sh gives, se
    `onData`) fills. The page must be cross-origin isolated (COOP/COEP): GitHub Pages cannot set headers,
    so a service-worker shim such as `coi-serviceworker` is used; the page says so and stops when
    `crossOriginIsolated` is false. Open: a no-SAB fallback (asyncify or JSPI) is not planned.
-8. **File system in the host** (`web/wasi-host.js`, ESM, no DOM, shared with phalanx): an in-memory tree,
+8. **File system in the host** (`web/wasi-host.js`, ESM, no DOM, shared with the AI harness): an in-memory tree,
    the WASI file imports (`path_open`, `fd_read/write/seek/readdir`, `path_create_directory`,
    `path_unlink_file`, `path_rename`, `fd_filestat_get`, `path_filestat_get`, `fd_prestat_*`, clock, random),
    one preopen `/`. `cd` needs a preopen to resolve against (the reactor already does `cd /tmp` that way);
@@ -313,13 +314,13 @@ Without them shish falls back to plain line input (what webassembly.sh gives, se
    the host takes whole-tree snapshots when the guest waits for input and on exit, the page saves them in IndexedDB
    (`web/wasi-host-idb.js`), OPFS is not used.
 
-### Common host design (agreed 2026-12-09 with the quickjs and phalanx sessions)
+### Common host design (agreed 2026-12-09 with the quickjs and AI harness sessions)
 
-One `wasi-host.js` serves shish, QuickJS and phalanx. Status: **host core built 2026-12-09** (picked from four
-candidates; decisions in [wasi-host.md](wasi-host.md)); `wasi_tty` build flavour, page, copies in quickjs and phalanx open.
+One `wasi-host.js` serves shish, QuickJS and the AI harness. Status: **host core built 2026-12-09** (picked from four
+candidates; decisions in [wasi-host.md](wasi-host.md)); `wasi_tty` build flavour, page, copies in quickjs and the AI harness open.
 Full requirements, import list, line discipline, test plan and tasks: [wasi-host.md](wasi-host.md).
 
-- **Owner**: this repo, `web/wasi-host.js`. quickjs and phalanx keep a copy (POSIX sh sync script) plus a check
+- **Owner**: this repo, `web/wasi-host.js`. quickjs and the AI harness keep a copy (POSIX sh sync script) plus a check
   test that diffs it against this file. Final owner call is the user's.
 - **One import module `wasi_tty`** for every flavour (not `shish_tty`, `qjs_tty`):
 

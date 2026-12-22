@@ -25,7 +25,7 @@ sh_sigset(int sig, void (*handler)(int)) {
 #endif
 
 /* an interactive shell ignores QUIT and TERM for itself and catches INT
- * (sh_interrupt_catch(), stops a running builtin), unless they were already
+ * (interrupt_catch(), stops a running builtin), unless they were already
  * ignored on entry (then they stay ignored)
  * ----------------------------------------------------------------------- */
 void
@@ -44,7 +44,7 @@ sh_sigignore(void) {
        (sigaction(sh_sigignore_list[i], NULL, &cur) == 0 && cur.sa_handler != SIG_DFL))
       continue;
 
-    sh_sigset(sh_sigignore_list[i], sh_sigignore_list[i] == SIGINT ? sh_interrupt_catch : SIG_IGN);
+    sh_sigset(sh_sigignore_list[i], sh_sigignore_list[i] == SIGINT ? interrupt_catch : SIG_IGN);
   }
 #endif
 }
@@ -91,7 +91,7 @@ sh_sigrestore(void) {
 #endif
 
 /* INT inside an in-process "( )": the terminal's Ctrl-C (SI_KERNEL) interrupts
- * like sh_interrupt_catch(), a kill(2) from a process kills the shell, as it would
+ * like interrupt_catch(), a kill(2) from a process kills the shell, as it would
  * kill a forked subshell
  * ----------------------------------------------------------------------- */
 static void
@@ -99,7 +99,7 @@ sh_siginterrupt_catch(int sig, siginfo_t* si, void* ctx) {
   (void)ctx;
 
   if(si->si_code == SI_KERNEL) {
-    sh_interrupt_catch(sig);
+    interrupt_catch(sig);
   } else {
     signal(sig, SIG_DFL);
     raise(sig); /* blocked while this handler runs: delivered on return */

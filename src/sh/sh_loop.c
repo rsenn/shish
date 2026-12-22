@@ -117,7 +117,7 @@ sh_loop(void) {
         int outermost = !eval_interrupt_frame; /* a nested sh_loop() leaves the outer frame in place */
 
         /* an interrupt that arrived at the prompt or after the last list is not this one's */
-        sh_interrupt_take();
+        interrupt_take();
 
         eval_push(&e, E_JCTL);
         /* the frame a Ctrl-C ends at, see eval_interrupt_poll() */

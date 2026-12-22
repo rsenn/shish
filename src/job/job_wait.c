@@ -141,7 +141,7 @@ job_wait(struct job* j, pid_t pid, int* status) {
          has no way to act on */
       /* j->pgrp is only a real process group when job control actually
          put this job's members into one of their own (job_fork.c,
-         gated on sh->opts.monitor) -- left at 0 otherwise, since a
+         gated on job_monitor()) -- left at 0 otherwise, since a
          non-interactive script keeps every job's members in shish's
          own process group instead (matching bash; see job_fork.c).
          Falling back to just j->procs[0].pid here would only ever
@@ -156,7 +156,7 @@ job_wait(struct job* j, pid_t pid, int* status) {
 #if !WINDOWS_NATIVE
       /* set -b: a SIGCHLD restarts the blocking wait, so sleep on the self-pipe instead and
          report a finished background job at once, not before the next prompt */
-      if(sh->opts.notify && sh->opts.monitor && sh_interactive && job_sigfd[0] >= 0) {
+      if(sh->opts.notify && job_monitor() && sh_interactive && job_sigfd[0] >= 0) {
         fd_set rfds;
         struct timeval tv = {0, 100000};
         char drain[64];
@@ -194,7 +194,7 @@ job_wait(struct job* j, pid_t pid, int* status) {
           continue;
       } else
 #endif
-      ret = (sh->opts.monitor ? wait_pid_untraced : wait_pid)(j->pgrp ? -j->pgrp : -1, &s);
+      ret = (job_monitor() ? wait_pid_untraced : wait_pid)(j->pgrp ? -j->pgrp : -1, &s);
 
       if(ret > 0) {
         job_signal(ret, s);
@@ -212,7 +212,7 @@ job_wait(struct job* j, pid_t pid, int* status) {
         if(!WAIT_IF_EXITED(s)) {
           int squelch = 0;
 
-          if(!sh->opts.monitor && WAIT_IF_SIGNALED(s)) {
+          if(!job_monitor() && WAIT_IF_SIGNALED(s)) {
             int sig = WAIT_TERMSIG(s);
 
             squelch = sig != SIGSEGV && sig != SIGBUS && sig != SIGFPE && sig != SIGILL && sig != SIGSYS;
@@ -263,7 +263,7 @@ job_wait(struct job* j, pid_t pid, int* status) {
         }
     }
 
-    if(sh->opts.monitor && sh_interactive && job_stopped(j)) {
+    if(job_monitor() && sh_interactive && job_stopped(j)) {
       /* a process in this job just stopped rather than exited -- tell
          the user and leave the job in job_list (job_done() below
          already excludes a stopped job) so a later "fg"/"bg" can
@@ -273,7 +273,7 @@ job_wait(struct job* j, pid_t pid, int* status) {
 
       job_banner(j, fd_err->w, JOB_STOPPED);
       j->announced = 1;
-    } else if(sh->opts.monitor && sh_interactive && j->bgnd && job_done(j)) {
+    } else if(job_monitor() && sh_interactive && j->bgnd && job_done(j)) {
       /* The "[id]+ Done command" job-completion banner is for
          interactive use only; suppress it in scripts so configure's
          stderr stays clean. It's also only meaningful for a job that
@@ -298,7 +298,7 @@ job_wait(struct job* j, pid_t pid, int* status) {
 #if !WINDOWS_NATIVE
     /* "sh -m" on a script: the job (own process group) held the terminal;
        take it back for the shell's group now it finished or stopped */
-    if(sh->opts.monitor && !sh_interactive && job_terminal >= 0) {
+    if(job_monitor() && !sh_interactive && job_terminal >= 0) {
       sig_block(SIGTTOU);
       tcsetpgrp(job_terminal, getpgrp());
       sig_unblock(SIGTTOU);

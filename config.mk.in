@@ -57,6 +57,7 @@ OBJEXT          = @OBJEXT@
 # ---------------------------------------------------------------------------
 PACKAGE_NAME    = @PACKAGE_NAME@
 PACKAGE_VERSION = @PACKAGE_VERSION@
+PROGRAM_NAME    = @PROGRAM_NAME@
 
 # be backward compatible with older autoconf
 # ---------------------------------------------------------------------------

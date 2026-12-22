@@ -9,6 +9,9 @@
 /* Define to the version of this package. */
 #cmakedefine PACKAGE_VERSION "@PACKAGE_VERSION@"
 
+#define PROGRAM_NAME "@PROGRAM_NAME@"
+#define PROGRAM_ENV "@PROGRAM_ENV@"
+
 /* Define this if you have alloca.h */
 #cmakedefine HAVE_ALLOCA_H 1
 

@@ -70,7 +70,15 @@ void term_setline(const char* s, unsigned long len);
 char* term_getline(void);
 void term_complete(void);
 void term_complete_redraw(void);
-#if BUILTIN_HISTORY
+/* -DNO_LINE_EDITING: the callers outside src/term/ keep working with no editor behind them */
+#ifdef NO_LINE_EDITING
+#define term_erase() ((void)0)
+#define term_redraw() ((void)0)
+#define term_setline(s, len) ((void)0)
+#define term_getline() ((char*)0)
+#endif
+
+#if BUILTIN_HISTORY && !defined(NO_LINE_EDITING)
 void term_search(void);
 #else
 #define term_search() ((void)0)

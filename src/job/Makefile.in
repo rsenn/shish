@@ -19,7 +19,7 @@ include $(top_builddir)/config.mk
 # ---------------------------------------------------------------------------
 TL_ARCHIVE = src/libshell.a
 ARCHIVE = job.a
-MODULES = $(patsubst $(srcdir)/%.c,%,$(wildcard $(srcdir)/job_*.c))
+MODULES = $(filter-out @JOB_OFF@,$(patsubst $(srcdir)/%.c,%,$(wildcard $(srcdir)/job_*.c)))
 
 SOURCES = $(MODULES:%=%.c)
 OBJECTS = $(MODULES:%=%.o)

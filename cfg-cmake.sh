@@ -420,7 +420,21 @@ cfg-wasm() {
 }
 
 cfg-wasi() {
- (: ${WASI_SDK_PREFIX:=/opt/wasi-sdk}
+ (if [ -z "$WASI_SDK_PREFIX" ]; then
+    WASI_SDK_PREFIX=/opt/wasi-sdk
+    if [ ! -x "$WASI_SDK_PREFIX/bin/clang" ]; then
+      # the newest /opt/wasi-sdk-NN
+      newest=0
+      for d in /opt/wasi-sdk-[0-9]*; do
+        v=${d##*-}
+        v=${v%%.*}
+        if [ -x "$d/bin/clang" ] && [ "$v" -gt "$newest" ] 2>/dev/null; then
+          newest=$v
+          WASI_SDK_PREFIX=$d
+        fi
+      done
+    fi
+  fi
   : ${builddir=build/wasi}
   TYPE=${TYPE:-MinSizeRel}
   export CC="${WASI_SDK_PREFIX}/bin/clang" CXX="${WASI_SDK_PREFIX}/bin/clang++"

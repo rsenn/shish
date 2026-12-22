@@ -6,7 +6,7 @@
 #   TEXTUTILS    awk grep sed
 #   PROCPS       procps-ng tools and skill/snice
 #   HARNESS      COREUTILS + TEXTUTILS + PROCPS + digest (a test-harness toolbox)
-#   COMPRESSION  compress uncompress (digest is a checksum, not a compressor: HARNESS / ENABLE_ALL_BUILTINS)
+#   COMPRESS     compress uncompress (digest is a checksum, not a compressor: HARNESS / ENABLE_ALL_BUILTINS)
 #   ARCHIVER     tar
 #
 # Shared sources (chgrp/chown, mkdir -> chmod, mv -> rm, skill/snice, stat/ps -> id_name, text/dfa,
@@ -19,7 +19,7 @@ set(BUILTIN_GROUP_COREUTILS
 set(BUILTIN_GROUP_TEXTUTILS awk grep sed)
 set(BUILTIN_GROUP_PROCPS free pgrep pkill ps skill snice uptime vmstat)
 set(BUILTIN_GROUP_HARNESS ${BUILTIN_GROUP_COREUTILS} ${BUILTIN_GROUP_TEXTUTILS} ${BUILTIN_GROUP_PROCPS} digest)
-set(BUILTIN_GROUP_COMPRESSION compress uncompress)
+set(BUILTIN_GROUP_COMPRESS compress uncompress)
 set(BUILTIN_GROUP_ARCHIVER tar)
 
 # Base sets: they replace the default tiers instead of adding to them.
@@ -33,4 +33,4 @@ set(BUILTIN_BASE_POSIX
 set(BUILTIN_BASE_MINIMAL ${BUILTIN_BASE_POSIX})
 list(REMOVE_ITEM BUILTIN_BASE_MINIMAL false kill pwd true)
 
-set(BUILTIN_GROUPS COREUTILS TEXTUTILS PROCPS HARNESS COMPRESSION ARCHIVER)
+set(BUILTIN_GROUPS COREUTILS TEXTUTILS PROCPS HARNESS COMPRESS ARCHIVER)

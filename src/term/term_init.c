@@ -49,6 +49,7 @@ term_init(struct fd* input, struct fd* output) {
   if((input->mode & output->mode & FD_TERM) == 0)
     return 0;
 
+#ifndef NO_LINE_EDITING
   /* intercept input buffer */
   buffer_init(&term_input, input->r->op, input->r->fd, term_buffer, sizeof(term_buffer));
 
@@ -64,6 +65,7 @@ term_init(struct fd* input, struct fd* output) {
 #endif
 #ifdef SIGWINCH
   signal(SIGWINCH, (void*)&term_winsize);
+#endif
 #endif
 
   return 1;

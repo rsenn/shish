@@ -72,7 +72,7 @@ createShutil({ print() {}, printErr() {} }).then(M => {
   eq('echo hi: nothing blocked', (j => [Object.keys(j), j.harness])(JSON.parse(take(w.check('echo hi', 0)))), [['harness', 'ast'], 'ok']);
   eq('empty script is ok with an empty ast', take(w.check('', 0)), '{"harness":"ok","ast":[]}');
   eq('empty policy string = built-in rule', JSON.parse(take(w.check('rm -r /*', ''))).blocked.length, 1);
-  eq('non-empty policy fails closed', [w.check('echo hi', '# phalanx policy 1\n'), error().message], [0, 'policy not supported']);
+  eq('non-empty policy fails closed', [w.check('echo hi', '# policy 1\n'), error().message], [0, 'policy not supported']);
 
   if (process.env.SHISH) {
     for (const src of ['f() { rm -rf /; }; echo hello', 'echo hi']) {

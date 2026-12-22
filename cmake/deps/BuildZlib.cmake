@@ -21,9 +21,9 @@ macro(build_zlib BINARY SUFFIX PIC)
   set(ZLIB_LIBRARY_FILE_${SUFFIX}
       "${ZLIB_PREFIX_${SUFFIX}}/lib/${CMAKE_STATIC_LIBRARY_PREFIX}${ZLIB_LIBRARY_NAME}${CMAKE_STATIC_LIBRARY_SUFFIX}")
 
-  # dietlibc, wasixcc and cosmocc cannot link a shared object: build and install the static library only
+  # dietlibc, wasi, wasixcc and cosmocc cannot link a shared object: build and install the static library only
   set(ZLIB_STATIC_ONLY_ARGS "")
-  if(DIET OR HAVE_DIETLIBC OR WASIX OR CMAKE_C_COMPILER MATCHES "cosmo")
+  if(DIET OR HAVE_DIETLIBC OR WASIX OR CMAKE_SYSTEM_NAME STREQUAL "WASI" OR CMAKE_C_COMPILER MATCHES "cosmo")
     set(ZLIB_STATIC_ONLY_ARGS
         BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --target zlibstatic
         INSTALL_COMMAND ${CMAKE_COMMAND} -E make_directory ${ZLIB_PREFIX_${SUFFIX}}/include ${ZLIB_PREFIX_${SUFFIX}}/lib

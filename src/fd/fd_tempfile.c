@@ -6,6 +6,7 @@
 #include "../fd.h"
 #include "../fdtable.h"
 #include "../redir.h"
+#include "../program.h"
 #include "../../lib/open.h"
 #include "../../lib/shell.h"
 #include "../../lib/str.h"
@@ -17,11 +18,7 @@
 #include <unistd.h>
 #endif
 
-#ifndef PACKAGE_NAME
-#define PACKAGE_NAME "shish"
-#endif
-
-#define FD_TEMPPFX "/tmp/" PACKAGE_NAME "-"
+#define FD_TEMPPFX "/tmp/" PROGRAM_NAME "-"
 #define FD_TEMPLEN (sizeof(FD_TEMPPFX) + 6)
 
 char fd_tempname[FD_TEMPLEN] = FD_TEMPPFX;

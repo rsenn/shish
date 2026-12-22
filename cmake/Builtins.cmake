@@ -5,6 +5,49 @@ include(${CMAKE_CURRENT_LIST_DIR}/BuiltinGroups.cmake)
 get_filename_component(BUILTINS_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
 #
+# apply_builtin_list <ENABLE_BUILTINS|DISABLE_BUILTINS> <ON|OFF>
+#
+# A list of builtin and group names (separated by ";", "," or blanks) sets BUILTIN_<NAME> for each, then the
+# list itself is dropped from the cache: it acts in this run only, the switches stay.
+# "+name" turns on and "-name" off whichever list it is in; entries apply left to right.
+# A group name wins over the builtin of the same name ("compress").
+#
+macro(apply_builtin_list VAR VALUE)
+  string(REGEX REPLACE "[ \t,]+" ";" LIST_ITEMS "${${VAR}}")
+  foreach(ENTRY ${LIST_ITEMS})
+    set(ITEM "${ENTRY}")
+    set(STATE ${VALUE})
+    if("${ENTRY}" MATCHES "^([+-])(.+)$")
+      set(ITEM "${CMAKE_MATCH_2}")
+      if("${CMAKE_MATCH_1}" STREQUAL "+")
+        set(STATE ON)
+      else()
+        set(STATE OFF)
+      endif()
+    endif()
+    string(TOUPPER "${ITEM}" UITEM)
+    string(TOLOWER "${ITEM}" LITEM)
+    if(UITEM STREQUAL "ALL")
+      set(NAMES ${ALL_BUILTINS})
+    elseif(DEFINED BUILTIN_GROUP_${UITEM})
+      set(NAMES ${BUILTIN_GROUP_${UITEM}})
+    elseif(DEFINED BUILTIN_BASE_${UITEM})
+      set(NAMES ${BUILTIN_BASE_${UITEM}})
+    elseif(LITEM IN_LIST ALL_BUILTINS)
+      set(NAMES ${LITEM})
+    else()
+      message(FATAL_ERROR "${VAR}: '${ITEM}' is neither a builtin nor a group")
+    endif()
+    foreach(B ${NAMES})
+      string(TOUPPER ${B} NAME)
+      set(BUILTIN_${NAME} ${STATE} CACHE STRING "Build the ${B} builtin: ON, OFF or AUTO" FORCE)
+    endforeach()
+  endforeach()
+  unset(${VAR} CACHE)
+  unset(${VAR})
+endmacro()
+
+#
 # configure_shish_builtins
 #
 macro(configure_shish_builtins)
@@ -108,7 +151,7 @@ macro(configure_shish_builtins)
   option(ENABLE_TEXTUTILS_BUILTINS "Build awk, grep and sed" OFF)
   option(ENABLE_PROCPS_BUILTINS "Build the procps builtins" OFF)
   option(ENABLE_HARNESS_BUILTINS "Build coreutils + textutils + procps" OFF)
-  option(ENABLE_COMPRESSION_BUILTINS "Build compress and uncompress" OFF)
+  option(ENABLE_COMPRESS_BUILTINS "Build compress and uncompress" OFF)
   option(ENABLE_ARCHIVER_BUILTINS "Build tar" OFF)
 
   option(ENABLE_POSIX_BUILTINS "Build only the POSIX shell builtins (plus any group)" OFF)
@@ -152,6 +195,10 @@ macro(configure_shish_builtins)
     endforeach()
   endif()
 
+  # one-shot lists; a name in both ends up off
+  apply_builtin_list(ENABLE_BUILTINS ON)
+  apply_builtin_list(DISABLE_BUILTINS OFF)
+
   foreach(BUILTIN ${ALL_BUILTINS})
     string(TOUPPER ${BUILTIN} NAME)
 
@@ -172,6 +219,12 @@ macro(configure_shish_builtins)
     else()
       #isin_list(WANT_BUILTIN ${BUILTIN} ${DEFAULT_BUILTINS})
       isin_var(WANT_BUILTIN ${BUILTIN} DEFAULT_BUILTINS)
+    endif()
+
+    # a subsystem that is off takes its builtins with it
+    if((DEFINED ENABLE_JOB_CONTROL AND NOT ENABLE_JOB_CONTROL AND "${BUILTIN}" STREQUAL "jobs") OR
+       (DEFINED ENABLE_HISTORY AND NOT ENABLE_HISTORY AND "${BUILTIN}" STREQUAL "history"))
+      set(WANT_BUILTIN OFF)
     endif()
 
     # POSIX-only: ownership, process table, utmp and interval timers have no native Windows counterpart

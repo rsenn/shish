@@ -673,7 +673,7 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
 
         break;
     }
-  } while(!sh_interrupt_poll() && !fdmode && t->io.len < 32768);
+  } while(!interrupt_poll() && !fdmode && t->io.len < 32768);
 
   /* the step may end mid-walk (io.len >= 32 KiB): back to the base directory
    * so the next step's open(".") is the caller's directory again */

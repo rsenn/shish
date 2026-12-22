@@ -79,7 +79,7 @@ job_fork(struct job* j, union node* node, int bgnd) {
        included) gets resolved -- letting a real explicit redirection
        still correctly override this default via its own later dup2()
        the same way it would override a literal "< /dev/null". */
-    if(bgnd && !sh->opts.monitor) {
+    if(bgnd && !job_monitor()) {
       sh_sigasync();
 
       int devnull = open("/dev/null", O_RDONLY);
@@ -136,7 +136,7 @@ job_fork(struct job* j, union node* node, int bgnd) {
        group instead means a single terminal SIGINT reaches shish and
        every currently-running job member simultaneously, same as
        bash. */
-    if(sh->opts.monitor) {
+    if(job_monitor()) {
       setpgid(sh_pid, pgrp);
 
       if(fd_ok(job_terminal))
@@ -178,7 +178,7 @@ job_fork(struct job* j, union node* node, int bgnd) {
        above) -- left at 0 (job_new()'s default) otherwise, so
        job_wait() knows to fall back to waiting for any child instead
        of a group that doesn't exist. */
-    if(sh->opts.monitor) {
+    if(job_monitor()) {
       if(index == 0)
         j->pgrp = pgrp;
       else
@@ -186,7 +186,7 @@ job_fork(struct job* j, union node* node, int bgnd) {
     }
   }
 
-  if(sh->opts.monitor && pgrp != job_pgrp && !bgnd) {
+  if(job_monitor() && pgrp != job_pgrp && !bgnd) {
 #if !WINDOWS_NATIVE
     if(fd_ok(job_terminal))
       tcsetpgrp(job_terminal, pid);
@@ -195,7 +195,7 @@ job_fork(struct job* j, union node* node, int bgnd) {
   }
 
 #if !WINDOWS_NATIVE
-  if(sh->opts.monitor)
+  if(job_monitor())
     setpgid(pid, pgrp);
 #endif
 

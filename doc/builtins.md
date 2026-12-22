@@ -96,6 +96,24 @@ out is linked in.
 With autotools, the same choice is
 `./configure --enable-builtins="cat mkdir rm"`.
 
+### Lists
+
+`-DENABLE_BUILTINS=...` and `-DDISABLE_BUILTINS=...` take builtin and group names, separated by `;`, `,` or blanks
+(`coreutils textutils procps harness compress archiver posix minimal all`):
+
+```sh
+cfg -DENABLE_BUILTINS="textutils cat ls" -DDISABLE_BUILTINS=awk
+```
+
+A `+` or `-` in front of an entry turns it on or off, whichever list it is in; entries apply left to right:
+
+```sh
+cfg -DENABLE_BUILTINS="+harness +posix -compress -archiver"
+```
+
+They act once: each named builtin gets `BUILTIN_<NAME>=ON` or `OFF`, which stays, and the list is not cached.
+A name in both is off. `compress` means the group (`compress uncompress`).
+
 ### Base sets
 
 These replace the default set, CMake only:
@@ -121,7 +139,7 @@ Package-shaped sets of the extra builtins (`cmake/BuiltinGroups.cmake`, mirrored
 | `ENABLE_TEXTUTILS_BUILTINS` | `--enable-textutils-builtins` | `awk grep sed` |
 | `ENABLE_PROCPS_BUILTINS` | `--enable-procps-builtins` | `free pgrep pkill ps skill snice uptime vmstat` |
 | `ENABLE_HARNESS_BUILTINS` | `--enable-harness-builtins` | the three groups above |
-| `ENABLE_COMPRESSION_BUILTINS` | `--enable-compression-builtins` | the `compress` and `uncompress` switches (gzip, bzip2, xz, zstd, ... front ends) |
+| `ENABLE_COMPRESS_BUILTINS` | `--enable-compress-builtins` | the `compress` and `uncompress` switches (gzip, bzip2, xz, zstd, ... front ends) |
 | `ENABLE_ARCHIVER_BUILTINS` | `--enable-archiver-builtins` | `tar` |
 | `ENABLE_ALL_BUILTINS` | `--enable-all-builtins` | every builtin |
 

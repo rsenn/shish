@@ -39,14 +39,32 @@ void sh_format(union node* list, stralloc* out);
 /* default security visitor: walk list, neutralise every command it refuses
  * (the command becomes ":"), append "command\0reason\0" per command to reasons.
  * returns the number of commands blocked. */
-int sh_harness_scan(union node* list, stralloc* reasons);
+int harness_scan(union node* list, stralloc* reasons);
 
 /* the verdict as one minified JSON object written to b: {"harness":"confirm",...} when reasons
  * is not empty, {"harness":"ok","ast":[..]} when it is. text is sh_format() of list. */
-void sh_harness_json(buffer* b, union node* list, const stralloc* reasons, const stralloc* text);
+void harness_json(buffer* b, union node* list, const stralloc* reasons, const stralloc* text);
 
 /* the whole mode: parse, scan, print the confirm line, wait for y/n, run.
  * sets sh->exitcode; the caller exits with it. */
-void sh_harness_run(void);
+void harness_run(void);
+
+/* the AI harness interface (BUILD_HARNESS_REACTOR): one-time shell init (variables, functions and cwd live on after it) */
+#ifdef HARNESS_REACTOR
+#include <stddef.h>
+
+void harness_begin(void);
+
+/* harness_eval() results beyond a shell exit status (0..255) */
+enum {
+  HARNESS_SYNTAX = 256,   /* syntax error, nothing ran; details in shutil_error() */
+  HARNESS_REJECTED = 257, /* "mode reject" and the gate blocked something, nothing ran */
+  HARNESS_POLICY = 258    /* policy this build cannot enforce, nothing ran */
+};
+
+enum { HARNESS_NEUTRALISE = 0, HARNESS_REJECT = 1, HARNESS_UNSUPPORTED = -1 };
+
+int harness_mode(const char* p, size_t n);
+#endif
 
 #endif /* HARNESS_H */

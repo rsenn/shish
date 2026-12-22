@@ -55,7 +55,7 @@ eval_subshell(struct eval* e, struct ngrp* ngrp) {
   eval_push(&en, E_ROOT);
   TRACE(TRACE_EVAL, "subshell.enter");
   sh_sigrestore();
-  sh_siginterrupt(); /* "( )" does not fork: Ctrl-C still reaches sh_interrupt_catch() */
+  sh_siginterrupt(); /* "( )" does not fork: Ctrl-C still reaches interrupt_catch() */
   sh_subshell++;
 
   en.jump = 1;

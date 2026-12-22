@@ -32,7 +32,7 @@ fdstack_data(void) {
 #if !WINDOWS_NATIVE
           /* with job control a child may stop while it holds the pipe open:
              look for that every so often instead of blocking until EOF */
-          if(sh->opts.monitor) {
+          if(job_monitor()) {
             struct pollfd pfd = {fd->rb.fd, POLLIN, 0};
             int r = poll(&pfd, 1, 100);
 

@@ -20,5 +20,5 @@ Contract test: `SHISH=build/harness-on/shish node tests/ast-harness-contract.js`
 `shutil_check(src, policy)` (`BUILD_SHUTIL_WASM`) returns the same object without the `\x1e` and newline,
 as one string: `{"harness":"confirm",...}` when something was blocked, `{"harness":"ok","ast":[...]}` when not,
 0 on a syntax error. `policy` 0 or empty is the built-in rule; any other text is refused (0, "policy not
-supported") until allowlist mode exists. `phalanx_run` (the WASI reactor, see `doc/wasm.md`) applies the same
-scan and runs the neutralised script. Both share `sh_harness_json()`. Tests: `tests/shutil.js`.
+supported") until allowlist mode exists. `harness_eval` (the WASI reactor, see `doc/wasm.md`) applies the same
+scan and runs the neutralised script. Both share `harness_json()`. Tests: `tests/shutil.js`.

@@ -25,7 +25,7 @@ job_signal(pid_t pid, int status) {
         /* a foreground child killed by Ctrl-C ends the running list too, as with a builtin */
 #if !WINDOWS_NATIVE
         if(sh_interactive && !sh_subshell && !j->bgnd && WIFSIGNALED(status) && WTERMSIG(status) == SIGINT)
-          sh_interrupt_catch(SIGINT);
+          interrupt_catch(SIGINT);
 #endif
 
         job_signaled = true;

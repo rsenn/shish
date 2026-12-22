@@ -13,7 +13,7 @@ filter_drain(filter_step_fn* step, void* ctx, buffer* out) {
   const char* unit;
   size_t len;
 
-  while(!sh_interrupt_poll() && step(ctx, &unit, &len)) {
+  while(!interrupt_poll() && step(ctx, &unit, &len)) {
     if(len) /* a zero-length unit needs no write; some fds' buffers have no backing array yet */
       buffer_put(out, unit, len);
 

@@ -1,10 +1,20 @@
 cmake_minimum_required(VERSION 3.10..4.0)
 
+include(cmake/WasiSdk.cmake)
+
 project(shish C)
 
 set(CMAKE_LEGACY_CYGWIN_WIN32 0)
 
-set(PACKAGE_NAME shish)
+# branding: the binary, the package and the name the shell reports
+set(PROGRAM_NAME "shish" CACHE STRING "Name of the shell: binary, messages, environment variable prefix")
+if(NOT PROGRAM_NAME MATCHES "^[A-Za-z_][A-Za-z0-9_-]*$")
+  message(FATAL_ERROR "PROGRAM_NAME '${PROGRAM_NAME}': letters, digits, _ and - only, not starting with a digit or -")
+endif()
+string(MAKE_C_IDENTIFIER "${PROGRAM_NAME}" PROGRAM_ENV)
+string(TOUPPER "${PROGRAM_ENV}" PROGRAM_ENV)
+
+set(PACKAGE_NAME ${PROGRAM_NAME})
 set(PACKAGE_VERSION 0.10)
 set(PACKAGE_TARNAME "${PACKAGE_NAME}-${PACKAGE_VERSION}")
 
@@ -74,6 +84,7 @@ option_trace()
 option_link_static()
 option_link_time_optimization()
 option_build_minimal()
+option_subsystems()
 
 include(cmake/Builtins.cmake)
 
@@ -163,12 +174,12 @@ list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(sh_fmt\\.c|sh_parse2ast\\.c|sh_init
 option(BUILD_AST_HARNESS "Build the shish --ast-harness mode (parse, block, confirm on stdin, run; see doc/ast-harness.md)" OFF)
 
 # the WASM/WASI library targets call the harness scan
-if(BUILD_SHUTIL_WASM OR BUILD_PHALANX_REACTOR)
+if(BUILD_SHUTIL_WASM OR BUILD_HARNESS_REACTOR)
   set(BUILD_AST_HARNESS ON CACHE BOOL "Build the shish --ast-harness mode" FORCE)
 endif()
 
 if(NOT BUILD_AST_HARNESS)
-  list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(sh_harness[a-z_]*|sh_splice|sh_format|sh_parse)\\.c")
+  list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(harness_run|sh_splice|sh_format|sh_parse)\\.c")
 endif()
 
 if(ENABLE_TRACE)
@@ -176,6 +187,15 @@ if(ENABLE_TRACE)
   set_add(LIBSHELL_SOURCES  ${DEBUG_SOURCES})
 else()
   list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "debug_")
+endif()
+
+if(NOT ENABLE_JOB_CONTROL)
+  list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "src/job/job_(banner|print|foreground)\\.c")
+endif()
+if(NOT ENABLE_LINE_EDITING)
+  # what is left: terminal detection and modes, the window size, escape sequences
+  list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX
+       "src/term/term_(ansi|backspace|complete|delete|end|erase|getline|home|insertc|left|newline|overwritec|redraw|right|search|setline|vimode|vi_escape)\\.c")
 endif()
 
 #dump_list(LIBSHELL_SOURCES)
@@ -201,12 +221,13 @@ set_add(SHISH_SOURCES src/sh/sh_init.c src/sh/sh_main.c)
 set_init(ALL_SOURCES ${SHISH_SOURCES} ${LIBSHELL_SOURCES})
 
 add_executable(shish ${SHISH_SOURCES})
+set_target_properties(shish PROPERTIES OUTPUT_NAME "${PROGRAM_NAME}")
 
 # a WASI or WASIX module is shish.wasm
 if(CMAKE_SYSTEM_NAME STREQUAL "WASI" OR WASIX)
   set_target_properties(shish PROPERTIES SUFFIX ".wasm")
   if(WASI_TTY)
-    set_target_properties(shish PROPERTIES OUTPUT_NAME "shish-web")
+    set_target_properties(shish PROPERTIES OUTPUT_NAME "${PROGRAM_NAME}-web")
   endif()
 endif()
 target_link_libraries(shish PRIVATE libshell ${LIBOWFAT_LIBRARY} ${MATH_LIBRARY} ${ELECTRICFENCE_LIBRARY})
@@ -321,20 +342,23 @@ if(BUILD_SHUTIL_WASM)
   strip_minsize(shutil)
 endif()
 
-option(BUILD_PHALANX_REACTOR "Build shish-reactor, a WASI preview1 reactor (no main): phalanx_run() keeps the shell state between calls" OFF)
+option(BUILD_HARNESS_REACTOR "Build shish-reactor, a WASI preview1 reactor (no main): harness_eval() keeps the shell state between calls" OFF)
 
-if(BUILD_PHALANX_REACTOR)
+if(BUILD_HARNESS_REACTOR)
   if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
-    message(FATAL_ERROR "BUILD_PHALANX_REACTOR requires the WASI toolchain (cfg-wasi)")
+    message(FATAL_ERROR "BUILD_HARNESS_REACTOR requires the WASI toolchain (cfg-wasi)")
   endif()
 
-  file(GLOB REACTOR_SOURCES src/*.h src/debug/*.c src/ast/*.c src/sh/sh_util_wasm.c src/sh/shutil_*.c src/sh/phalanx_*.c src/sh/sh_init.c)
-  list(FILTER REACTOR_SOURCES EXCLUDE REGEX "dump")
+  file(GLOB REACTOR_SOURCES src/*.h src/debug/*.c src/ast/*.c src/sh/sh_util_wasm.c src/sh/shutil_*.c src/harness/harness_*.c src/sh/sh_init.c)
+  list(FILTER REACTOR_SOURCES EXCLUDE REGEX "dump|harness_run")
   set_add(ALL_SOURCES ${REACTOR_SOURCES})
 
   add_executable(shish-reactor ${REACTOR_SOURCES})
+  set_target_properties(shish-reactor PROPERTIES OUTPUT_NAME "${PROGRAM_NAME}-reactor")
   target_link_libraries(shish-reactor PRIVATE libshell ${LIBOWFAT_LIBRARY} ${MATH_LIBRARY})
-  target_compile_definitions(shish-reactor PUBLIC PHALANX_REACTOR=1 SHFORMAT=1 SHPARSE2AST=1)
+  target_compile_definitions(shish-reactor PUBLIC HARNESS_REACTOR=1 SHFORMAT=1 SHPARSE2AST=1)
+  # setjmp is lowered when compiling (-mllvm), which LTO would postpone
+  set_target_properties(shish-reactor PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
   set_target_properties(shish-reactor PROPERTIES SUFFIX ".wasm")
 
   # same libarchive wiring as the shish target above
@@ -349,9 +373,9 @@ if(BUILD_PHALANX_REACTOR)
     shish-reactor
     PRIVATE
     -mexec-model=reactor
-    -Wl,--export=phalanx_run
-    -Wl,--export=phalanx_getenv
-    -Wl,--export=phalanx_cwd
+    -Wl,--export=harness_eval
+    -Wl,--export=harness_getenv
+    -Wl,--export=harness_cwd
     -Wl,--export=shutil_error
     -Wl,--export=shutil_free
     -Wl,--export=shutil_format_n
@@ -380,7 +404,7 @@ get_target_property(SHISH_SUFFIX shish SUFFIX)
 if(NOT SHISH_SUFFIX)
   set(SHISH_SUFFIX "")
 endif()
-set(SHISH_PATH "${CMAKE_CURRENT_BINARY_DIR}/shish${SHISH_SUFFIX}")
+set(SHISH_PATH "${CMAKE_CURRENT_BINARY_DIR}/${PROGRAM_NAME}${SHISH_SUFFIX}")
 
 option(DO_CONFORMANCE_TESTS "Also run the tests/posix conformance suite" ON)
 option(DO_YASH_TESTS "Also run the tests/yash conformance suite (off by default -- tests/yash/random-y.tst hangs and eats a 120s TIMEOUT on every run, see BUGS)" OFF)

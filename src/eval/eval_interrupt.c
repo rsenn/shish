@@ -21,14 +21,14 @@ void
 eval_interrupt_poll(void) {
 #ifdef WASI_TTY
   /* every boundary asks the host: no counter, a Ctrl-C raises no signal here */
-  if(!sh_interrupt_slow())
+  if(!interrupt_slow())
     return;
 #else
-  if(!sh_interrupt_poll())
+  if(!interrupt_poll())
     return;
 #endif
 
-  sh_interrupt_take();
+  interrupt_take();
 
   TRACE(TRACE_EVAL, "interrupt");
 

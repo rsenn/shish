@@ -113,7 +113,7 @@ eval_simple_command(struct eval* e, struct ncmd* ncmd) {
     vartab_push(&vars, 0);
 
   /* do redirections if present */
-  if((ncmd->rdir || (ncmd->bgnd && !sh->opts.monitor)) && cmd.id != H_EXEC)
+  if((ncmd->rdir || (ncmd->bgnd && !job_monitor())) && cmd.id != H_EXEC)
     fdstack_push(&io);
 
   /* POSIX 2.9.3.1 (Asynchronous Lists): "the standard input for an
@@ -133,7 +133,7 @@ eval_simple_command(struct eval* e, struct ncmd* ncmd) {
      is itself relative to "the current fd 0" (e.g. "cmd <&0 &") --
      that dup must see this null default already in place, not
      whatever fd 0 happened to mean before this command ran. */
-  if(ncmd->bgnd && !sh->opts.monitor && cmd.id != H_SBUILTIN && cmd.id != H_EXEC) {
+  if(ncmd->bgnd && !job_monitor() && cmd.id != H_SBUILTIN && cmd.id != H_EXEC) {
     struct fd* nullfd = fd_push_alloc(STDIN_FILENO, FD_READ);
 
     fd_open(nullfd, "/dev/null", 0);

@@ -1,5 +1,5 @@
 /**
- * wasi-host.js - one browser WASI host for shish, QuickJS and phalanx.
+ * wasi-host.js - one browser WASI host for shish, QuickJS and the AI harness.
  *
  * Implements wasi_snapshot_preview1, the wasi_tty seam, an in-memory
  * VFS, a tty line discipline and the SharedArrayBuffer rings.

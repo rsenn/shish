@@ -10,6 +10,7 @@
 #define FMT_ULONG 40       /* enough space to hold 2^128 - 1 in decimal, plus \0 */
 #define FMT_8LONG 44       /* enough space to hold 2^128 - 1 in octal, plus \0 */
 #define FMT_XLONG 33       /* enough space to hold 2^128 - 1 in hexadecimal, plus \0 */
+#define FMT_ULEB128 10 /* max encoded length of a uint64 (ceil(64 / 7)) */
 #define FMT_LEN ((char*)0) /* convenient abbreviation */
 
 #define FMT_ISO8601 63
@@ -43,6 +44,10 @@ size_t fmt_human(char*, uint64);
 
 /* write a 64-bit float */
 size_t fmt_f64(char *dest, size_t cap, double d, int prec, char mode);
+
+/* write little endian base 128 */
+size_t fmt_sleb128(char*, int64 src);
+size_t fmt_uleb128(char*, uint64 val);
 
 #ifdef UINT64_H
 size_t fmt_8longlong(char* dest, uint64 i);

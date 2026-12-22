@@ -54,11 +54,17 @@ assert_equal "" "$nested" "no BUILTIN_<X> row of builtin_table.c is nested in an
 ## the group templates (cmake/BuiltinGroups.cmake, mirrored in configure.ac) name only x-tier builtins of the map
 T=$(mktemp -d)
 echo "$ROWS" | awk '$3 == "x" { print $1 }' | sort -u > "$T/xtier"
-for g in COREUTILS TEXTUTILS PROCPS COMPRESSION ARCHIVER; do
+for g in COREUTILS TEXTUTILS PROCPS COMPRESS ARCHIVER; do
   awk -v g="BUILTIN_GROUP_$g" '$0 ~ "^set\\(" g "( |$)" { on = 1; sub(/^set\([A-Z_]*/, "") } on { n = ($0 ~ /\)$/); gsub(/[()]/, ""); print; if (n) exit }' "$TOP/cmake/BuiltinGroups.cmake" | tr -s ' ' '\n' | sed -e '/^$/d' | sort -u > "$T/cmake.$g"
   sed -n "s/^m4_define(\[GROUP_$g\], \[\(.*\)\])\$/\1/p" "$TOP/configure.ac" | tr -s ' ' '\n' | sort -u > "$T/conf.$g"
   assert_equal "" "$(comm -23 "$T/cmake.$g" "$T/xtier" | tr '\n' ' ')" "group $g names only x-tier builtins of builtins.map"
   assert_equal "$(cat "$T/cmake.$g")" "$(cat "$T/conf.$g")" "configure.ac GROUP_$g equals the CMake group $g"
+done
+for g in POSIX MINIMAL; do
+  sed -n "s/^m4_define(\[BASE_$g\], \[\(.*\)\])\$/\1/p" "$TOP/configure.ac" | tr -s ' ' '\n' | sort -u > "$T/conf.$g"
+  sed -n '/^set(BUILTIN_BASE_POSIX$/,/)$/p' "$TOP/cmake/BuiltinGroups.cmake" | sed -e '1d' -e 's/)$//' | tr -s ' ' '\n' | sed '/^$/d' | sort -u > "$T/cmake.POSIX"
+  grep -vxE 'false|kill|pwd|true' "$T/cmake.POSIX" > "$T/cmake.MINIMAL"
+  assert_equal "$(cat "$T/cmake.$g")" "$(cat "$T/conf.$g")" "configure.ac BASE_$g equals the CMake base set $g"
 done
 rm -rf "$T"
 

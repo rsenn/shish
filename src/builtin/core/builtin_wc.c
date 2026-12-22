@@ -67,7 +67,7 @@ wc_count(const char* path, int utf8, struct wc_counts* out) {
   /* one byte at a time: each byte is counted, then the character(s) it
      completes are decided (the whole of pend at eof) */
   for(;;) {
-    if(sh_interrupt_poll())
+    if(interrupt_poll())
       break;
 
     if(!eof) {

@@ -12,6 +12,7 @@
 int job_terminal = -1;
 int job_sigfd[2] = {-1, -1};
 
+#ifndef NO_JOB_CONTROL
 /* sets up job_terminal/job_pgrp once it's known whether stderr is
  * really a terminal -- split out of job_init() (see its call site in
  * sh_main.c) because that flag (FD_TERM) isn't set until term_init()
@@ -55,6 +56,7 @@ job_terminal_init(void) {
     job_terminal = dup(d->e);
 #endif
 }
+#endif
 
 /* initializes job control
  * ----------------------------------------------------------------------- */

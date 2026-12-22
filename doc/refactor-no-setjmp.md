@@ -491,7 +491,7 @@ inside a subshell/function/`$( )`*. A site that always means "the real process e
   the "real process exit" only (delete the call to `eval_exit`, keep the EXIT-trap and
   `exit()` code), delete `eval_exit.c` and its prototype, and remove the `setjmp`s of
   `eval_subshell.c`, `expand_command.c`, `eval_pipeline.c`, `builtin_source.c`,
-  `src/sh/phalanx_run.c` (check its `#if` guard first; if it is Emscripten/shutil-only, leave
+  `src/harness/harness_eval.c` (check its `#if` guard first; if it is Emscripten/shutil-only, leave
   it alone and say so) together with their `jmpret` landing code that is now unreachable.
 - Check: `grep -rn 'longjmp\|setjmp' src/ | grep -v shutil` shows only comments, which you then
   fix. Build, `tests/unwind.sh`, `T1`, `T2`.
@@ -641,7 +641,7 @@ Phases 5 to 8 are done, except the measurements of P8.3:
 
 - P7: the parser does not check flags, `parse_gettok()` returns `T_EOF` while `parse_aborted` is set.
 - Ctrl-C (not in the plan) is raised as an `exit` that `sh_raise_exit()` aims at `sh_loop()`'s frame.
-- `setjmp` remains only in `shutil_*.c` and `phalanx_run.c`; the WASI reactor alone gets the EH flags.
+- `setjmp` remains only in `shutil_*.c` and `harness_eval.c`; the WASI reactor alone gets the EH flags.
 - Tests: `tests/unwind.sh`, `tests/nonlocal.sh`.
 
 ### P5.1: `sh_exit()` sites

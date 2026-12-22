@@ -114,3 +114,50 @@ ctest -R if.sh -V           # one file, verbose
 CTest runs every `tests/*.sh` through the freshly built shell, plus the
 POSIX conformance suite. [Conformance](conformance.md) explains the two
 `.tst` suites and how to run a single file without a rebuild.
+
+## The same switches with autotools
+
+CMake's defaults apply to CMake only: with `./configure` everything below is off (`shformat`, mmap and libarchive on).
+
+| CMake | configure |
+|---|---|
+| `PROGRAM_NAME` | `--program-name` |
+| `ENABLE_JOB_CONTROL` | `--disable-job-control` |
+| `ENABLE_LINE_EDITING` | `--disable-line-editing` |
+| `ENABLE_HISTORY` | `--disable-history` |
+| `LINK_STATIC` | `--enable-static` |
+| `BUILD_MINIMAL` | `--enable-minimal` |
+| `ENABLE_LTO` | `--enable-lto` |
+| `MINSIZE_STRIP` | `--enable-strip` |
+| `BUILD_DEBUG` | `--enable-debug` |
+| `ENABLE_TRACE` | `--enable-trace` |
+| `WARN_WERROR` | `--enable-werror` |
+| `USE_UTF8` | `--enable-utf8` |
+| `USE_MMAP` | `--disable-mmap` |
+| `USE_SYSTEM_REGEX` | `--enable-system-regex` |
+| `BUILD_AST_HARNESS` | `--enable-ast-harness` |
+| `BUILD_SHFORMAT` | `--disable-shformat` |
+| `BUILD_SHPARSE2AST` | `--enable-shparse2ast` |
+| `USE_EFENCE` | `--with-efence` |
+| `LIBARCHIVE_GZIP`, `_BZIP2`, `_LZ4`, `_LZMA`, `_ZSTD`, `_LZO` | `--without-zlib`, `-bzip2`, `-lz4`, `-lzma`, `-zstd`, `-lzo2` |
+| `ENABLE_POSIX_BUILTINS`, `ENABLE_MINIMAL_BUILTINS` | `--enable-posix-builtins`, `--enable-minimal-builtins` |
+| `BUILTIN_<NAME>=ON` / `OFF` | `--enable-builtins=LIST` / `--with-disabled-builtins=LIST` |
+
+No autotools counterpart: the WebAssembly targets (`WASI_TTY`, `BUILD_SHUTIL_WASM`, `BUILD_HARNESS_REACTOR`), the test
+switches (`DO_*`) and `LIBARCHIVE_BUNDLED` (autotools uses the system's libarchive).
+
+## Branding
+
+`-DPROGRAM_NAME=wtfsh` (configure: `--program-name=wtfsh`) names the shell `wtfsh`: the binary and package, the
+`--version` line, the help texts, the temporary file prefix and the trace variables (`WTFSH_TRACE`, ...). `shformat`,
+source comments and the documentation keep their names.
+
+## Leaving subsystems out
+
+All three are on by default; turning one off makes the shell smaller.
+
+| Switch | what goes |
+|---|---|
+| `ENABLE_JOB_CONTROL=OFF` | monitor mode (`set -m` does nothing), terminal hand-over, job banners, `jobs fg bg`. `&`, `wait`, `$!` and `kill %N` stay: the process table is what runs every command |
+| `ENABLE_LINE_EDITING=OFF` | the editor, completion and history browsing; the terminal's own line input is used |
+| `ENABLE_HISTORY=OFF` | the history store and the `history` builtin |

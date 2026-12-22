@@ -142,7 +142,7 @@ exec_program(char* path, char** argv, enum execflag flag) {
          terminal -- shish itself dies, but "sleep 5" (setpgid()'d into
          its own group here) is left running, orphaned. */
 #if !WINDOWS_NATIVE
-      if(sh->opts.monitor)
+      if(job_monitor())
         setpgid(pid, pid);
 #endif
 
@@ -150,7 +150,7 @@ exec_program(char* path, char** argv, enum execflag flag) {
             "program.fork",
             trace_str("path", path),
             trace_int("pid", pid),
-            trace_int("monitor", sh->opts.monitor),
+            trace_int("monitor", job_monitor()),
             trace_int("bgnd", !!(flag & X_NOWAIT)));
 
       exec_child_pid = pid;
@@ -171,12 +171,12 @@ exec_program(char* path, char** argv, enum execflag flag) {
         job->procs[0].pid = pid;
         job->procs[0].status = -1;
         /* only a real process group when the setpgid() above actually
-           ran (sh->opts.monitor) -- left at 0 (job_new()'s default)
+           ran (job_monitor()) -- left at 0 (job_new()'s default)
            otherwise, so job_wait()/builtin_kill.c's "j->pgrp ?
            killpg(...) : kill(procs[i].pid, ...)" fallbacks correctly
            target this job's specific pid instead of a process group
            that was never created. */
-        if(sh->opts.monitor)
+        if(job_monitor())
           job->pgrp = pid;
         job->bgnd = 1;
 
@@ -194,7 +194,7 @@ exec_program(char* path, char** argv, enum execflag flag) {
 
         /* interactive-use-only, see eval_node_bgnd.c's matching comment
            (job-start-banner-printed-noninteractively) */
-        if(sh->opts.monitor && sh_interactive)
+        if(job_monitor() && sh_interactive)
           job_banner(job, fd_err->w, JOB_START);
 
         TRACE(TRACE_SIG, "unblock", trace_int("sig", SIGCHLD));
@@ -206,7 +206,7 @@ exec_program(char* path, char** argv, enum execflag flag) {
         job->procs[0].pid = pid;
         job->procs[0].status = -1;
         /* see the matching comment in the X_NOWAIT branch above */
-        if(sh->opts.monitor)
+        if(job_monitor())
           job->pgrp = pid;
         job->bgnd = 0;
 
@@ -252,7 +252,7 @@ exec_program(char* path, char** argv, enum execflag flag) {
            job_fork()-based path (i.e. one that started out
            backgrounded) ever created a struct job, so a foreground
            command's stop was never recorded anywhere to resume. */
-        if(sh->opts.monitor && pid != job_pgrp) {
+        if(job_monitor() && pid != job_pgrp) {
 #if !WINDOWS_NATIVE
           if(fd_ok(job_terminal))
             tcsetpgrp(job_terminal, pid);
@@ -290,7 +290,7 @@ exec_program(char* path, char** argv, enum execflag flag) {
 
 #if !WINDOWS_NATIVE
     /* see the matching setpgid() call in the parent branch above */
-    if(sh->opts.monitor) {
+    if(job_monitor()) {
       setpgid(sh_pid, sh_pid);
 
       /* a foreground external command should own the terminal while it
@@ -316,7 +316,7 @@ exec_program(char* path, char** argv, enum execflag flag) {
 
   sh_sigrestore();
 
-  if((flag & X_NOWAIT) && !sh->opts.monitor)
+  if((flag & X_NOWAIT) && !job_monitor())
     sh_sigasync();
 
   fdtable_exec();

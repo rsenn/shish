@@ -789,8 +789,8 @@ macro(check_emscripten)
     include_directories(BEFORE ${CMAKE_CURRENT_SOURCE_DIR}/src/wasi)
     add_compile_options(-include ${CMAKE_CURRENT_SOURCE_DIR}/src/wasi/wasi_compat.h)
 
-    # only phalanx_run() and shutil still use setjmp, which needs wasm exceptions
-    if(BUILD_PHALANX_REACTOR)
+    # only harness_eval() and shutil still use setjmp, which needs wasm exceptions
+    if(BUILD_HARNESS_REACTOR)
       add_compile_options(-mllvm -wasm-enable-sjlj -mexception-handling)
       # the lowering happens at compile time; at link time clang calls -mllvm unused
       add_link_options(-lsetjmp)

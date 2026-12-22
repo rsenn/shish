@@ -18,6 +18,8 @@ static char term_inbuf[BUFFER_INSIZE];
 buffer term_input = BUFFER_INIT(0, 0, term_inbuf, sizeof(term_inbuf));
 volatile int term_reading;
 
+#ifndef NO_LINE_EDITING /* the buffer and flag above are used with no editor too */
+
 #if !WINDOWS_NATIVE
 /* runs the work sh_onsig()'s SIGCHLD handler used to do inline (see
  * BUGS: sh-onsig-async-unsafe, fixed as fixes/87) -- called from
@@ -195,3 +197,4 @@ fail:
   term_reading = 0;
   return ret;
 }
+#endif

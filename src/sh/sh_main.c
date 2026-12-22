@@ -75,7 +75,7 @@ sh_onsig(int signum) {
       /* only ask to be woken on a stop too (WUNTRACED) in interactive
          job-control mode -- see job_wait()'s matching wait_pid()/
          wait_pid_untraced() choice for why */
-      if((pid = (sh->opts.monitor ? wait_nohang_untraced : wait_nohang)(&status)) > 0)
+      if((pid = (job_monitor() ? wait_nohang_untraced : wait_nohang)(&status)) > 0)
         job_signal(pid, status);
 
 #if !WINDOWS_NATIVE
@@ -433,14 +433,14 @@ main(int argc, char** argv) {
       /* "sh -m" on a script: not interactive, but job control still hands
          the controlling terminal (found via stderr/stdout/stdin or
          /dev/tty) to foreground jobs */
-      if(sh->opts.monitor && job_terminal < 0)
+      if(job_monitor() && job_terminal < 0)
         job_terminal_init();
     }
 
     TRACE(TRACE_SH,
           "mode",
           trace_int("interactive", sh_interactive),
-          trace_int("monitor", sh->opts.monitor),
+          trace_int("monitor", job_monitor()),
           trace_int("term", have_term),
           trace_int("forced", force_interactive),
           trace_int("no_interactive", no_interactive));
@@ -523,7 +523,7 @@ main(int argc, char** argv) {
       sh_exit(2);
     }
 
-    sh_harness_run();
+    harness_run();
   } else
 #endif
     sh_loop();

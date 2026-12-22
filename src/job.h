@@ -104,6 +104,18 @@ void job_terminal_init(void);
 void job_printstatus(pid_t, int status);
 void job_update(void);
 
+/* -DNO_JOB_CONTROL keeps the process table and drops monitor mode: job_monitor() is constant, so process
+ * groups, terminal hand-over and banners compile away; "set -m" has no effect. */
+#ifdef NO_JOB_CONTROL
+#define job_monitor() 0
+#define job_banner(job, out, kind) ((void)0)
+#define job_print(job, out) ((void)0)
+#define job_foreground(job) ((void)0)
+#define job_terminal_init() ((void)0)
+#else
+#define job_monitor() (sh->opts.monitor)
+#endif
+
 static inline bool
 job_running(struct job* j) {
   for(size_t i = 0; i < j->nproc; i++)

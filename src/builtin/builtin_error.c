@@ -4,6 +4,7 @@
 #include "../builtin.h"
 #include "../fdtable.h"
 #include "../sh.h"
+#include "../program.h"
 #include "../../lib/shell.h"
 #include "../../lib/str.h"
 #include <errno.h>
@@ -112,7 +113,7 @@ builtin_invopt(char* argv[]) {
 
   if(shell_opterr == SHELL_OPTERR_VERSION) {
     buffer_puts(fd_out->w, argv[0]);
-    buffer_puts(fd_out->w, " (shish) " PACKAGE_VERSION);
+    buffer_puts(fd_out->w, " (" PROGRAM_NAME ") " PACKAGE_VERSION);
     buffer_putnlflush(fd_out->w);
     return 0;
   }

@@ -35,6 +35,15 @@ not a target. Do not add `+=`, not even as an opt-in flag, unless that changes.
 
 ---
 
+## In progress: branding, subsystem switches, file moves (2026-12-22)
+
+All done and uncommitted: `PROGRAM_NAME` / `--program-name`; `ENABLE_JOB_CONTROL`, `ENABLE_LINE_EDITING`,
+`ENABLE_HISTORY`; `src/interrupt/`; the generic AI harness in `src/harness/` (`harness_run` is the AST harness,
+`harness_eval` the reactor's entry). `ChangeLog` and `fixes/` history stays as written.
+
+Open: verify autotools after `./autogen.sh` (default, `--disable-line-editing`, all three subsystems off,
+`--enable-ast-harness --program-name=wtfsh`). CMake builds are verified.
+
 ## Work queue (session 2026-12-09)
 
 Taken in this order; each ends with BUGS entry removed, `fixes/NN`, a `tests/fixed.sh` case, ChangeLog.
@@ -1518,10 +1527,10 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
     decisions and the open points are in `doc/wasm.md`, "Interactive web demo (xterm.js): plan". Why webassembly.sh
     cannot do it: every stdin read there is a browser `prompt()`, one line at a time, no editing. Tasks in order,
     each ends with a test and a `ChangeLog` entry (host requirements, imports, line discipline, tests, shared
-    task list with quickjs and phalanx: `doc/wasi-host.md`):
+    task list with quickjs and the AI harness: `doc/wasi-host.md`):
     1. **Host core** `web/wasi-host.js` (ESM, no DOM): in-memory VFS, the WASI file imports, preopen `/`, clock,
        random, `poll_oneoff`, args/environ. Test `tests/wasi-host.js` under **Bun** (not Node.js; first check that Bun's JSC loads the module's EH form): `-c` scripts with redirects, `cd`,
-       `ls`, `mkdir`, `cat`; the same host must serve phalanx (`JS-API.md` 8.6), keep it free of shish specifics.
+       `ls`, `mkdir`, `cat`; the same host must serve the AI harness (`JS-API.md` 8.6), keep it free of shish specifics.
     2. **Terminal imports and the `-DWASI_TTY=ON` flavour** (`shish-web.wasm`, `src/wasi/wasi_tty.c`): the
        `wasi_compat.h` `tcgetattr`/`tcsetattr` stubs call `wasi_tty.*` when the flavour is on; one `dev` for
        fd 0-2 in `fd_filestat_get`. The default `shish.wasm` keeps its 28 preview1 imports (check with `wasm-objdump`).
@@ -1538,8 +1547,8 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
        (`wasm-objdump`) and who accepts it; Chrome-tools smoke test (screenshot, one command, one resize).
     8. **Publish**: add the files to `sites/shish/site.config.js` in the `rsenn` repo (the `github-pages` skill; no
        hand edit of `gh-pages`), link from `doc/wasm.md`, README and the landing page.
-    9. **Share the host with phalanx**: `phalanx/lib/wasm-bridge.js` has fds 0-2 only; switch it to
-       `wasi-host.js` and update `phalanx/doc/phalanx/JS-API.md` 8.6.
+    9. **Share the host with the AI harness**: the harness's `wasm-bridge.js` has fds 0-2 only; switch it to
+       `wasi-host.js` and update the harness's `JS-API.md` 8.6.
     Postponed: persistence (IndexedDB or OPFS), a no-SharedArrayBuffer fallback (asyncify or JSPI), Ctrl-Z, the
     No Emscripten and no xterm-pty: clang/wasi-sdk to WASI plus our own lean JS host (decided 2026-12-09,
     `doc/wasm.md` decision 1); keep `wasi-host.js` free of a run-time npm dependency (the 1000-line goal was lifted 2026-12-09,
@@ -1547,7 +1556,7 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
     implementations, decisions in `doc/wasi-host.md`); `tests/wasi-host-shish.test.js` (18 `-c` cases) and `tests/wasi-host-suite.test.js` (43 of 72 `tests/*.sh` pass on `build/wasi/shish.wasm`
     under the host; the rest need hard links, `kill`, file modes, `/proc/$$/exe`, a real `/bin/date` or the repo tree; triage: `param`,
     `builtin-read`, `builtin-sed`, `builtin-cp`, `builtin-rm`, `builtin-ls -RL` pass natively but not on wasi); done 2026-12-09: comments in `web/wasi-host.js` rewritten (block comments only, `comment-style`), blank line after every function
-    body, `/dev/zero` and `/dev/urandom`, `scripts/wasi-host-sync.sh check|sync COPY [SHISH_DIR]` for the quickjs and phalanx copies,
+    body, `/dev/zero` and `/dev/urandom`, `scripts/wasi-host-sync.sh check|sync COPY [SHISH_DIR]` for the quickjs and AI harness copies,
     the six natively-passing scripts traced (no host bug: `dup2` is missing on wasi, see `BUGS`, and modes, hard links and `/bin/ln` do not
     exist). The 1000-line goal for the host (1.6k lines) is lifted. Task 2 done 2026-12-09: `-DWASI_TTY=ON` (`cfg-wasi-web`, `build/wasi-tty/shish-web.wasm`, `tcgetattr`/`tcsetattr` in
     `src/wasi/wasi_compat.h` call `wasi_tty.*`); only those 2 imports beyond preview1, default `shish.wasm` unchanged; interactive shish

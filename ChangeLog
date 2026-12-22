@@ -1,4 +1,24 @@
 2026-12-22  Roman Senn  <roman.l.senn@gmail.com>
+   * CMakeLists.txt: the reactor is built without LTO, which broke its setjmp.
+   * src/sh, src/interrupt, src/harness: the AST harness is harness_run.c, sh_interrupt_* is the interrupt_*
+     module, and the reactor interface is the generic harness_* (-DBUILD_HARNESS_REACTOR, entry harness_eval).
+   * src/job.h, src/term*, CMake, configure.ac: ENABLE_JOB_CONTROL, ENABLE_LINE_EDITING and ENABLE_HISTORY
+     (--disable-job-control, --disable-line-editing, --disable-history) leave those parts out.
+   * src/program.h, CMakeLists.txt, configure.ac: -DPROGRAM_NAME / --program-name brands the shell.
+   * cmake/Builtins.cmake: -DENABLE_BUILTINS=LIST and -DDISABLE_BUILTINS=LIST set BUILTIN_<NAME> for builtins
+     and groups, once.
+   * configure.ac, src/Makefile.in, src/ast/Makefile.in: build src/ast, without which --enable-trace did not link.
+   * cmake/Builtin*.cmake, configure.ac: ENABLE_COMPRESSION_BUILTINS is now ENABLE_COMPRESS_BUILTINS
+     (--enable-compress-builtins).
+   * src/{history,term}/Makefile.in, configure.ac: autotools builds without history link, and "all" leaves out
+     fetch.
+   * configure.ac, src/Makefile.in, src/sh/Makefile.in, doc/building.md: configure has the switches of the CMake
+     build (--enable-/--disable-, --with-/--without- for libraries).
+   * cmake/deps/BuildZlib.cmake: wasm-ld cannot link zlib's shared library, build only the static one for WASI.
+   * cmake/WasiSdk.cmake: a wasi-sdk compiler given without its toolchain file built as Linux and failed in
+     lib/buffer; the toolchain file is now loaded for it.
+   * cmake/WasiSdk.cmake, cfg-cmake.sh, doc/wasm.md: -DCMAKE_SYSTEM_NAME=WASI finds the wasi-sdk and uses its
+     toolchain file; without /opt/wasi-sdk the newest /opt/wasi-sdk-NN is taken.
    * CMakeLists.txt, cmake/{Options,Report,libowfat}.cmake, doc/building.md: BUILD_MINIMAL (libc regex,
      -fno-builtin); ENABLE_LTO=AUTO uses LTO in optimized build types when it links; configure prints a report
      of options, libc vs in-tree code and builtins.

@@ -25,7 +25,7 @@ fd_filter_op(int fd, void* buf, size_t len, void* arg) {
   (void)len;
   b->x = st->own;
 
-  if(sh_interrupt_poll())
+  if(interrupt_poll())
     return 0;
 
   /* adopt the unit as the buffer window: consumers copy out of it once */
