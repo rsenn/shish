@@ -1,0 +1,15 @@
+diff --git a/cmake/Builtins.cmake b/cmake/Builtins.cmake
+index 6ce13b73..b70ab9cb 100644
+--- a/cmake/Builtins.cmake
++++ b/cmake/Builtins.cmake
+@@ -156,8 +156,8 @@ macro(configure_shish_builtins)
+       isin_var(WANT_BUILTIN ${BUILTIN} DEFAULT_BUILTINS)
+     endif()
+ 
+-    # POSIX-only: ownership, process table and utmp have no native Windows counterpart
+-    if(WANT_BUILTIN AND WINDOWS_NATIVE AND "${BUILTIN}" MATCHES "^(chown|chgrp|ps|skill|snice|uptime)$")
++    # POSIX-only: ownership, process table, utmp and interval timers have no native Windows counterpart
++    if(WANT_BUILTIN AND WINDOWS_NATIVE AND "${BUILTIN}" MATCHES "^(chown|chgrp|ps|skill|snice|timeout|uptime)$")
+       message(STATUS "Excluding ${BUILTIN} builtin for native Windows")
+       set(WANT_BUILTIN OFF)
+     endif()

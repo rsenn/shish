@@ -21,6 +21,10 @@ macro(configure_libowfat)
 
     add_library(libowfat STATIC ${LIBOWFAT_SOURCES} ${LIBOWFAT_HEADERS})
     set_target_properties(libowfat PROPERTIES OUTPUT_NAME owfat)
+    if(WINDOWS_NATIVE)
+      # LTO code references fork() and friends late: the linker resolves that only from ordinary archive members
+      set_target_properties(libowfat PROPERTIES INTERPROCEDURAL_OPTIMIZATION FALSE)
+    endif()
 
     set(LIBOWFAT_LIBRARY libowfat CACHE STRING "-lowfat library name" FORCE)
     set(LIBOWFAT_LIBDIR "${CMAKE_CURRENT_BINARY_DIR}" CACHE STRING "-lowfat library directory" FORCE)

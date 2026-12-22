@@ -1,0 +1,29 @@
+diff --git a/src/builtin/core/builtin_cp.c b/src/builtin/core/builtin_cp.c
+index 733cb5db..87b8d03f 100644
+--- a/src/builtin/core/builtin_cp.c
++++ b/src/builtin/core/builtin_cp.c
+@@ -490,7 +490,7 @@ cpmv_one(struct cpmv* o, const char* src, const char* dst, int top) {
+     if(have_dst)
+       unlink(dst);
+ 
+-    if(mkfifo(dst, st.st_mode & 0777) == -1) {
++    if(mknod(dst, S_IFIFO | (st.st_mode & 0777), 0) == -1) {
+       builtin_error(o->argv, (char*)dst);
+       return 1;
+     }
+diff --git a/tests/fixed.sh b/tests/fixed.sh
+index 608629c1..ffa4ed15 100755
+--- a/tests/fixed.sh
++++ b/tests/fixed.sh
+@@ -7489,4 +7489,11 @@ _sh=$(readlink /proc/$$/exe 2>/dev/null)
+ assert_equal "after" "$("$_sh" -c '(eval "a() {"; echo no); echo after' 2>/dev/null)" "(eval 'a() {') does not crash"
+ assert_less "$("$_sh" -c 'echo $(( $( <' >/dev/null 2>&1; echo $?)" 128 "an unterminated \$(( \$( < does not crash"
+ 
++## cp -R copies a fifo (made with mknod(), cosmopolitan has no mkfifo())
++_t=/tmp/shish-cpfifo-$$
++rm -rf "$_t"; mkdir -p "$_t/a" && mkfifo "$_t/a/p"
++"$_sh" -c "cp -R $_t/a $_t/b"
++assert_equal "fifo" "$(test -p "$_t/b/p" && echo fifo)" "cp -R copies a fifo as a fifo"
++rm -rf "$_t"
++
+ summary

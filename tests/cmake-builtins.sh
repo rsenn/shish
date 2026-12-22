@@ -103,6 +103,17 @@ assert_equal "1 1" "$(state grpall DIGEST) $(state grpall CAT)" "ENABLE_ALL_BUIL
 configure grpoff -DENABLE_COREUTILS_BUILTINS=ON -DBUILTIN_CAT=OFF
 assert_equal "0 1" "$(state grpoff CAT) $(state grpoff LS)" "-DBUILTIN_CAT=OFF beats a group switch"
 
+## base sets replace the default tiers
+configure px -DENABLE_POSIX_BUILTINS=ON
+assert_equal "1 1 1 0 0 0" "$(state px CD) $(state px KILL) $(state px TRUE) $(state px ECHO) $(state px PRINTF) $(state px HISTORY)" \
+  "-DENABLE_POSIX_BUILTINS=ON enables the POSIX shell builtins only"
+configure mi -DENABLE_MINIMAL_BUILTINS=ON
+assert_equal "1 0 0 0 0" "$(state mi CD) $(state mi KILL) $(state mi PWD) $(state mi TRUE) $(state mi ECHO)" \
+  "-DENABLE_MINIMAL_BUILTINS=ON leaves out the builtins that are a program in /bin"
+configure mi -DBUILTIN_ECHO=ON -DENABLE_TEXTUTILS_BUILTINS=ON
+assert_equal "1 1 0" "$(state mi ECHO) $(state mi SED) $(state mi KILL)" \
+  "BUILTIN_<NAME> and groups add to a base set"
+
 cd / && rm -rf "$TESTDIR"
 
 summary

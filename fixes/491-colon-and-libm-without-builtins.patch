@@ -1,0 +1,66 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 51375c70..6e03796b 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -84,12 +84,8 @@ if(BUILTIN_DIGEST)
+   configure_digest_builtin()
+ endif()
+ 
+-if(BUILTIN_AWK OR BUILTIN_EXPR)
+-  check_libmath(MATH_LIBRARY)
+-else()
+-  unset(MATH_LIBRARY)
+-  unset(MATH_LIBRARY CACHE)
+-endif()
++# "**" in $(( )) needs pow(), whatever builtins are on
++check_libmath(MATH_LIBRARY)
+ 
+ check_includes_def(alloca.h fcntl.h glob.h inttypes.h signal.h stdint.h sys/stat.h sys/types.h sys/wait.h unistd.h)
+ 
+diff --git a/src/builtin/builtin_table.c b/src/builtin/builtin_table.c
+index 1f47c045..519e3753 100644
+--- a/src/builtin/builtin_table.c
++++ b/src/builtin/builtin_table.c
+@@ -297,9 +297,7 @@ struct builtin_cmd builtin_table[] = {
+ #if BUILTIN_SOURCE
+     {".", &builtin_source, B_SPECIAL, "file [arguments]", help_source},
+ #endif
+-#if BUILTIN_TRUE
+     {":", &builtin_true, B_SPECIAL, "", help_true},
+-#endif
+ #if BUILTIN_ALIAS
+     {"alias", &builtin_alias, B_DEFAULT, "[-p] [name[=value] ...]", help_alias},
+ #endif
+diff --git a/src/builtin/core/builtin_true.c b/src/builtin/builtin_true.c
+similarity index 85%
+rename from src/builtin/core/builtin_true.c
+rename to src/builtin/builtin_true.c
+index 5c0013da..bf3f7d9a 100644
+--- a/src/builtin/core/builtin_true.c
++++ b/src/builtin/builtin_true.c
+@@ -1,7 +1,5 @@
+ #include "builtin_config.h"
+ 
+-#if BUILTIN_TRUE
+-
+ /* return exit status 0
+  * ----------------------------------------------------------------------- */
+ const char help_true[] = "    Do nothing, successfully (always exits 0).\n";
+@@ -10,4 +8,3 @@ int
+ builtin_true(int argc, char* argv[]) {
+   return 0;
+ }
+-#endif /* BUILTIN_TRUE */
+diff --git a/src/builtin/builtins.map b/src/builtin/builtins.map
+index 94e631c4..7a9ee685 100644
+--- a/src/builtin/builtins.map
++++ b/src/builtin/builtins.map
+@@ -99,7 +99,7 @@ touch       core/builtin_touch.c            x   -
+ trap        builtin_trap.c                  m   -
+ tar         filter/builtin_tar.c            x   -
+ tr          filter/builtin_tr.c             x   -
+-true        core/builtin_true.c             d   -
++true        builtin_true.c                  d   -   keep
+ type        builtin_type.c                  m   -
+ ulimit      builtin_ulimit.c                m   -
+ umask       builtin_umask.c                 m   -

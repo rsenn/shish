@@ -208,3 +208,7 @@
   cat /dev/urandom | sed s/a/b/ | head -c 5
 - wasm: deep nesting traps with "memory access out of bounds" (64 KiB default stack):
   f() { [ $1 -gt 0 ] && { (f $(($1-1))); return; }; }; f 8
+- cosmopolitan: "cp -R" cannot copy a fifo, its mknod() fails:
+  mkfifo a/p; shish -c 'cp -R a b'                 # cp: b/p: Function not implemented
+- wasi: a build with -DENABLE_TRACE=ON does not compile, wasi-libc has no getppid():
+  . ./cfg-cmake.sh; cfg-wasi -DENABLE_TRACE=ON; cmake --build build/wasi      # src/sh/sh_main.c:177

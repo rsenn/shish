@@ -96,6 +96,21 @@ out is linked in.
 With autotools, the same choice is
 `./configure --enable-builtins="cat mkdir rm"`.
 
+### Base sets
+
+These replace the default set, CMake only:
+
+| Switch | builtins |
+|---|---|
+| `ENABLE_POSIX_BUILTINS` | what the POSIX Shell Command Language calls built-in: `. : alias bg break cd command continue eval exec exit export false fc fg getopts hash jobs kill pwd read readonly return set shift times trap true type ulimit umask unalias unset wait` (and `source`) |
+| `ENABLE_MINIMAL_BUILTINS` | the same without `false kill pwd true`, which are also programs in `/bin` |
+
+- `echo`, `printf`, `test` and `[` are utilities, not shell builtins, so neither set has them. Without them a
+  script runs the `/bin` program; add one with `-DBUILTIN_ECHO=ON`.
+- `newgrp` is not implemented. `:` is built in every configuration.
+- Group switches and `BUILTIN_<NAME>` add to a base set; `ENABLE_ALL_BUILTINS` overrides it, and
+  `ENABLE_MINIMAL_BUILTINS` overrides `ENABLE_POSIX_BUILTINS`. Debug builds still have `dump`.
+
 ### Group templates
 
 Package-shaped sets of the extra builtins (`cmake/BuiltinGroups.cmake`, mirrored in `configure.ac`):

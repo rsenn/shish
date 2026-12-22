@@ -111,6 +111,22 @@ macro(configure_shish_builtins)
   option(ENABLE_COMPRESSION_BUILTINS "Build compress and uncompress" OFF)
   option(ENABLE_ARCHIVER_BUILTINS "Build tar" OFF)
 
+  option(ENABLE_POSIX_BUILTINS "Build only the POSIX shell builtins (plus any group)" OFF)
+  option(ENABLE_MINIMAL_BUILTINS "Build only the POSIX shell builtins without a /bin program" OFF)
+
+  set(BASE "")
+  if(ENABLE_MINIMAL_BUILTINS)
+    set(BASE MINIMAL)
+  elseif(ENABLE_POSIX_BUILTINS)
+    set(BASE POSIX)
+  endif()
+
+  if(ENABLE_ALL_BUILTINS AND BASE)
+    message(WARNING "ENABLE_ALL_BUILTINS=ON overrides ENABLE_${BASE}_BUILTINS")
+  elseif(ENABLE_MINIMAL_BUILTINS AND ENABLE_POSIX_BUILTINS)
+    message(WARNING "ENABLE_MINIMAL_BUILTINS=ON overrides ENABLE_POSIX_BUILTINS")
+  endif()
+
   set(GROUP_BUILTINS "")
   set(GROUPS_ON "")
   foreach(GROUP ${BUILTIN_GROUPS})
@@ -151,13 +167,15 @@ macro(configure_shish_builtins)
       set(WANT_BUILTIN ON)
     elseif(BUILD_DEBUG AND "${BUILTIN}" STREQUAL "dump")
       set(WANT_BUILTIN ON)
+    elseif(BASE)
+      isin_var(WANT_BUILTIN ${BUILTIN} BUILTIN_BASE_${BASE})
     else()
       #isin_list(WANT_BUILTIN ${BUILTIN} ${DEFAULT_BUILTINS})
       isin_var(WANT_BUILTIN ${BUILTIN} DEFAULT_BUILTINS)
     endif()
 
-    # POSIX-only: ownership, process table and utmp have no native Windows counterpart
-    if(WANT_BUILTIN AND WINDOWS_NATIVE AND "${BUILTIN}" MATCHES "^(chown|chgrp|ps|skill|snice|uptime)$")
+    # POSIX-only: ownership, process table, utmp and interval timers have no native Windows counterpart
+    if(WANT_BUILTIN AND WINDOWS_NATIVE AND "${BUILTIN}" MATCHES "^(chown|chgrp|ps|skill|snice|timeout|uptime)$")
       message(STATUS "Excluding ${BUILTIN} builtin for native Windows")
       set(WANT_BUILTIN OFF)
     endif()
@@ -235,22 +253,4 @@ macro(configure_shish_builtins)
     PROPERTIES 
     COMPILE_DEFINITIONS HAVE_BUILTIN_CONFIG_H
   )
-
-  list(SORT BUILTINS_ENABLED)
-  list(SORT BUILTINS_DISABLED)
-
-  string(REPLACE ";" " " BUILTINS_ENABLED "${BUILTINS_ENABLED}")
-  string(REPLACE ";" " " BUILTINS_DISABLED "${BUILTINS_DISABLED}")
-
-  get_columns(MAX_COLUMNS)
-
-  make_list(BUILTINS_ENABLED_LIST ${MAX_COLUMNS} ${BUILTINS_ENABLED})
-
-  message(STATUS "Enabled builtins: ${BUILTINS_ENABLED_LIST}")
-
-  if(BUILTINS_DISABLED)
-    make_list(BUILTINS_DISABLED_LIST ${MAX_COLUMNS} ${BUILTINS_DISABLED})
-    message(STATUS "Disabled builtins: ${BUILTINS_DISABLED}")
-  endif()
-
 endmacro()

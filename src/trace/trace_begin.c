@@ -13,8 +13,10 @@
 #if WINDOWS_NATIVE
 #include <io.h>
 #include <fcntl.h>
+#include <windows.h>
 #else
 #include <fcntl.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 
@@ -40,7 +42,7 @@ static const char* const trace_names[TRACE_NMODULES] = {
 static char trace_buf[TRACE_LINE];
 static size_t trace_len;
 static const char *trace_tail, *trace_module_name;
-static int trace_first, trace_saved_errno, trace_out = -2, trace_init_done;
+static int trace_first, trace_saved_errno, trace_out = -2, trace_init_done, trace_time;
 static unsigned int trace_mask;
 
 /* "exec,fd,-job" -> bit mask; "all" selects everything */
@@ -88,6 +90,12 @@ trace_setup(void) {
 
   trace_parse(sel);
 
+  {
+    const char* t = getenv("SHISH_TRACE_TIME");
+
+    trace_time = t && *t && str_diff(t, "0");
+  }
+
   if(file && !str_diff(file, "-")) {
     trace_out = 2;
   } else {
@@ -107,6 +115,33 @@ trace_setup(void) {
 #endif
     trace_out = fd;
   }
+}
+
+/* " t=SEC.USEC", monotonic and absolute, so that all processes of a tree share it */
+static void
+trace_stamp(void) {
+  unsigned long sec, usec;
+  char num[32];
+
+#if WINDOWS_NATIVE
+  ULONGLONG ms = GetTickCount64();
+
+  sec = (unsigned long)(ms / 1000);
+  usec = (unsigned long)(ms % 1000) * 1000;
+#else
+  struct timespec ts;
+
+  if(clock_gettime(CLOCK_MONOTONIC, &ts))
+    return;
+
+  sec = (unsigned long)ts.tv_sec;
+  usec = (unsigned long)(ts.tv_nsec / 1000);
+#endif
+
+  trace_put(" t=", 3);
+  trace_put(num, fmt_ulong(num, sec));
+  trace_put(".", 1);
+  trace_put(num, fmt_ulong0(num, usec, 6));
 }
 
 int
@@ -137,6 +172,8 @@ trace_begin(enum trace_module mod, const char* event, const char* open, const ch
   trace_put(":", 1);
   n = fmt_ulong(num, eval_depth());
   trace_put(num, n);
+  if(trace_time)
+    trace_stamp();
   trace_put("] ", 2);
   trace_put(trace_module_name, str_len(trace_module_name));
   trace_put(".", 1);

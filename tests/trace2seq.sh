@@ -37,5 +37,18 @@ assert_equal sequenceDiagram "$X" "-s starts a Mermaid sequenceDiagram"
 X=$("$TOOL" -c no.such.event "$LOG")
 assert_equal 0 "$X" "an event that never happened counts 0"
 
+## SHISH_TRACE_TIME=1 stamps every line; the log may be a pipe given as /proc/self/fd/N
+: >"$LOG"
+SHISH_TRACE=exec,sh SHISH_TRACE_TIME=1 SHISH_TRACE_FILE=/proc/self/fd/3 "$SELF" -c 'echo hi | /bin/cat' 3>&1 >/dev/null | cat >"$LOG"
+
+X=$(grep -c . "$LOG")
+assert_greater "$X" 0 "the trace arrives through a pipe"
+X=$(grep -cvE '^\[[0-9]+:[0-9]+ t=[0-9]+\.[0-9]{6}\] ' "$LOG")
+assert_equal 0 "$X" "every line carries a timestamp"
+X=$("$TOOL" -c exec.program.execve "$LOG")
+assert_equal 1 "$X" "trace2seq reads stamped lines"
+X=$("$TOOL" -s "$LOG" | grep -c ': +[0-9.]*s fork')
+assert_equal 2 "$X" "-s labels the forks with their time"
+
 rm -f "$LOG"
 summary

@@ -40,6 +40,7 @@ Two environment variables, read once when the first event is about to be written
 |---|---|
 | `SHISH_TRACE=exec,fd` | the modules to trace. `all` selects every module, `-name` removes one (`all,-parse`). Unset or empty: no tracing. |
 | `SHISH_TRACE_FILE=path` | where the lines go. Default `trace.log` in the current directory; `-` is standard error. |
+| `SHISH_TRACE_TIME=1` | adds a timestamp to every line. Unset or `0`: none. |
 
 ```sh
 rm -f trace.log
@@ -55,6 +56,8 @@ SHISH_TRACE=exec,fdtable build/x86_64-linux-gnu/shish -c 'echo hi | /bin/cat'
   use `SHISH_TRACE_FILE=-` when the script under test redirects standard error.
 - One event is one `write(2)` of at most 8192 bytes; a longer line ends in `~`. `errno` is
   preserved across an event.
+- A pipe works as the log: a FIFO, or `/proc/self/fd/N` for an inherited descriptor (Linux). Opening a
+  FIFO waits for its reader, and writing to a pipe whose reader has gone raises `SIGPIPE`.
 
 ## Reading a trace
 
@@ -63,6 +66,9 @@ SHISH_TRACE=exec,fdtable build/x86_64-linux-gnu/shish -c 'echo hi | /bin/cat'
 [2100940:1] fdtable.gap => r=-3                              its result
 [2100940:1] fdtable.exec.fds { 0="/dev/null", 3="pipe:[5184717]" }   a snapshot of state
 ```
+
+With `SHISH_TRACE_TIME=1` the prefix is `[pid:depth t=12345.678901]`: seconds of `CLOCK_MONOTONIC`, comparable
+between all processes. Events queued in a signal handler carry the time they were printed, not raised.
 
 Each line starts with `[pid:depth]`, then `module.event`, then the payload:
 
@@ -212,7 +218,7 @@ disturbs them least, so compare a run with and without `strace`.
 ```sh
 tools/trace2seq trace.log            # process tree: who forked whom, what each pid exec'd, how it exited
 tools/trace2seq -c EVENT trace.log   # number of lines of one event, e.g. exec.program.execve
-tools/trace2seq -s trace.log         # Mermaid sequence diagram of forks, execs and exits
+tools/trace2seq -s trace.log         # Mermaid sequence diagram of forks, execs and exits (with times, if stamped)
 ```
 
 ```

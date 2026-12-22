@@ -1,6 +1,8 @@
 #ifndef TRACE_H
 #define TRACE_H
 
+#include "../lib/typedefs.h"
+
 /* Evaluator trace: one event per line, written with a single write(2).
  *
  *   [pid:depth] mod.event(k=v, ...)       TRACE()         a call / operation
@@ -11,6 +13,7 @@
  *
  *   SHISH_TRACE=exec,fd   modules to trace; "all", or "-name" to exclude
  *   SHISH_TRACE_FILE=f    default "trace.log" (O_APPEND); "-" is stderr
+ *   SHISH_TRACE_TIME=1    "[pid:depth t=SEC.USEC]", CLOCK_MONOTONIC
  *
  * Without ENABLE_TRACE every macro below expands to nothing.
  * ----------------------------------------------------------------------- */
@@ -52,7 +55,7 @@ int trace_begin(enum trace_module mod, const char* event, const char* open, cons
 void trace_end(void);
 
 /* line builder internals, used by the value writers */
-void trace_put(const char* s, unsigned long n);
+void trace_put(const char* s, size_t n);
 void trace_key(const char* key);
 int trace_is_fd(int fd);
 

@@ -99,7 +99,7 @@ touch       core/builtin_touch.c            x   -
 trap        builtin_trap.c                  m   -
 tar         filter/builtin_tar.c            x   -
 tr          filter/builtin_tr.c             x   -
-true        core/builtin_true.c             d   -
+true        builtin_true.c                  d   -   keep
 type        builtin_type.c                  m   -
 ulimit      builtin_ulimit.c                m   -
 umask       builtin_umask.c                 m   -

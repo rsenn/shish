@@ -77,7 +77,8 @@ to build it on. Every job runs synchronously in the foreground instead
 |---|---|---|
 | `CMAKE_BUILD_TYPE` | `MinSizeRel` | any `*Deb*` value also sets `BUILD_DEBUG=ON` |
 | `LINK_STATIC` | `OFF` | static-link both programs |
-| `ENABLE_LTO` | `OFF` | link-time optimisation |
+| `ENABLE_LTO` | `AUTO` | link-time optimisation; `AUTO`: on for `MinSizeRel`, `Release`, `RelWithDebInfo` and `BUILD_MINIMAL`, if the toolchain can link it |
+| `BUILD_MINIMAL` | `OFF` | smallest dynamically linked binary: libc regex, `-fno-builtin`, LTO; builtins are chosen separately |
 | `WARN_WERROR` | `OFF` | warnings are errors |
 | `USE_EFENCE` | `OFF` | link Electric Fence (debug builds) |
 | `BUILD_SHFORMAT` | `ON` | build the pretty-printer |

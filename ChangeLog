@@ -1,4 +1,17 @@
 2026-12-22  Roman Senn  <roman.l.senn@gmail.com>
+   * CMakeLists.txt, cmake/{Options,Report,libowfat}.cmake, doc/building.md: BUILD_MINIMAL (libc regex,
+     -fno-builtin); ENABLE_LTO=AUTO uses LTO in optimized build types when it links; configure prints a report
+     of options, libc vs in-tree code and builtins.
+   * src/trace/trace_begin.c, tools/trace2seq: SHISH_TRACE_TIME=1 puts a CLOCK_MONOTONIC timestamp on every trace
+     line.
+   * CMakeLists.txt, src/builtin/*: without awk and expr the link failed on pow(), and without "true" there was no
+     ":" (fixes/491).
+   * cmake/Builtins*.cmake, doc/builtins.md, tests/cmake-builtins.sh: ENABLE_POSIX_BUILTINS and
+     ENABLE_MINIMAL_BUILTINS replace the default builtin set; ":" no longer depends on BUILTIN_TRUE.
+   * cmake/Builtins.cmake: the "timeout" builtin is left out of native Windows builds, which have no setitimer()
+     (fixes/490).
+   * src/builtin/core/builtin_cp.c: the Cosmopolitan build failed on mkfifo(), which it lacks; "cp -R" makes fifos
+     with mknod() (fixes/489).
    * TODO.md: requirement for builtin scheduling through the buffer op, so non-filter builtins at either end of a
      chain need no fork; a lone "cat file" writes in small pieces and takes Ctrl-C and Ctrl-Z like a child; "%N" serves as its virtual PID, with virtual signals.
    * doc/builtins-async.md: plans and comparison of the ways to suspend unmodified builtins (native stacks,

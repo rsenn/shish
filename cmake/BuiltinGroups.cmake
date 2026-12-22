@@ -22,4 +22,15 @@ set(BUILTIN_GROUP_HARNESS ${BUILTIN_GROUP_COREUTILS} ${BUILTIN_GROUP_TEXTUTILS} 
 set(BUILTIN_GROUP_COMPRESSION compress uncompress)
 set(BUILTIN_GROUP_ARCHIVER tar)
 
+# Base sets: they replace the default tiers instead of adding to them.
+#
+#   POSIX    what the POSIX Shell Command Language calls built-in: special and intrinsic utilities,
+#            plus false, pwd and true (":" is always there, "." comes with "source")
+#   MINIMAL  POSIX minus the ones that are also a program in /bin: false kill pwd true
+set(BUILTIN_BASE_POSIX
+    alias break cd command continue eval exec exit export false fc getopts hash jobs kill pwd read readonly return
+    set shift source times trap true type ulimit umask unset wait)
+set(BUILTIN_BASE_MINIMAL ${BUILTIN_BASE_POSIX})
+list(REMOVE_ITEM BUILTIN_BASE_MINIMAL false kill pwd true)
+
 set(BUILTIN_GROUPS COREUTILS TEXTUTILS PROCPS HARNESS COMPRESSION ARCHIVER)

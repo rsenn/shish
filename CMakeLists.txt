@@ -73,6 +73,7 @@ option_debug_mode()
 option_trace()
 option_link_static()
 option_link_time_optimization()
+option_build_minimal()
 
 include(cmake/Builtins.cmake)
 
@@ -84,12 +85,8 @@ if(BUILTIN_DIGEST)
   configure_digest_builtin()
 endif()
 
-if(BUILTIN_AWK OR BUILTIN_EXPR)
-  check_libmath(MATH_LIBRARY)
-else()
-  unset(MATH_LIBRARY)
-  unset(MATH_LIBRARY CACHE)
-endif()
+# "**" in $(( )) needs pow(), whatever builtins are on
+check_libmath(MATH_LIBRARY)
 
 check_includes_def(alloca.h fcntl.h glob.h inttypes.h signal.h stdint.h sys/stat.h sys/types.h sys/wait.h unistd.h)
 
@@ -139,7 +136,9 @@ list(REMOVE_ITEM LIBTEXT_SOURCES ${BUILTIN_MANAGED})
 # regular-expression backend of grep, find -regex and expr: text/dfa (in-tree, no libc regex dependency) by default,
 # or the system's <regex.h> if this is turned on.
 option(USE_SYSTEM_REGEX "Use the system's regex.h for grep, find and expr instead of text/dfa" OFF)
-if(USE_SYSTEM_REGEX)
+if(USE_SYSTEM_REGEX OR (BUILD_MINIMAL AND NOT LINK_STATIC))
+  set(USE_REGEX_LIBC TRUE)
+  set(USE_SYSTEM_REGEX ON) # for the report
   add_compile_definitions(USE_SYSTEM_REGEX=1)
 endif()
  
@@ -521,3 +520,6 @@ if(DPKG_EXECUTABLE AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_CROSSCOM
 endif()
 
 include(CPack)
+
+include(cmake/Report.cmake)
+print_report()

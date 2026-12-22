@@ -17,22 +17,57 @@ endmacro()
 #
 # option_link_time_optimization
 #
+# AUTO: on for MinSizeRel, Release, RelWithDebInfo and BUILD_MINIMAL, where an LTO build links.
+# The check links a static library into a program, as the build itself does.
+#
 macro(option_link_time_optimization)
-  check_c_compiler_flag("-flto" F_LTO)
+  set(ENABLE_LTO "AUTO" CACHE STRING "Link-time optimization: ON, OFF or AUTO (optimized build types)")
+  set_property(CACHE ENABLE_LTO PROPERTY STRINGS AUTO ON OFF)
 
-  if(F_LTO)
-    option(ENABLE_LTO "Enable link-time optimization" OFF)
+  set(USE_LTO ${ENABLE_LTO})
+  if("${ENABLE_LTO}" STREQUAL "AUTO")
+    if(BUILD_MINIMAL OR "${CMAKE_BUILD_TYPE}" MATCHES "^(MinSizeRel|Release|RelWithDebInfo)$")
+      set(USE_LTO ON)
+    else()
+      set(USE_LTO OFF)
+    endif()
   endif()
 
-  if(ENABLE_LTO)
-    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -flto")
-    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -flto")
+  if(USE_LTO)
+    cmake_policy(SET CMP0069 NEW)
+    include(CheckIPOSupported)
+    check_ipo_supported(RESULT LTO_SUPPORTED OUTPUT LTO_ERROR LANGUAGES C)
+
+    if(LTO_SUPPORTED)
+      set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
+    else()
+      message(STATUS "Link-time optimization does not link with this toolchain")
+      set(USE_LTO OFF)
+    endif()
   endif()
 endmacro()
 
+#
+# option_build_minimal
+#
+# Smallest dynamically linked binary: libc where it has the function, no compiler builtins (LTO: see above).
+# Which builtins are compiled in is chosen separately (ENABLE_MINIMAL_BUILTINS).
+#
+macro(option_build_minimal)
+  option(BUILD_MINIMAL "Optimize for size: use libc, no compiler builtins, LTO" OFF)
+
+  if(BUILD_MINIMAL)
+    if(LINK_STATIC)
+      message(WARNING "BUILD_MINIMAL uses the shared libc: LINK_STATIC=ON works against it")
+    endif()
+
+    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fno-builtin")
+  endif()
+endmacro()
 
 #
 # option_debug_mode
+#
 #
 macro(option_debug_mode)
   option(BUILD_DEBUG "Build in debug mode" OFF)

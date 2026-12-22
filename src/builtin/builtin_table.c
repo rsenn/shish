@@ -297,9 +297,7 @@ struct builtin_cmd builtin_table[] = {
 #if BUILTIN_SOURCE
     {".", &builtin_source, B_SPECIAL, "file [arguments]", help_source},
 #endif
-#if BUILTIN_TRUE
     {":", &builtin_true, B_SPECIAL, "", help_true},
-#endif
 #if BUILTIN_ALIAS
     {"alias", &builtin_alias, B_DEFAULT, "[-p] [name[=value] ...]", help_alias},
 #endif

@@ -490,7 +490,7 @@ cpmv_one(struct cpmv* o, const char* src, const char* dst, int top) {
     if(have_dst)
       unlink(dst);
 
-    if(mkfifo(dst, st.st_mode & 0777) == -1) {
+    if(mknod(dst, S_IFIFO | (st.st_mode & 0777), 0) == -1) {
       builtin_error(o->argv, (char*)dst);
       return 1;
     }

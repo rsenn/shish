@@ -7489,4 +7489,17 @@ _sh=$(readlink /proc/$$/exe 2>/dev/null)
 assert_equal "after" "$("$_sh" -c '(eval "a() {"; echo no); echo after' 2>/dev/null)" "(eval 'a() {') does not crash"
 assert_less "$("$_sh" -c 'echo $(( $( <' >/dev/null 2>&1; echo $?)" 128 "an unterminated \$(( \$( < does not crash"
 
+## cp -R copies a fifo (made with mknod(), cosmopolitan has no mkfifo())
+_t=/tmp/shish-cpfifo-$$
+rm -rf "$_t"; mkdir -p "$_t/a" && mkfifo "$_t/a/p"
+"$_sh" -c "cp -R $_t/a $_t/b"
+assert_equal "fifo" "$(test -p "$_t/b/p" && echo fifo)" "cp -R copies a fifo as a fifo"
+rm -rf "$_t"
+
+## timeout is left out of native Windows builds (no setitimer()/SIGALRM): a configure-time fix, verified
+## by building with cfg-mingw64, so there is nothing to assert here
+
+## ":" without BUILTIN_TRUE, and libm without awk/expr: configure-time fixes, checked by building with
+## -DENABLE_MINIMAL_BUILTINS=ON (the switch itself is tested in tests/cmake-builtins.sh)
+
 summary

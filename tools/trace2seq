@@ -5,7 +5,8 @@
 #                           exec'd, how it exited      (FILE default: trace.log, - = stdin)
 #   trace2seq -c EVENT [FILE]   number of lines whose event is EVENT
 #                           (e.g. "sh.forked", "exec.program.execve")
-#   trace2seq -s [FILE]     Mermaid sequenceDiagram: forks, execs and exits in log order
+#   trace2seq -s [FILE]     Mermaid sequenceDiagram: forks, execs and exits in log order,
+#                           labelled with "+SECONDS" if the log has SHISH_TRACE_TIME stamps
 #
 # Needs SHISH_TRACE to include exec and sh (SHISH_TRACE=exec,sh,eval).
 #
@@ -35,7 +36,14 @@ function show(p, ind,   k, n, kids) {
   printf "%spid %s %s%s\n", ind, p, (p in prog ? "exec " prog[p] : "shell"), (p in code ? " exit=" code[p] : "")
   for(k = 1; k <= nk[p]; k++) show(kid[p, k], ind "  ")
 }
-/^\[[0-9]+:[0-9]+\] / {
+/^\[[0-9]+:[0-9]+( t=[0-9]+\.[0-9]+)?\] / {
+  at = ""
+  if(match($0, / t=[0-9]+\.[0-9]+\]/)) {        # SHISH_TRACE_TIME=1
+    t = substr($0, RSTART + 3, RLENGTH - 4) + 0
+    if(t0 == "") t0 = t
+    at = sprintf("+%.6fs ", t - t0)
+    sub(/ t=[0-9]+\.[0-9]+\]/, "]")
+  }
   pid = $1; sub(/^\[/, "", pid); sub(/:.*/, "", pid)
   ev = $2; sub(/\(.*/, "", ev); sub(/ .*/, "", ev)
   args = $0; sub(/^[^(]*\(/, "", args)
@@ -44,20 +52,20 @@ function show(p, ind,   k, n, kids) {
   if(ev == "sh.forked") {
     o = arg(args, "old"); w = arg(args, "new")
     parent[w] = o; kid[o, ++nk[o]] = w
-    line[++nl] = "  p" o "->>p" w ": fork"
+    line[++nl] = "  p" o "->>p" w ": " at "fork"
     if(!(w in seen)) { seen[w] = 1; order[++np] = w }
   }
   else if(ev == "exec.program.execve") {
     prog[pid] = arg(args, "path") " " arg(args, "argv")
-    line[++nl] = "  Note over p" pid ": exec " arg(args, "path")
+    line[++nl] = "  Note over p" pid ": " at "exec " arg(args, "path")
   }
   else if(ev == "sh.exit" && !(pid in code)) {
     code[pid] = arg(args, "code")
-    line[++nl] = "  Note over p" pid ": exit " code[pid]
+    line[++nl] = "  Note over p" pid ": " at "exit " code[pid]
   }
   else if(ev == "exec.program.status") {
     code[arg(args, "pid")] = arg(args, "exit")
-    line[++nl] = "  Note over p" arg(args, "pid") ": exit " arg(args, "exit")
+    line[++nl] = "  Note over p" arg(args, "pid") ": " at "exit " arg(args, "exit")
   }
 }
 END {
