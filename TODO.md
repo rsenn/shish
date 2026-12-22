@@ -904,6 +904,63 @@ Open:
   chaining first and fall back to full materialization only when the chain is not entirely steppable
   builtins. It does not attempt chaining yet.
 
+### Cooperative pipelines: every builtin streaming, without fork() (plan)
+
+State (checked 2026-12-22):
+
+- chaining needs every non-last stage to be a filter builtin with literal argv: `cat "$f" | head` forks;
+- `!HAVE_FORK`/WASI never chains: each stage's whole output is buffered;
+- `sed`'s step runs the whole input on its first call (`yes | sed ... | head` cannot end);
+- `sort` has to collect everything; the other filters stream;
+- `awk`, `tee`, `echo`, `printf`, `find`, `ls` and the rest are not filters.
+
+Steps, in order:
+
+1. `sed_step`: one input line per call (`text/sed` needs a resumable run).
+2. Let `eval_pipeline_sequential()` chain the steppable prefix and the last stage.
+3. Chain words with expansions: expand in pipeline order, decline on `$( )` and side effects.
+4. `awk` and `tee` as streaming filters; `filter_eager` (below) for finite producers.
+5. Poll Ctrl-C in the step loop, so an endless chain can be stopped.
+6. Open: compound commands, functions and external commands as stages. The evaluator recurses on
+   the C stack, so suspending a stage needs a resumable evaluator or one stack per stage
+   (wasm has neither without asyncify). Until then they stay buffered without fork().
+
+### Fewest forks (plan)
+
+Goal: the minimum the OS forces. A fork only to start an external program, and not even then
+when the shell has nothing left to do afterwards (exec). Builtins, functions, compound commands,
+pipelines of them and "&" jobs of them never fork.
+
+Forks counted with strace, static build with all builtins (2026-12-22):
+
+| command | now | goal | why it forks now |
+|---|---|---|---|
+| `shish -c /bin/true` | 1 | 0 | the last command is not exec'ed |
+| `echo a \| cat`, `echo a \| while read x; do :; done` | 1 | 0 | `echo` is not a filter |
+| `cat $v \| grep x`, `f \| grep x` | 1 | 0 | only literal words and builtins chain |
+| `cat f \| { read a; }` | 2 | 0 | chain pump (double fork) for a compound last stage |
+| `cat f \| /bin/cat` | 3 | 1 | double-forked pump plus the command |
+
+Without a fork (order of work, each keeps the fork path as the fallback until it is complete):
+
+1. Exec the tail command of `-c`, a script and a forked stage when no trap, job or redirection
+   scope needs the shell afterwards.
+2. External last stage: start it, then let the shell pump the chain itself and wait.
+3. Every builtin a filter: `echo`/`printf` and finite producers eager, `sed`, `awk`, `tee` stepping.
+4. Chain words with expansions, redirections and assignments per stage.
+5. Cooperative tasks: a stage that is a compound command, a function or a non-filter builtin runs
+   as its own task, switched when a pipe buffer is empty or full. This needs a resumable
+   evaluator (explicit frame stack, no recursion in C) so it also works in wasm; a stack per task
+   would only work natively. The largest item: design it first, it covers 6 and 7 too.
+6. External command in the middle of a chain: fork only the program; the scheduler moves the data
+   between it and the in-process stages.
+7. "&" of builtins and functions: a task, run while the shell waits or reads input. "$!", `wait`,
+   `kill` and `jobs` need a job without a pid; a job that execs or must outlive the shell forks.
+
+Each step gets a test that counts forks (`SHISH_TRACE=job,exec,eval`), so they cannot creep back.
+What a task must not share with its neighbours (variables, cwd, traps, fds) is what subshells
+already snapshot and restore; a task switch has to swap it, which is part of the step 5 design.
+
 ### Which builtins would benefit from being a filter (2026-09-27)
 
 Filter-capable today: `cat`, `grep`, `sed`, `sort`, `head`, `tail`, `uniq`, `cut`, `nl`, `tr`, `paste` and the compress/uncompress family. A chain needs *every* non-last stage to be one (the last
@@ -1412,11 +1469,8 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
   (`--experimental-wasm-exnref`): 18 of 34 `tests/*.sh` pass unmodified,
   the rest need fork/external commands or job control. Open:
   - **webassembly.sh works** (Chrome 152, upload via `wapm upload`,
-    2026-09-19). The module needs WebAssembly exception handling
-    (`exnref`; wasi-sdk 34 no longer emits the legacy opcodes); an older
-    browser lacking it cannot load the module — the fallback would be a
-    build without EH, i.e. replacing the `setjmp` unwinding in
-    `src/eval/` (design-sized). The interactive prompt there is untried.
+    2026-09-19). The module needs no WebAssembly exception
+    handling (only the reactor build does). The interactive prompt there is untried.
   - **Web demo: a fully interactive shish on a page with xterm.js (designed 2026-12-09, not started).** Design, the
     decisions and the open points are in `doc/wasm.md`, "Interactive web demo (xterm.js): plan". Why webassembly.sh
     cannot do it: every stdin read there is a browser `prompt()`, one line at a time, no editing. Tasks in order,
@@ -2313,14 +2367,6 @@ in this section.
 - The transform edits the tree, not the text; `sh_splice()` is exposed but unused by the mode (a command node has
   no byte range of its own).
 - No autotools wiring (`configure.ac`, `src/Makefile.in`).
-
-## Evaluate without setjmp/longjmp (study only)
-
-`doc/proposal-no-setjmp.md`: a pending-jump state replaces the 7 `setjmp` sites and the 5 producers
-(`break`, `continue`, `return`, `exit`/`sh_exit`, parse errors). Decision so far: keep setjmp. Open
-question that decides whether it is worth doing: do wasm3/WAMR in-process runs matter, or is the
-native subprocess (and Bun/Node for the wasm) enough? A final-EH (exnref) build is the cheap
-alternative to try first.
 
 ## Interrupt handler for builtins (Ctrl-C, SIGINT emulation)
 
