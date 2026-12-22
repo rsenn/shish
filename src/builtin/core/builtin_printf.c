@@ -11,7 +11,6 @@
 #include "../../../lib/uint64.h"
 #include "../../../lib/alloc.h"
 #include <errno.h>
-#include <stdio.h>  /* snprintf */
 #include <stdlib.h> /* strtod, strtoll, strtoull */
 
 /* expand a single backslash escape starting at p[0] (the '\\').
@@ -482,44 +481,35 @@ builtin_printf(int argc, char* argv[]) {
           case 'a':
           case 'A': {
             double v = printf_arg_double(argc, argv, &idx);
-            char spec[64], small[256], *out = small;
-            size_t sl = 0;
-            int n;
+            char buf[128], conv = *f, sign = 0;
+            const char* body = buf;
+            printf_spec fp = sp;
+            size_t n;
 
-            /* the spec is rebuilt from the parsed pieces, never from the format text */
-            spec[sl++] = '%';
+            /* %a/%A has no hex-float writer: it prints as %e/%E */
+            if(conv == 'a' || conv == 'A')
+              conv = conv == 'a' ? 'e' : 'E';
 
-            if(sp.left)
-              spec[sl++] = '-';
-            if(sp.plus)
-              spec[sl++] = '+';
-            if(sp.space)
-              spec[sl++] = ' ';
-            if(sp.zero)
-              spec[sl++] = '0';
-            if(sp.alt)
-              spec[sl++] = '#';
+            n = fmt_f64(buf, sizeof(buf), v, sp.prec >= 0 ? (sp.prec > 15 ? 15 : sp.prec) : 6, conv);
 
-            if(sp.width >= 0)
-              sl += (size_t)snprintf(spec + sl, sizeof(spec) - sl, "%d", sp.width);
+            if(n >= sizeof(buf))
+              n = sizeof(buf) - 1;
 
-            if(sp.prec >= 0)
-              sl += (size_t)snprintf(spec + sl, sizeof(spec) - sl, ".%d", sp.prec);
+            if(buf[0] == '-') {
+              sign = '-';
+              body++;
+              n--;
+            } else if(sp.plus)
+              sign = '+';
+            else if(sp.space)
+              sign = ' ';
 
-            spec[sl++] = *f;
-            spec[sl] = '\0';
+            /* precision is already applied; inf/nan are never zero-padded */
+            fp.prec = -1;
+            if((body[0] | 0x20) == 'i' || (body[0] | 0x20) == 'n')
+              fp.zero = 0;
 
-            if((n = snprintf(small, sizeof(small), spec, v)) >= (int)sizeof(small)) {
-              out = alloc((size_t)n + 1);
-              snprintf(out, (size_t)n + 1, spec, v);
-            }
-
-            if(n > 0)
-              buffer_put(fd_out->w, out, (size_t)n);
-
-            if(out != small)
-              alloc_free(out);
-
+            printf_emit_numeric(&fp, sign, NULL, body, n);
             did_arg = 1;
             break;
           }

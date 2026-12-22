@@ -1,14 +1,11 @@
 /* awk's printf/sprintf: parses the format itself (flags/width/
- * precision, '*' for either), then hands each conversion off to
- * libc snprintf with a spec string built purely from the parsed
- * numeric pieces plus one fixed conversion letter -- never from the
- * user-controlled bytes directly -- so there is no format-string
- * injection risk despite CONVFMT/OFMT-style trust elsewhere. */
+ * precision, '*' for either) and formats each conversion with the
+ * lib/fmt integer routines and fmt_f64; no libc printf involved. */
 #include "awk_internal.h"
 #include "../../lib/str.h"
 #include "../../lib/byte.h"
 #include "../../lib/alloc.h"
-#include <stdio.h> /* snprintf */
+#include "../../lib/fmt.h"
 
 static awk_cell
 next_arg(struct awk_state* st, struct anode** argp) {
@@ -24,10 +21,56 @@ next_arg(struct awk_state* st, struct anode** argp) {
   return c;
 }
 
+/* one field: prefix + body, padded to width with spaces (left or right)
+ * or, with zero, with '0' between prefix and body. */
 static void
-emit(stralloc* out, const char* buf, int n) {
-  if(n > 0)
-    stralloc_catb(out, buf, (size_t)n);
+put_field(stralloc* out, const char* pre, size_t pl, const char* body, size_t bl, int left, int zero, long width) {
+  size_t pad = width > 0 && (size_t)width > pl + bl ? (size_t)width - pl - bl : 0;
+
+  if(!left && !zero)
+    while(pad--)
+      stralloc_catc(out, ' ');
+
+  stralloc_catb(out, pre, pl);
+
+  if(!left && zero)
+    while(pad--)
+      stralloc_catc(out, '0');
+
+  stralloc_catb(out, body, bl);
+
+  if(left)
+    while(pad--)
+      stralloc_catc(out, ' ');
+}
+
+/* an integer: precision is the minimum digit count (and turns the 0
+ * flag off), "%.0d" of 0 has no digits, alt_oct forces a leading 0. */
+static void
+put_int(stralloc* out, const char* pre, char* digits, size_t n, int isz, int alt_oct, int left, int zero, long width, long prec) {
+  size_t lead = 0, i;
+  char* z;
+
+  if(prec >= 0) {
+    zero = 0;
+
+    if(prec == 0 && isz)
+      n = 0;
+    else if((size_t)prec > n)
+      lead = (size_t)prec - n;
+  }
+
+  if(alt_oct && lead == 0 && (n == 0 || digits[0] != '0'))
+    lead = 1;
+
+  z = alloc(lead + n + 1);
+
+  for(i = 0; i < lead; i++)
+    z[i] = '0';
+
+  byte_copy(z + lead, n, digits);
+  put_field(out, pre, str_len(pre), z, lead + n, left, zero, width);
+  alloc_free(z);
 }
 
 int
@@ -40,8 +83,6 @@ awk_sprintf(struct awk_state* st, stralloc* out, const char* fmt, size_t fmtlen,
     long width = -1, prec = -1;
     int haswidth = 0, hasprec = 0;
     char conv;
-    char spec[40];
-    size_t sl = 0;
     const char* specstart = p;
 
     if(*p != '%') {
@@ -142,55 +183,15 @@ awk_sprintf(struct awk_state* st, stralloc* out, const char* fmt, size_t fmtlen,
 
     conv = *p++;
 
-    /* build "%<flags><width><.prec>[ll]<conv>" -- every piece here
-       came from parsed digits/flags above, never from `fmt` verbatim,
-       so this spec is safe to hand to snprintf regardless of what the
-       program's format string contained. */
-    spec[sl++] = '%';
-
-    if(left)
-      spec[sl++] = '-';
-    if(plus)
-      spec[sl++] = '+';
-    if(space)
-      spec[sl++] = ' ';
-    if(zero)
-      spec[sl++] = '0';
-    if(alt)
-      spec[sl++] = '#';
-
-    if(haswidth)
-      sl += (size_t)snprintf(spec + sl, sizeof(spec) - sl, "%ld", width);
-
-    if(hasprec)
-      sl += (size_t)snprintf(spec + sl, sizeof(spec) - sl, ".%ld", prec);
-
-    switch(conv) {
-      case 'd':
-      case 'i':
-      case 'o':
-      case 'x':
-      case 'X':
-      case 'u':
-        spec[sl++] = 'l';
-        spec[sl++] = 'l';
-        break;
-      default: break;
-    }
-
-    spec[sl++] = conv;
-    spec[sl] = 0;
-
     switch(conv) {
       case 'd':
       case 'i': {
         awk_cell c = next_arg(st, &args);
         long long v = (long long)awk_tonum(st, &c);
-        size_t cap = 48 + (haswidth && width > 0 ? (size_t)width : 0);
-        char* buf = alloc(cap);
+        char digits[64];
+        const char* sign = v < 0 ? "-" : plus ? "+" : space ? " " : "";
 
-        emit(out, buf, snprintf(buf, cap, spec, v));
-        alloc_free(buf);
+        put_int(out, sign, digits, fmt_ulonglong(digits, v < 0 ? -(uint64)v : (uint64)v), v == 0, 0, left, zero, width, prec);
         break;
       }
 
@@ -200,11 +201,30 @@ awk_sprintf(struct awk_state* st, stralloc* out, const char* fmt, size_t fmtlen,
       case 'u': {
         awk_cell c = next_arg(st, &args);
         unsigned long long v = (unsigned long long)(long long)awk_tonum(st, &c);
-        size_t cap = 48 + (haswidth && width > 0 ? (size_t)width : 0);
-        char* buf = alloc(cap);
+        char digits[64];
+        size_t n;
+        const char* pre = "";
 
-        emit(out, buf, snprintf(buf, cap, spec, v));
-        alloc_free(buf);
+        if(conv == 'o')
+          n = fmt_8longlong(digits, v);
+        else if(conv == 'u')
+          n = fmt_ulonglong(digits, v);
+        else {
+          n = fmt_xlonglong(digits, v);
+
+          if(conv == 'X') {
+            size_t i;
+
+            for(i = 0; i < n; i++)
+              if(digits[i] >= 'a' && digits[i] <= 'f')
+                digits[i] -= 'a' - 'A';
+          }
+
+          if(alt && v)
+            pre = conv == 'X' ? "0X" : "0x";
+        }
+
+        put_int(out, pre, digits, n, v == 0, alt && conv == 'o', left, zero, width, prec);
         break;
       }
 
@@ -216,52 +236,52 @@ awk_sprintf(struct awk_state* st, stralloc* out, const char* fmt, size_t fmtlen,
       case 'G': {
         awk_cell c = next_arg(st, &args);
         double v = awk_tonum(st, &c);
-        size_t cap = 64 + (haswidth && width > 0 ? (size_t)width : 0) + (hasprec && prec > 0 ? (size_t)prec : 0);
-        char* buf = alloc(cap);
+        char buf[128];
+        size_t n = fmt_f64(buf, sizeof(buf), v, hasprec ? (int)(prec > 15 ? 15 : prec) : 6, conv);
+        const char* sign = "";
+        const char* body = buf;
+        int fin;
 
-        emit(out, buf, snprintf(buf, cap, spec, v));
-        alloc_free(buf);
+        if(n >= sizeof(buf))
+          n = sizeof(buf) - 1;
+
+        if(buf[0] == '-') {
+          sign = "-";
+          body++;
+          n--;
+        } else if(plus)
+          sign = "+";
+        else if(space)
+          sign = " ";
+
+        fin = (body[0] | 0x20) == 'i' || (body[0] | 0x20) == 'n';
+        put_field(out, sign, str_len(sign), body, n, left, zero && !fin, width);
         break;
       }
 
       case 'c': {
         awk_cell c = next_arg(st, &args);
-        int ch;
-        size_t cap = 32 + (haswidth && width > 0 ? (size_t)width : 0);
-        char* buf = alloc(cap);
-        char cspec[24];
-        size_t csl = 0;
+        char ch;
 
         if(c.type == CELL_STR || c.type == CELL_STRNUM)
-          ch = c.str && c.str[0] ? (unsigned char)c.str[0] : 0;
+          ch = c.str && c.str[0] ? c.str[0] : 0;
         else
-          ch = (int)awk_tonum(st, &c);
+          ch = (char)(int)awk_tonum(st, &c);
 
-        /* %c ignores precision */
-        cspec[csl++] = '%';
-
-        if(left)
-          cspec[csl++] = '-';
-
-        if(haswidth)
-          csl += (size_t)snprintf(cspec + csl, sizeof(cspec) - csl, "%ld", width);
-
-        cspec[csl++] = 'c';
-        cspec[csl] = 0;
-
-        emit(out, buf, snprintf(buf, cap, cspec, ch));
-        alloc_free(buf);
+        /* %c ignores precision and flags but '-' */
+        put_field(out, "", 0, &ch, 1, left, 0, width);
         break;
       }
 
       case 's': {
         awk_cell c = next_arg(st, &args);
         const char* s = awk_tostr(st, &c, 0);
-        size_t cap = str_len(s) + 32 + (haswidth && width > 0 ? (size_t)width : 0);
-        char* buf = alloc(cap);
+        size_t n = str_len(s);
 
-        emit(out, buf, snprintf(buf, cap, spec, s));
-        alloc_free(buf);
+        if(hasprec && (size_t)prec < n)
+          n = (size_t)prec;
+
+        put_field(out, "", 0, s, n, left, 0, width);
         break;
       }
 

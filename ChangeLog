@@ -6,6 +6,8 @@
    * src/builtin/builtin_table.c: the tar row sat inside the BUILTIN_UNCOMPRESS block, so -DBUILTIN_TAR=ON alone
      compiled tar but never registered it. It is outside now (fixes/485).
    * cmake/BuiltinGroups.cmake, configure.ac, tests/cmake-builtins.sh: include digest in ENABLE_HARNESS_BUILTINS / GROUP_HARNESS.
+   * lib/fmt/fmt_f64.c, lib/fmt.h, src/builtin/core/builtin_printf.c, text/awk/awk_printf.c, text/awk/awk_value.c: no more
+     snprintf; floats go through fmt_f64, integers through fmt_*, flags/width/precision are applied in the callers.
    * tests/builtin-map.sh, tests/cmake-builtins.sh: group lists are x-tier and equal in CMake and configure.ac; the
      groups behave; no BUILTIN_ row nested in another BUILTIN_ block.
    * doc/builtins.md: "Group templates".

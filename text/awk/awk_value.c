@@ -5,7 +5,6 @@
 #include "../../lib/byte.h"
 #include "../../lib/alloc.h"
 #include "../../lib/fmt.h"
-#include <stdio.h>  /* snprintf */
 #include <stdlib.h> /* strtod */
 #include <math.h>   /* fabs */
 
@@ -145,7 +144,7 @@ awk_tonum(struct awk_state* st, awk_cell* c) {
 
 /* is fmt a single "%[flags][width][.prec][eEfFgG]" spec and nothing
    else? CONVFMT/OFMT are user-settable strings handed straight to
-   snprintf; this keeps a mismatched conversion (e.g. "%s") from
+   printf; this keeps a mismatched conversion (e.g. "%s") from
    reading garbage arguments. */
 static int
 safe_float_fmt(const char* fmt) {
@@ -180,6 +179,87 @@ safe_float_fmt(const char* fmt) {
   return p[1] == 0;
 }
 
+/* "%[flags][width][.prec]<conv>" (checked by safe_float_fmt) applied to n,
+   NUL-terminated in buf[cap]; width and precision are clamped to fit. */
+static void
+fmt_float_spec(char* buf, size_t cap, const char* fmt, double n) {
+  const char* p = fmt + 1;
+  int left = 0, plus = 0, space = 0, zero = 0;
+  size_t w = 0, len, pad, pos = 0;
+  int prec = 6;
+  char tmp[64];
+  const char* sign = "";
+  const char* body = tmp;
+
+  for(;; p++) {
+    if(*p == '-')
+      left = 1;
+    else if(*p == '+')
+      plus = 1;
+    else if(*p == ' ')
+      space = 1;
+    else if(*p == '0')
+      zero = 1;
+    else if(*p != '#')
+      break;
+  }
+
+  for(; *p >= '0' && *p <= '9'; p++)
+    w = w * 10 + (size_t)(*p - '0');
+
+  if(*p == '.') {
+    prec = 0;
+
+    for(p++; *p >= '0' && *p <= '9'; p++)
+      prec = prec * 10 + (*p - '0');
+  }
+
+  if(w > cap - 1)
+    w = cap - 1;
+
+  len = fmt_f64(tmp, sizeof(tmp), n, prec > 15 ? 15 : prec, *p);
+
+  if(len >= sizeof(tmp))
+    len = sizeof(tmp) - 1;
+
+  if(tmp[0] == '-') {
+    sign = "-";
+    body++;
+    len--;
+  } else if(plus)
+    sign = "+";
+  else if(space)
+    sign = " ";
+
+  if((body[0] | 0x20) == 'i' || (body[0] | 0x20) == 'n')
+    zero = 0;
+
+  pad = w > len + str_len(sign) ? w - len - str_len(sign) : 0;
+
+  if(pad + len + str_len(sign) > cap - 1)
+    pad = cap - 1 - len - str_len(sign);
+
+  if(!left && !zero)
+    while(pad--)
+      buf[pos++] = ' ';
+
+  while(*sign)
+    buf[pos++] = *sign++;
+
+  if(!left && zero)
+    while(pad--)
+      buf[pos++] = '0';
+
+  byte_copy(buf + pos, len, body);
+  pos += len;
+
+  if(left)
+    while(pad--)
+      buf[pos++] = ' ';
+
+  buf[pos] = 0;
+}
+
 const char*
 awk_num2str(struct awk_state* st, double n, const char* fmt) {
   char* buf;
@@ -201,7 +281,7 @@ awk_num2str(struct awk_state* st, double n, const char* fmt) {
   if(!buf)
     return "";
 
-  snprintf(buf, 64, safe_float_fmt(fmt) ? fmt : "%.6g", n);
+  fmt_float_spec(buf, 64, safe_float_fmt(fmt) ? fmt : "%.6g", n);
   return buf;
 }
 
