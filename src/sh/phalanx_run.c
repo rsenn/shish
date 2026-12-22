@@ -81,6 +81,11 @@ phalanx_run(const char* script, size_t script_len, const char* policy, size_t po
   else {
     sh_loop();
     e.exitcode = (short)sh->exitcode;
+
+    if(EVAL_UNWINDING() && eval_pending.target == &e) {
+      e.exitcode = (short)eval_pending.value;
+      eval_pending_clear();
+    }
   }
 
   status = eval_pop(&e);

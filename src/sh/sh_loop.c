@@ -135,25 +135,27 @@ sh_loop(void) {
       tree_free(list);
     }
 
+    /* break/continue/return out of a "."-sourced file: stop reading it */
+    if(EVAL_UNWINDING())
+      break;
+
     if(!(p.tok & (T_NL | T_SEMI | T_BGND))) {
-      /* we have a parse error */
-      if(p.tok != T_EOF)
+      /* a clean T_EOF after the last command is no error: the loop ends.
+         sh_interactive is the session's, not this source's */
+      if(p.tok != T_EOF) {
         parse_error(&p, 0);
 
-      /* exit if not interactive -- a clean T_EOF right after the last
-         command (no trailing newline/semicolon, as with a "-c"
-         argument) is not itself an error, so it must exit with that
-         command's own status rather than a hardcoded 0.
-         sh_interactive (the whole session's), not source->mode's
-         per-buffer SOURCE_IACTIVE -- otherwise a `.`-sourced file
-         missing its own trailing newline would end the entire
-         session instead of just returning to its caller. */
-      if(!sh_interactive)
-        sh_exit(p.tok != T_EOF ? 1 : sh->exitcode);
+        if(!sh_interactive) {
+          sh_raise_exit(1);
+          break;
+        }
+      }
 
-      /* ..otherwise discard the input buffer */
-      source_flush();
-      p.pushback = 0;
+      /* interactive: discard the input buffer */
+      if(sh_interactive) {
+        source_flush();
+        p.pushback = 0;
+      }
     }
 
     if(p.tok & (T_NL | T_SEMI | T_BGND))
@@ -166,6 +168,9 @@ sh_loop(void) {
        job_wait(), which has its own matching call) doing ordinary,
        uninterruptible work between statements. */
     trap_run_pending();
+
+    if(EVAL_UNWINDING())
+      break;
 
     /* reset prompt */
     prompt_reset();

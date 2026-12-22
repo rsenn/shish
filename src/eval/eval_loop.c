@@ -18,26 +18,8 @@ eval_loop(struct eval* e, struct nloop* nloop) {
 
   en.jump = 1;
 
-  /* POSIX 2.9.4: a while/until loop's own exit status is that of the
-     last command run in its *body* (0 if the body never ran, e.g. the
-     test failed immediately) -- not "ret" (the *test*'s own status,
-     the only thing this function ever tracked) and not eval_pop(&en)'s
-     always-0 "en.exitcode" (never assigned, same bug as eval_for()'s).
-     e->exitcode already holds exactly that value, since the body runs
-     against the caller's "e" -- both the "break" jump target below and
-     the normal loop-exit path now return it instead, also syncing the
-     global sh->exitcode immediately (exactly like eval_subshell() does
-     for "(...)"): otherwise a "$?" expanded by a *later* command still
-     sharing this same top-level list read whatever the *test*'s or the
-     body's own last command had left sh->exitcode at directly, rather
-     than this compound command's own, just-computed aggregate result. */
-  if(setjmp(en.jumpbuf) & 1) {
-    /* what eval_pop() would restore; "e" is the caller's frame, not necessarily the current one
-       (a for loop around this one runs its body against its own caller) */
-    eval = en.parent;
-    return sh->exitcode = e->exitcode;
-  }
-
+  /* POSIX 2.9.4: the loop's status is that of the last command of its body
+     (0 if it never ran), which the body leaves in e->exitcode */
   /* E_EXIT ("tail command, exec instead of forking, see eval_tree.c")
      bled down from our own caller must never reach the test or the
      body: unlike eval_if()'s branch (taken at most once, genuinely
@@ -62,6 +44,15 @@ eval_loop(struct eval* e, struct nloop* nloop) {
     errexit_suppress--;
     TRACE(TRACE_EVAL, "loop.test", trace_int("status", ret), trace_int("continue", ret == retcode));
 
+    if(EVAL_UNWINDING()) {
+      ran = 0;
+
+      if(eval_loop_next(&en))
+        continue;
+
+      break;
+    }
+
     if(ret != retcode)
       break;
 
@@ -76,6 +67,9 @@ eval_loop(struct eval* e, struct nloop* nloop) {
        status as that of its final, loop-ending *test* instead of its
        last real body command. */
     status = e->exitcode;
+
+    if(EVAL_UNWINDING() && !eval_loop_next(&en))
+      break;
   }
 
   if(ran)

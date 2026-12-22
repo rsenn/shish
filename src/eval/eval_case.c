@@ -34,6 +34,11 @@ eval_case(struct eval* e, struct ncase* ncase) {
 
   stralloc_nul(&word);
 
+  if(EVAL_UNWINDING()) {
+    stralloc_free(&word);
+    return 1;
+  }
+
   if(e->flags & E_PRINT) {
     eval_print_prefix(e, fd_err->w);
 
@@ -58,6 +63,12 @@ eval_case(struct eval* e, struct ncase* ncase) {
 
       stralloc_nul(&pattern);
 
+      if(EVAL_UNWINDING()) {
+        stralloc_free(&pattern);
+        stralloc_free(&word);
+        return 1;
+      }
+
       /* unlike pathname expansion (globbing), case-statement pattern
          matching has no "leading dot must be matched explicitly"
          rule -- POSIX 2.9.4.3 draws case's matching straight from
@@ -75,7 +86,6 @@ eval_case(struct eval* e, struct ncase* ncase) {
          either). */
       if(path_fnmatch(pattern.s, pattern.len, word.s, word.len, 0) == 0) {
         TRACE(TRACE_EVAL, "case.match", trace_str("word", word.s), trace_str("pattern", pattern.s));
-        /* free first: break/continue/return in the commands longjmp past this frame */
         stralloc_free(&pattern);
         stralloc_free(&word);
         return eval_tree(e, node->ncasenode.cmds, E_LIST);

@@ -3,6 +3,7 @@
 #if BUILTIN_UNSET
 
 #include "../builtin.h"
+#include "../eval.h"
 #include "../../lib/shell.h"
 #include "../../lib/str.h"
 #include "../../lib/uint32.h"
@@ -74,7 +75,7 @@ builtin_unset(int argc, char* argv[]) {
         builtin_errmsg(argv, *argp, "readonly variable");
 
         if(!sh_interactive)
-          sh_exit(1);
+          sh_raise_exit(1);
 
         return 1;
       }

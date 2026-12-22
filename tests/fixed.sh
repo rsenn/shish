@@ -7462,7 +7462,25 @@ tar: Exiting with failure status due to previous errors" "$M" "tar -t with a mis
 fi
 rm -rf "$TD"
 
+# wasi-tar-default-modes: WASI only (stat has no permission bits, so tar -c stored mode 0); covered by
+# "node tests/wasi-fetch.mjs" against build/wasi-tty/shish-web.wasm, no run-time assertion possible here.
+
 # tar-row-outside-uncompress-block: a build-configuration fix (BUILTIN_TAR=ON without BUILTIN_UNCOMPRESS); checked
 # structurally by tests/builtin-map.sh (no BUILTIN_ row nested in another BUILTIN_ block).
+
+## awk and printf keep the sign of "-nan" with any libc
+if have printf; then
+  assert_equal "-nan" "$(printf '%f' -nan)" "printf keeps the sign of -nan"
+fi
+
+## "exit" and a syntax error in a "."-sourced file end the shell, not just the file
+_t=/tmp/fixed-dot.$$
+_sh=$(readlink /proc/$$/exe 2>/dev/null)
+[ -x "$_sh" ] || _sh=shish
+echo 'exit 9' >$_t
+assert_equal "9" "$("$_sh" -c ". $_t; echo no"; echo $?)" "exit in a sourced file exits the shell"
+printf 'echo a; )\n' >$_t
+assert_equal "a" "$("$_sh" -c ". $_t; echo no" 2>/dev/null)" "a syntax error in a sourced file ends the shell"
+rm -f $_t
 
 summary

@@ -94,6 +94,11 @@ eval_simple_command(struct eval* e, struct ncmd* ncmd) {
   /* POSIX 2.8.1: an expansion error means this command does not run at
      all, and its status is nonzero. A non-interactive shell never gets
      here -- expand_param() has already exited it. */
+  if(EVAL_UNWINDING()) {
+    redir = NULL; /* none applied yet, nothing to undo */
+    goto end;
+  }
+
   if(expand_error) {
     expand_error = 0;
     status = 1;
@@ -187,6 +192,9 @@ eval_simple_command(struct eval* e, struct ncmd* ncmd) {
     wordlist_init(&wla, &expand_arena, NULL);
     expand_vars(ncmd->vars, &wla);
     assigns = wordlist_argv(&wla, &nassign);
+
+    if(EVAL_UNWINDING())
+      goto end;
 
     /* if we don't exit after the command, have a command and not a
        special builtin the variable changes should be temporary --
@@ -354,8 +362,8 @@ end:
      latter is reset for every nested source (a `.`-sourced file), so
      checking it here would kill an interactive shell the moment one
      of these fails one level into any sourced file. */
-  if((assign_error || (redir_error && !via_command && (cmd.id == H_SBUILTIN || cmd.id == H_EXEC))) && !sh_interactive) {
-    sh_exit(status);
+  if((assign_error || (redir_error && !via_command && (cmd.id == H_SBUILTIN || cmd.id == H_EXEC))) && !sh_interactive && !EVAL_UNWINDING()) {
+    sh_raise_exit(status);
   }
 
   return status;

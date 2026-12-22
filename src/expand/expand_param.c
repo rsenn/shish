@@ -1,4 +1,5 @@
 #include "../features.h"
+#include "../eval.h"
 #include "../expand.h"
 #include "../job.h"
 #include "../sh.h"
@@ -345,7 +346,7 @@ expand_param(struct nargparam* param, wordlist* wl, int flags) {
          per-buffer SOURCE_IACTIVE, which would wrongly fire inside
          any `.`-sourced file even in an interactive session. */
       if(!sh_interactive)
-        sh_exit(1);
+        sh_raise_exit(1);
 
       expand_error = 1;
       goto fail;
@@ -400,9 +401,12 @@ expand_param(struct nargparam* param, wordlist* wl, int flags) {
           sh_msg(param->name);
           buffer_putsflush(fd_err->w, ": cannot assign in this way\n");
         }
+        if(EVAL_UNWINDING())
+          goto fail;
+
         if(!isname || !var_setv(param->name, wl->cur->s + before, wl->cur->len - before, V_DEFAULT)) {
           if(!sh_interactive)
-            sh_exit(1);
+            sh_raise_exit(1);
 
           expand_error = 1;
           goto fail;
@@ -468,7 +472,7 @@ expand_param(struct nargparam* param, wordlist* wl, int flags) {
            source->mode's SOURCE_IACTIVE bit is the wrong thing to
            check here. */
         if(!sh_interactive)
-          sh_exit(1);
+          sh_raise_exit(1);
 
         expand_error = 1;
         goto fail;

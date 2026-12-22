@@ -1,4 +1,5 @@
 #include "../expand.h"
+#include "../eval.h"
 #include "../../lib/fmt.h"
 #include "../tree.h"
 #include "../sh.h"
@@ -20,7 +21,7 @@ expand_arith(struct nargarith* arith, wordlist* wl, int flags) {
     sh_error("arithmetic syntax error");
 
     if(!sh_interactive)
-      sh_exit(1);
+      sh_raise_exit(1);
 
     expand_error = 1;
   }

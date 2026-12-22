@@ -245,47 +245,46 @@ exec_command(struct command* cmd, int argc, char** argv, enum execflag flag) {
       sh->eval = &e;
       exec_function_enter();
 
-      if((ret = setjmp(e.jumpbuf)) == 0) {
-        e.jump = 1;
-        /* Use eval_cmdlist's/eval_subshell's return (last command's
-           status) rather than eval_pop's e->exitcode, which is only
-           set on longjmp/return. Without this, `f() { (exit 1); }; f`
-           returns 0 because the subshell longjmps to ITS OWN E_ROOT,
-           so e->exitcode stays at 0.
+      e.jump = 1;
 
-           A function whose body is "(...)" rather than "{...}" must
-           get the same subshell isolation (variable assignments,
-           etc. not surviving the call) a bare "(...)" gets -- dispatch
-           on the body's node kind the same way eval_command.c does
-           for a standalone grouping, instead of always going through
-           eval_cmdlist(), which runs in the current environment with
-           no isolation at all.
+      /* the body's return value is the function's status (not eval_pop's):
+         f() { (exit 1); }; f  ->  1
 
-           POSIX allows any compound command as a function body, not just
-           {...} or (...). For loops, while/until loops, if statements,
-           and case statements should be evaluated directly. */
-        switch(cmd->fn->id) {
-          /* eval_command() applies the redirections the definition carries */
-          case N_SUBSHELL:
-          case N_BRACEGROUP:
-          case N_FOR:
-          case N_WHILE:
-          case N_UNTIL:
-          case N_IF:
-          case N_CASE: ret = eval_command(&e, cmd->fn, 0); break;
-          case N_LIST: ret = eval_cmdlist(&e, &cmd->fn->ngrp); break;
-          default:
-            /* Fallback: try eval_cmdlist for other node types */
-            ret = eval_cmdlist(&e, &cmd->fn->ngrp);
-            break;
-        }
-        e.exitcode = ret;
+         A function whose body is "(...)" rather than "{...}" must
+         get the same subshell isolation (variable assignments,
+         etc. not surviving the call) a bare "(...)" gets -- dispatch
+         on the body's node kind the same way eval_command.c does
+         for a standalone grouping, instead of always going through
+         eval_cmdlist(), which runs in the current environment with
+         no isolation at all.
 
-        eval_pop(&e);
-      } else {
-        ret >>= 1;
-        eval_pop(&e);
+         POSIX allows any compound command as a function body, not just
+         {...} or (...). For loops, while/until loops, if statements,
+         and case statements should be evaluated directly. */
+      switch(cmd->fn->id) {
+        /* eval_command() applies the redirections the definition carries */
+        case N_SUBSHELL:
+        case N_BRACEGROUP:
+        case N_FOR:
+        case N_WHILE:
+        case N_UNTIL:
+        case N_IF:
+        case N_CASE: ret = eval_command(&e, cmd->fn, 0); break;
+        case N_LIST: ret = eval_cmdlist(&e, &cmd->fn->ngrp); break;
+        default:
+          /* Fallback: try eval_cmdlist for other node types */
+          ret = eval_cmdlist(&e, &cmd->fn->ngrp);
+          break;
       }
+      e.exitcode = ret;
+
+      if(EVAL_UNWINDING() && eval_pending.target == &e) {
+        ret = eval_pending.value;
+        eval_pending_clear();
+        e.exitcode = ret;
+      }
+
+      eval_pop(&e);
 
       exec_function_leave();
       sh_pop(&inst);
@@ -312,13 +311,13 @@ exec_command(struct command* cmd, int argc, char** argv, enum execflag flag) {
      "return 3", and "eval false", must not kill the shell.
      "trap '' ''" (invalid signal) does not kill it either. */
   if(cmd->id == H_SBUILTIN && ret != 0 && !sh_interactive && !exec_via_command &&
-     !exec_status_passthru(cmd->builtin->fn)) {
-    sh_exit(ret);
+     !exec_status_passthru(cmd->builtin->fn) && !EVAL_UNWINDING()) {
+    sh_raise_exit(ret);
   }
 
   /* if exec is set we never return! */
-  if(flag & X_EXEC)
-    sh_exit(ret);
+  if((flag & X_EXEC) && !EVAL_UNWINDING())
+    sh_raise_exit(ret);
 
   return ret;
 }

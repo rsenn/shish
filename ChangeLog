@@ -1,4 +1,14 @@
 2026-12-22  Roman Senn  <roman.l.senn@gmail.com>
+   * src/sh/sh_raise_exit.c, src/eval/*, src/exec/*, src/expand/*, src/redir/redir_eval.c, src/builtin/*,
+     src/sh/{sh_loop,phalanx_run}.c, tests/unwind.sh: "exit", "set -e" and expansion errors are recorded in
+     eval_pending and returned up, not longjmp'ed (doc/refactor-no-setjmp.md, phase 5; parser errors and Ctrl-C
+     still longjmp). "exit" and syntax errors in a "."-sourced file now end the shell (fixes/487).
+   * src/eval/*, src/exec/exec_command.c, src/builtin/builtin_{eval,source,trap}.c, src/sh/sh_{loop,forked}.c,
+     tests/unwind.sh: break, continue and return no longer longjmp; they are recorded in eval_pending and every
+     evaluator function returns until the target frame consumes it. "exit" still longjmps.
+     doc/refactor-no-setjmp.md phases 0-4.
+   * src/builtin/core/builtin_printf.c, text/awk/awk_value.c: "-nan" kept its sign only with musl; glibc builds printed
+     "+nan" (fixes/486).
    * cmake/BuiltinGroups.cmake, cmake/Builtins.cmake: group templates ENABLE_COREUTILS_BUILTINS, _TEXTUTILS_, _PROCPS_,
      _HARNESS_ (the three), _COMPRESSION_ and _ARCHIVER_, all off by default and additive with the minimal and default
      tiers; ENABLE_ALL_BUILTINS wins (and warns when a group is on too), -DBUILTIN_<NAME> wins over a group.
@@ -29,6 +39,9 @@
      in a mingw cross build.
 
 2026-12-17  Roman Senn  <roman.l.senn@gmail.com>
+   * src/archive/arc_add_override.c, tests/wasi-fetch.mjs, fixes/484-wasi-tar-default-modes.patch: tar -c in the web
+     build stores 0755 (directories) and 0644 (files) when stat gives no permission bits, which WASI never does, so
+     tar -tv no longer lists "----------" and tar -x no longer makes mode 000 files elsewhere.
    * src/archive.h: include "../lib/stralloc.h", not "lib/stralloc.h" (the autotools build has no -I at the top, so
      builtin_tar.c did not compile there).
    * cfg-cmake.sh: cfg-cosmo stops with the fix when cosmocc's fixupobj hangs. wine's binfmt_misc "MZ" entry, registered

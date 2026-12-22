@@ -1,4 +1,5 @@
 #include "../expand.h"
+#include "../eval.h"
 #include "../tree.h"
 #include "../var.h"
 #include "../sh.h"
@@ -39,8 +40,8 @@ expand_arith_assign(struct narithbinary* assign, int64* r) {
     default: return 1;
   }
 
-  if(!var_setv(name, buf, fmt_longlong(buf, left), V_DEFAULT))
-    sh_exit(1);
+  if(!EVAL_UNWINDING() && !var_setv(name, buf, fmt_longlong(buf, left), V_DEFAULT))
+    sh_raise_exit(1);
 
   *r = left;
   return 0;

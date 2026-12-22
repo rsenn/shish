@@ -127,7 +127,7 @@ trap_handler(int sig) {
   TRACE(TRACE_SIG, "trap.handler", trace_int("sig", sig));
 
   if(!(tr = trap_find(sig))) {
-    sh_exit(1);
+    sh_raise_exit(1);
     return;
   }
 
@@ -216,7 +216,8 @@ trap_handler(int sig) {
      did already terminated the process by the time anything gets
      back here (see eval_subshell.c), so there's nothing stale left to
      restore in that case. */
-  sh_async_exit = was_async;
+  if(eval_pending.kind != J_EXIT)
+    sh_async_exit = was_async;
 }
 
 /* the real OS-level signal handler installed by trap_install() for a
@@ -326,6 +327,12 @@ trap_run_pending(void) {
   trap_signaled = 0;
 
   for(sig = 1; sig < 254; sig++) {
+    /* a trap did "break"/"return": the others run once that has landed */
+    if(EVAL_UNWINDING()) {
+      trap_signaled = 1;
+      break;
+    }
+
     if(trap_pending[sig]) {
       trap_pending[sig] = 0;
       TRACE(TRACE_SIG, "trap.pending", trace_int("sig", sig));

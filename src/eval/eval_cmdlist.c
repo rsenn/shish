@@ -50,6 +50,9 @@ eval_cmdlist(struct eval* e, struct ngrp* grp) {
     eval_interrupt_poll();
     trap_run_pending();
 
+    if(EVAL_UNWINDING())
+      return ret;
+
     if(ex && cmd->next == NULL)
       e->flags |= E_EXIT;
 
@@ -57,6 +60,9 @@ eval_cmdlist(struct eval* e, struct ngrp* grp) {
     sh->exitcode = ret; /* "$?" of the next command: also for a negated pipeline ("! a | b; echo $?") */
     TRACE(TRACE_EVAL, "status", trace_kind("kind", cmd->id), trace_int("status", ret));
     e->flags &= ~E_EXIT;
+
+    if(EVAL_UNWINDING())
+      return ret;
 
     /* "set -e": every ";"/newline-separated command on the same input
        line as this one is represented as an N_LIST wrapper around this
@@ -80,7 +86,8 @@ eval_cmdlist(struct eval* e, struct ngrp* grp) {
        cmd->id != N_BRACEGROUP && cmd->id != N_IF && cmd->id != N_FOR && cmd->id != N_CASE && cmd->id != N_WHILE &&
        cmd->id != N_UNTIL && cmd->id != N_LIST) {
       TRACE(TRACE_EVAL, "errexit", trace_int("status", ret));
-      sh_exit(ret);
+      sh_raise_exit(ret);
+      return ret;
     }
   }
 
@@ -95,7 +102,7 @@ eval_cmdlist(struct eval* e, struct ngrp* grp) {
      function's own contract for E_EXIT consistent with eval_tree()'s
      regardless of who ends up calling it. */
   if(ex)
-    sh_exit(ret);
+    sh_raise_exit(ret);
 
   return ret;
 }

@@ -1,4 +1,5 @@
 #include "../expand.h"
+#include "../eval.h"
 #include "../tree.h"
 
 /* expand an assignment list: one "name=value" field per assignment, never split
@@ -29,6 +30,9 @@ expand_vars(union node* vars, wordlist* wl) {
     wl->state &= ~(X_GLOB | X_GLOBRES);
     wordlist_close(wl);
     ret++;
+
+    if(EVAL_UNWINDING())
+      break;
   }
 
   if(copied && owned)

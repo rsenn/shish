@@ -1,0 +1,160 @@
+diff --git a/src/builtin/builtin_source.c b/src/builtin/builtin_source.c
+index 30761c61..6fc7e5b7 100644
+--- a/src/builtin/builtin_source.c
++++ b/src/builtin/builtin_source.c
+@@ -77,7 +77,7 @@ builtin_source(int argc, char* argv[]) {
+   struct arg oldarg;
+   struct eval e;
+   struct stat st;
+-  int ret, jmpret;
++  int ret;
+   int olda = 0, newargs = 0;
+ 
+   if((fname = argv[shell_optind]) == NULL) {
+@@ -101,8 +101,7 @@ builtin_source(int argc, char* argv[]) {
+   in.fd = &src;
+ 
+   if(!fd_mmap(&src, path_to_open)) {
+-    /* Set up an eval frame with a jump buffer so that return/break/continue
+-       from the sourced script can unwind back to this point */
++    /* the frame "return" targets */
+     eval_push(&e, E_ROOT | E_SOURCE);
+     e.jump = 1;
+ 
+@@ -116,35 +115,22 @@ builtin_source(int argc, char* argv[]) {
+       newargs = 1;
+     }
+ 
+-    if((jmpret = setjmp(e.jumpbuf)) == 0) {
+-      /* Normal execution path */
+-      sh_loop();
+-      source_restoreargs(&oldarg, olda, newargs);
+-      ret = sh->exitcode;
+-
+-      /* an empty script yields 0, not the caller's $? */
+-      if(stat(path_to_open, &st) == 0 && st.st_size == 0)
+-        ret = sh->exitcode = 0;
+-    } else {
+-      /* Longjmp from return/break/continue - jmpret is (value << 1) | 1
+-         for return, or just 1 for break/continue */
+-      ret = jmpret >> 1;
+-      sh->exitcode = ret;
+-      source_restoreargs(&oldarg, olda, newargs);
+-    }
++    sh_loop();
+ 
+-    eval_pop(&e);
++    /* "return": a pending break/continue stays, it is for the caller */
++    if(EVAL_UNWINDING() && eval_pending.target == &e) {
++      sh->exitcode = eval_pending.value;
++      eval_pending_clear();
++    }
+ 
+-    /* break/continue ran off the file: carry on in the caller */
+-    if(e.pending) {
+-      source_popfd(&src);
++    source_restoreargs(&oldarg, olda, newargs);
++    ret = sh->exitcode;
+ 
+-      if(searched_path)
+-        alloc_free(searched_path);
++    /* an empty script yields 0, not the caller's $? */
++    if(stat(path_to_open, &st) == 0 && st.st_size == 0)
++      ret = sh->exitcode = 0;
+ 
+-      eval_jump(e.pending, e.pendcont);
+-      return ret;
+-    }
++    eval_pop(&e);
+   } else {
+     ret = 1;
+     source_popfd(&src);
+@@ -155,7 +141,7 @@ builtin_source(int argc, char* argv[]) {
+     /* file not found: a special-builtin error, the one status of "."
+        that exec_command() still treats as fatal */
+     if(!sh_interactive && !exec_via_command)
+-      sh_exit(ret);
++      sh_raise_exit(ret);
+ 
+     return ret;
+   }
+diff --git a/src/eval/eval_exit.c b/src/eval/eval_exit.c
+index 4635e868..4df47427 100644
+--- a/src/eval/eval_exit.c
++++ b/src/eval/eval_exit.c
+@@ -34,7 +34,7 @@ eval_exit(int exitcode) {
+      inherited eval frame, so the `e->jump &&` test below already skips
+      all of them on its own. */
+   for(e = eval; e; e = e->parent) {
+-    if(e->jump && (e->flags & E_ROOT))
++    if(e->jump && (e->flags & (E_ROOT | E_SOURCE)) == E_ROOT)
+       break;
+ 
+     /* "exit" is the one construct that deliberately walks past any
+@@ -119,6 +119,8 @@ eval_exit(int exitcode) {
+ 
+     arena_rewind(&expand_arena, e->apos);
+     wordlist_pool_release(e->pool);
++    /* an EXIT trap may have left a break/return pending */
++    eval_pending_clear();
+     longjmp(e->jumpbuf, (exitcode << 1) | 1);
+   }
+ }
+diff --git a/src/sh/sh_loop.c b/src/sh/sh_loop.c
+index fe7b6c6b..594a6670 100644
+--- a/src/sh/sh_loop.c
++++ b/src/sh/sh_loop.c
+@@ -135,25 +135,27 @@ sh_loop(void) {
+       tree_free(list);
+     }
+ 
++    /* break/continue/return out of a "."-sourced file: stop reading it */
++    if(EVAL_UNWINDING())
++      break;
++
+     if(!(p.tok & (T_NL | T_SEMI | T_BGND))) {
+-      /* we have a parse error */
+-      if(p.tok != T_EOF)
++      /* a clean T_EOF after the last command is no error: the loop ends.
++         sh_interactive is the session's, not this source's */
++      if(p.tok != T_EOF) {
+         parse_error(&p, 0);
+ 
+-      /* exit if not interactive -- a clean T_EOF right after the last
+-         command (no trailing newline/semicolon, as with a "-c"
+-         argument) is not itself an error, so it must exit with that
+-         command's own status rather than a hardcoded 0.
+-         sh_interactive (the whole session's), not source->mode's
+-         per-buffer SOURCE_IACTIVE -- otherwise a `.`-sourced file
+-         missing its own trailing newline would end the entire
+-         session instead of just returning to its caller. */
+-      if(!sh_interactive)
+-        sh_exit(p.tok != T_EOF ? 1 : sh->exitcode);
+-
+-      /* ..otherwise discard the input buffer */
+-      source_flush();
+-      p.pushback = 0;
++        if(!sh_interactive) {
++          sh_raise_exit(1);
++          break;
++        }
++      }
++
++      /* interactive: discard the input buffer */
++      if(sh_interactive) {
++        source_flush();
++        p.pushback = 0;
++      }
+     }
+ 
+     if(p.tok & (T_NL | T_SEMI | T_BGND))
+@@ -167,6 +169,9 @@ sh_loop(void) {
+        uninterruptible work between statements. */
+     trap_run_pending();
+ 
++    if(EVAL_UNWINDING())
++      break;
++
+     /* reset prompt */
+     prompt_reset();
+   }

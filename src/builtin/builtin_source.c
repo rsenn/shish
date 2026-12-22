@@ -77,7 +77,7 @@ builtin_source(int argc, char* argv[]) {
   struct arg oldarg;
   struct eval e;
   struct stat st;
-  int ret, jmpret;
+  int ret;
   int olda = 0, newargs = 0;
 
   if((fname = argv[shell_optind]) == NULL) {
@@ -101,8 +101,7 @@ builtin_source(int argc, char* argv[]) {
   in.fd = &src;
 
   if(!fd_mmap(&src, path_to_open)) {
-    /* Set up an eval frame with a jump buffer so that return/break/continue
-       from the sourced script can unwind back to this point */
+    /* the frame "return" targets */
     eval_push(&e, E_ROOT | E_SOURCE);
     e.jump = 1;
 
@@ -116,35 +115,22 @@ builtin_source(int argc, char* argv[]) {
       newargs = 1;
     }
 
-    if((jmpret = setjmp(e.jumpbuf)) == 0) {
-      /* Normal execution path */
-      sh_loop();
-      source_restoreargs(&oldarg, olda, newargs);
-      ret = sh->exitcode;
+    sh_loop();
 
-      /* an empty script yields 0, not the caller's $? */
-      if(stat(path_to_open, &st) == 0 && st.st_size == 0)
-        ret = sh->exitcode = 0;
-    } else {
-      /* Longjmp from return/break/continue - jmpret is (value << 1) | 1
-         for return, or just 1 for break/continue */
-      ret = jmpret >> 1;
-      sh->exitcode = ret;
-      source_restoreargs(&oldarg, olda, newargs);
+    /* "return": a pending break/continue stays, it is for the caller */
+    if(EVAL_UNWINDING() && eval_pending.target == &e) {
+      sh->exitcode = eval_pending.value;
+      eval_pending_clear();
     }
+
+    source_restoreargs(&oldarg, olda, newargs);
+    ret = sh->exitcode;
+
+    /* an empty script yields 0, not the caller's $? */
+    if(stat(path_to_open, &st) == 0 && st.st_size == 0)
+      ret = sh->exitcode = 0;
 
     eval_pop(&e);
-
-    /* break/continue ran off the file: carry on in the caller */
-    if(e.pending) {
-      source_popfd(&src);
-
-      if(searched_path)
-        alloc_free(searched_path);
-
-      eval_jump(e.pending, e.pendcont);
-      return ret;
-    }
   } else {
     ret = 1;
     source_popfd(&src);
@@ -155,7 +141,7 @@ builtin_source(int argc, char* argv[]) {
     /* file not found: a special-builtin error, the one status of "."
        that exec_command() still treats as fatal */
     if(!sh_interactive && !exec_via_command)
-      sh_exit(ret);
+      sh_raise_exit(ret);
 
     return ret;
   }

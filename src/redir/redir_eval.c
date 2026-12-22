@@ -1,4 +1,5 @@
 #include "../expand.h"
+#include "../eval.h"
 #include "../trace.h"
 #include "../fd.h"
 #include "../fdtable.h"
@@ -53,6 +54,12 @@ redir_eval(struct nredir* nredir, struct fd* d, int rfl) {
   }
 
   stralloc_nul(&sa);
+
+  /* the operand raised an error: open nothing */
+  if(EVAL_UNWINDING()) {
+    stralloc_free(&sa);
+    return 1;
+  }
 
   /* set the initial d mode */
   mode = nredir->flag & (R_IN | R_OUT);

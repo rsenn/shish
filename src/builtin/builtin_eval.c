@@ -57,6 +57,9 @@ builtin_eval(int argc, char* argv[]) {
       tree_free(cmds);
     }
 
+    if(EVAL_UNWINDING())
+      break;
+
     /* a syntax error in the argument string is a shell language syntax
        error, so it has to be reported and fail. "eval" is a special
        builtin, so returning nonzero is also what ends a non-interactive

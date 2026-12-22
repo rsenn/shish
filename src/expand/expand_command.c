@@ -34,7 +34,7 @@ expand_command(struct nargcmd* cmd, wordlist* wl, int flags) {
   struct fd_state fdstate;
   struct env she;
   struct eval en;
-  int jmpret;
+  int jmpret, exited = 0;
   int ret;
   stralloc sa;
   struct func_snapshot funcs;
@@ -43,6 +43,10 @@ expand_command(struct nargcmd* cmd, wordlist* wl, int flags) {
   void* traps_snap;
 #endif
   stralloc_init(&sa);
+
+  /* an earlier word of this command failed: run nothing more */
+  if(EVAL_UNWINDING())
+    return;
 
   /* do this in a new i/o context so we can redirect stdout */
 
@@ -96,6 +100,12 @@ expand_command(struct nargcmd* cmd, wordlist* wl, int flags) {
     en.exitcode = (jmpret >> 1);
   } else {
     eval_tree(&en, cmd->list, E_LIST);
+
+    if(EVAL_UNWINDING() && eval_pending.target == &en) {
+      exited = eval_pending.kind == J_EXIT;
+      en.exitcode = eval_pending.value;
+      eval_pending_clear();
+    }
   }
 
   ret = eval_pop(&en);
@@ -121,9 +131,10 @@ expand_command(struct nargcmd* cmd, wordlist* wl, int flags) {
   TRACE(TRACE_EVAL, "subst.leave", trace_int("status", ret), trace_int("len", sa.len));
 
   /* an "exit" from a real-signal trap ends the process, as in eval_subshell() */
-  if((jmpret & 1) && sh_async_exit) {
+  if((exited || (jmpret & 1)) && sh_async_exit) {
     stralloc_free(&sa);
-    sh_exit(ret);
+    sh_raise_exit(ret);
+    return;
   }
 
   /* split trailing newlines */

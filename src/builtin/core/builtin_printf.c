@@ -11,6 +11,7 @@
 #include "../../../lib/uint64.h"
 #include "../../../lib/alloc.h"
 #include <errno.h>
+#include <math.h>   /* fabs */
 #include <stdlib.h> /* strtod, strtoll, strtoull */
 
 /* expand a single backslash escape starting at p[0] (the '\\').
@@ -187,7 +188,7 @@ printf_arg_double(int argc, char* argv[], int* idx) {
   printf_check(argv, s, end, 0);
 
   /* musl's strtod drops the sign of "-nan" */
-  return v != v && s[0] == '-' ? -v : v;
+  return v != v && s[0] == '-' ? -fabs(v) : v;
 }
 
 /* a parsed "%[flags][width][.precision]" directive, minus the final

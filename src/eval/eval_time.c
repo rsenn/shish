@@ -63,6 +63,10 @@ eval_time(struct eval* e, struct ntime* t) {
   errexit_suppress++;
   ret = eval_tree(e, t->pipeline, 0);
   errexit_suppress--;
+
+  if(EVAL_UNWINDING())
+    return ret;
+
   rb = times(&b);
 
   if(!t->posix)

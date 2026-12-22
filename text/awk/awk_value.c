@@ -80,7 +80,7 @@ str_to_num(const char* s, char** stop) {
   while(*q == ' ' || *q == '\t' || *q == '\n')
     q++;
 
-  return v != v && *q == '-' ? -v : v;
+  return v != v && *q == '-' ? -fabs(v) : v;
 }
 
 int

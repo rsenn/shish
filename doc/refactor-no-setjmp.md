@@ -625,6 +625,31 @@ Only the in-frame case (`eval`, `.`) matters; a top-level syntax error still end
 **CHECKPOINT 8 / done.** Whole suite equals baseline, `grep -rn 'setjmp\|longjmp' src/` shows
 only the `shutil` Emscripten sites, and the wasi module has no EH instructions.
 
+## Progress
+
+Phases 0 to 4 are done: `break`, `continue` and `return` no longer `longjmp`.
+Where the code differs from the plan above:
+
+- `struct eval_pending` has no `levels`: `eval_jump()` already walks to the final loop.
+- One helper, `eval_loop_next()`; consumers need no arena/pool/fdstack rewind, they return normally.
+- A nested `sh_loop()` stops reading on a pending jump instead of clearing it (P2.12).
+- `trap_run_pending()` runs no further trap while a jump is pending.
+- Missing from the plan: `eval_interrupt_poll()` has its own `setjmp`/`longjmp` (Ctrl-C), and
+  `eval_cmdlist()` has two `sh_exit()` sites like `eval_tree()` (add them to P5.7).
+
+Phase 5 is done except P5.9: `eval_exit()` and the `setjmp`s of subshell, `$( )`, pipeline and
+`phalanx_run` stay until the parser hook (phase 7) and Ctrl-C no longer use `sh_exit()` to unwind.
+Phase 6 (expansion errors) came with it; `.` is no longer an `exit` target.
+
+### P5.1: `sh_exit()` sites
+
+| class | sites |
+|---|---|
+| RAISE | `builtin_exit`, `builtin_exec`, `builtin_export`, `builtin_readonly`, `builtin_unset`, `builtin_source` (not found), `builtin_trap.c:130`, `eval_tree` (2), `eval_cmdlist` (2), `eval_simple_command`, `exec_command` (2), `expand_param` (3), `expand_arith*` (3), `sh_loop` (syntax error) |
+| RAISE, `X_EXEC` only | `exec_program` (2) |
+| REAL | `sh_main` (5), `eval_interrupt` (130, not interactive) |
+| re-raise for async traps, go with P5.9 | `eval_subshell`, `eval_pipeline`, `expand_command` |
+
 ## Results
 
 (filled in by P8.3)

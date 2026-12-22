@@ -1,4 +1,5 @@
 #include "../expand.h"
+#include "../eval.h"
 #include "../tree.h"
 #include "../fd.h"
 #include "../parse.h"
@@ -68,6 +69,9 @@ expand_args(union node* args, wordlist* wl, int flags) {
 
     expand_arg(arg->narg.list, wl, flags);
     ret += wordlist_close(wl);
+
+    if(EVAL_UNWINDING())
+      break;
   }
 
   if(copied && owned)

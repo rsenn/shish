@@ -12,7 +12,7 @@ enum {
   E_PRINT = (1 << 7),
   E_DEBUG = (1 << 8),
   E_EVAL = (1 << 9),   /* frame of the "eval" builtin: break/continue pass through it */
-  E_SOURCE = (1 << 10) /* frame of ".": break/continue unwind it, then go on outward */
+  E_SOURCE = (1 << 10) /* frame of ".": break/continue pass through it */
 };
 
 #include "tree.h"
@@ -43,10 +43,8 @@ struct eval {
   arena_pos apos; /* expand_arena at push time: break/return/exit rewind it to here */
   size_t pool;    /* wordlist buffers in use at push time, likewise */
 
-  jmp_buf jumpbuf;
-  int jump;
-  int pending; /* E_SOURCE frame: levels of break/continue still to run after unwinding it */
-  int pendcont;
+  jmp_buf jumpbuf; /* "exit" target */
+  int jump;        /* break/continue/return/exit may target this frame */
 
   debug_callback* debug;
   exit_callback* destructor;
@@ -55,6 +53,22 @@ struct eval {
 };
 
 extern struct eval* eval;
+
+/* a break/continue/return/exit on its way to its frame: every evaluator function
+   returns while one is pending, the target frame consumes it */
+enum { J_NONE, J_BREAK, J_CONTINUE, J_RETURN, J_EXIT };
+
+struct eval_pending {
+  int kind;            /* J_NONE when idle */
+  int value;           /* "return"/"exit" status */
+  struct eval* target; /* frame that consumes it */
+};
+
+extern struct eval_pending eval_pending;
+#define EVAL_UNWINDING() (eval_pending.kind != J_NONE)
+
+void eval_pending_clear(void);
+int eval_loop_next(struct eval* en);
 
 /* "set -e" is off while evaluating what POSIX exempts: an if/while/until condition, a non-last
  * AND-OR member. A global counter, not a per-frame flag, so it reaches into functions and subshells:

@@ -192,6 +192,3 @@
 - arithmetic expansion: "$((0$v))" and "$((1$v))" (a digit directly followed by $var) are a parse error ("unexpected token
   NAME, expecting ')'"), and a variable holding an octal constant ("n=012; $((n))") gives 12, POSIX says 10.
   Repro: v=12; echo $((0$v)); n=012; echo $((n))   (dash: 10 and 10)
-- web build (shish-web.wasm): the VFS reports mode 0 for every node, so tar -c stores "---------- " members and a
-  tar -x there creates files with mode 000 in the host tree. Repro: node tests/wasi-fetch.mjs style run of
-  'mkdir d; echo hi >d/f; tar -cf x.tar d; tar -tvf x.tar'. A tar made in the browser lists with empty modes elsewhere.

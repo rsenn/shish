@@ -30,6 +30,9 @@ eval_and_or(struct eval* e, struct nandor* nandor) {
   ret = eval_tree(e, nandor->left, 0);
   errexit_suppress--;
 
+  if(EVAL_UNWINDING())
+    return ret;
+
   TRACE(TRACE_EVAL,
         "and_or",
         trace_kind("op", nandor->id),
@@ -38,6 +41,9 @@ eval_and_or(struct eval* e, struct nandor* nandor) {
 
   if((nandor->id == N_AND && !ret) || (nandor->id == N_OR && ret))
     ret = eval_tree(e, nandor->right, 0);
+
+  if(EVAL_UNWINDING())
+    return ret;
 
   if(nandor->id == N_NOT)
     ret = !ret;

@@ -64,6 +64,7 @@ eval_interrupt_land(void) {
     return;
 
   eval_interrupting = 0;
+  eval_pending_clear();
   sh_async_exit = 0;
   eval = j;
 

@@ -41,6 +41,12 @@ eval_for(struct eval* e, struct nfor* nfor) {
 
   v = wordlist_argv(&wl, &argc);
 
+  if(EVAL_UNWINDING()) {
+    wordlist_free(&wl);
+    arena_rewind(&expand_arena, pos);
+    return 1;
+  }
+
   /* E_EXIT from a forked pipeline stage must not reach the body: its last
      command would exec out of iteration 1 (see eval_loop.c) */
   e->flags &= ~E_EXIT;
@@ -50,13 +56,6 @@ eval_for(struct eval* e, struct nfor* nfor) {
   en.jump = 1;
 
   for(i = 0; i < argc; i++) {
-    int jmpret;
-
-    if((jmpret = setjmp(en.jumpbuf)) == 2)
-      continue;
-    else if(jmpret)
-      break;
-
     if(e->flags & E_PRINT) {
       eval_print_prefix(e, fd_err->w);
       buffer_putm_internal(fd_err->w, "for ", nfor->varn, 0);
@@ -77,6 +76,9 @@ eval_for(struct eval* e, struct nfor* nfor) {
     eval_interrupt_poll();
     eval_tree(e, nfor->cmds, E_LIST);
     ran = 1;
+
+    if(EVAL_UNWINDING() && !eval_loop_next(&en))
+      break;
   }
 
   wordlist_free(&wl);

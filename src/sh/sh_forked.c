@@ -67,6 +67,8 @@ sh_forked(void) {
       ev->jump = 0;
   }
 
+  eval_pending_clear();
+
   sh_child = 1;
   sh_sigrestore();
   fdstack_closerd();

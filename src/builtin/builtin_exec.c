@@ -3,6 +3,7 @@
 #if BUILTIN_EXEC
 
 #include "../fd.h"
+#include "../eval.h"
 #include "../sh.h"
 #include "../builtin.h"
 #include "../exec.h"
@@ -54,7 +55,13 @@ builtin_exec(int argc, char* argv[]) {
       argv[shell_optind] = argv0;
 
     /* try to exec */
-    exec_command(&cmd, argc - shell_optind, &argv[shell_optind], 1);
+    {
+      int ret = exec_command(&cmd, argc - shell_optind, &argv[shell_optind], 1);
+
+      /* in a subshell "exec" raises "exit" instead of ending the process */
+      if(EVAL_UNWINDING())
+        return ret;
+    }
   }
 
   /* at this point the exec stuff failed - POSIX requires exec to exit
@@ -65,7 +72,8 @@ builtin_exec(int argc, char* argv[]) {
     errno = saved_errno;
     sh_error_errno(argv[shell_optind]);
     errno = saved_errno;
-    sh_exit(exec_error());
+    sh_raise_exit(exec_error());
+    return exec_error();
   }
 
   /* should not reach here */

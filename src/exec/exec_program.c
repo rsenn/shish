@@ -7,6 +7,7 @@
 #include <signal.h>
 #include "../../lib/windoze.h"
 #include "../exec.h"
+#include "../eval.h"
 #include "../fdstack.h"
 #include "../fdtable.h"
 #include "../job.h"
@@ -109,7 +110,7 @@ exec_program(char* path, char** argv, enum execflag flag) {
       ret = exec_error();
 
       if((flag & X_EXEC))
-        sh_exit(ret);
+        sh_raise_exit(ret);
 
       return ret;
     }
@@ -278,7 +279,7 @@ exec_program(char* path, char** argv, enum execflag flag) {
 
       /* exit if 'exec' is set, otherwise return */
       if((flag & X_EXEC))
-        sh_exit(ret);
+        sh_raise_exit(ret);
 
       return ret;
     }

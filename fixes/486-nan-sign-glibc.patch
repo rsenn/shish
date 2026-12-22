@@ -1,0 +1,34 @@
+diff --git a/src/builtin/core/builtin_printf.c b/src/builtin/core/builtin_printf.c
+index b02ceca7..a8478bdd 100644
+--- a/src/builtin/core/builtin_printf.c
++++ b/src/builtin/core/builtin_printf.c
+@@ -11,6 +11,7 @@
+ #include "../../../lib/uint64.h"
+ #include "../../../lib/alloc.h"
+ #include <errno.h>
++#include <math.h>   /* fabs */
+ #include <stdlib.h> /* strtod, strtoll, strtoull */
+ 
+ /* expand a single backslash escape starting at p[0] (the '\\').
+@@ -187,7 +188,7 @@ printf_arg_double(int argc, char* argv[], int* idx) {
+   printf_check(argv, s, end, 0);
+ 
+   /* musl's strtod drops the sign of "-nan" */
+-  return v != v && s[0] == '-' ? -v : v;
++  return v != v && s[0] == '-' ? -fabs(v) : v;
+ }
+ 
+ /* a parsed "%[flags][width][.precision]" directive, minus the final
+diff --git a/text/awk/awk_value.c b/text/awk/awk_value.c
+index daf57fb9..eaa8918f 100644
+--- a/text/awk/awk_value.c
++++ b/text/awk/awk_value.c
+@@ -80,7 +80,7 @@ str_to_num(const char* s, char** stop) {
+   while(*q == ' ' || *q == '\t' || *q == '\n')
+     q++;
+ 
+-  return v != v && *q == '-' ? -v : v;
++  return v != v && *q == '-' ? -fabs(v) : v;
+ }
+ 
+ int

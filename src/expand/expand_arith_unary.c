@@ -1,4 +1,5 @@
 #include "../expand.h"
+#include "../eval.h"
 #include "../tree.h"
 #include "../../lib/uint64.h"
 #include "../var.h"
@@ -34,9 +35,9 @@ expand_arith_unary(struct narithunary* expr, int64* r) {
   }
 
   if(pre_post) {
-    if(param && param->name)
+    if(param && param->name && !EVAL_UNWINDING())
       if(!var_setvint(param->name, value, 0))
-        sh_exit(1);
+        sh_raise_exit(1);
   }
 
   return 0;

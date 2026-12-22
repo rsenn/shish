@@ -34,7 +34,7 @@ eval_exit(int exitcode) {
      inherited eval frame, so the `e->jump &&` test below already skips
      all of them on its own. */
   for(e = eval; e; e = e->parent) {
-    if(e->jump && (e->flags & E_ROOT))
+    if(e->jump && (e->flags & (E_ROOT | E_SOURCE)) == E_ROOT)
       break;
 
     /* "exit" is the one construct that deliberately walks past any
@@ -119,6 +119,8 @@ eval_exit(int exitcode) {
 
     arena_rewind(&expand_arena, e->apos);
     wordlist_pool_release(e->pool);
+    /* an EXIT trap may have left a break/return pending */
+    eval_pending_clear();
     longjmp(e->jumpbuf, (exitcode << 1) | 1);
   }
 }

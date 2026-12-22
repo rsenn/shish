@@ -1,5 +1,6 @@
 #include "../../lib/uint64.h"
 #include "../expand.h"
+#include "../eval.h"
 #include "../tree.h"
 #include "../../lib/str.h"
 #include <stdlib.h>
@@ -110,7 +111,7 @@ expand_arg(union node* node, wordlist* wl, int flags) {
     }
 
     /* a failed expansion ends the word */
-    if(expand_error)
+    if(expand_error || EVAL_UNWINDING())
       break;
   }
 

@@ -3,6 +3,7 @@
 #include "../eval.h"
 #include "../sh.h"
 #include "../tree.h"
+#include <assert.h>
 
 /* evaluate a tree node(-list maybe)
  * ----------------------------------------------------------------------- */
@@ -10,8 +11,15 @@ int
 eval_node(struct eval* e, union node* node) {
   int ret = -1;
 
+#ifdef _DEBUG
+  assert(!EVAL_UNWINDING());
+#endif
+
   if(e->debug)
     e->debug(node);
+
+  if(EVAL_UNWINDING())
+    return 0;
 
   tree_location(node, &e->pos);
 

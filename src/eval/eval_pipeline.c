@@ -451,7 +451,7 @@ eval_pipeline_sequential(struct eval* e, struct npipe* npipe) {
       void* traps_snap;
 #endif
       struct eval en;
-      int jmpret;
+      int jmpret, exited = 0;
 
       vartab_push(&vars, 0);
       sh_push(&she);
@@ -479,8 +479,18 @@ eval_pipeline_sequential(struct eval* e, struct npipe* npipe) {
            process here, only the one real, ongoing shell. */
         eval_tree(&en, node, 0);
 
-        if(en.destructor)
+        if(EVAL_UNWINDING() && eval_pending.target == &en) {
+          exited = eval_pending.kind == J_EXIT;
+          en.exitcode = eval_pending.value;
+          eval_pending_clear();
+        } else if(en.destructor) {
           en.exitcode = en.destructor(en.exitcode);
+
+          if(EVAL_UNWINDING()) {
+            en.exitcode = eval_pending.value;
+            eval_pending_clear();
+          }
+        }
       }
 
       ret = eval_pop(&en);
@@ -495,8 +505,8 @@ eval_pipeline_sequential(struct eval* e, struct npipe* npipe) {
       /* a real-signal-triggered "exit" (sh_async_exit) needs to keep
          propagating past this stage, same as eval_subshell.c's
          identical block -- this call never returns when it fires */
-      if((jmpret & 1) && sh_async_exit)
-        sh_exit(ret);
+      if((exited || (jmpret & 1)) && sh_async_exit)
+        sh_raise_exit(ret);
     }
 
     if(have_prev)

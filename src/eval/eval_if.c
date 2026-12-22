@@ -32,6 +32,9 @@ elif:
   errexit_suppress--;
   TRACE(TRACE_EVAL, "if.test", trace_int("status", ret));
 
+  if(EVAL_UNWINDING())
+    return ret;
+
   /* do not recurse for elifs */
   if(ret && nif->cmd1) {
     if(nif->cmd1->nif.id == N_IF) {

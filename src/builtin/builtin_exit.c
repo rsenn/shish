@@ -3,6 +3,7 @@
 #if BUILTIN_EXIT
 
 #include "../fd.h"
+#include "../eval.h"
 #include "../sh.h"
 #include "../../lib/scan.h"
 
@@ -26,9 +27,7 @@ builtin_exit(int argc, char* argv[]) {
 
   status &= 0xff;
 
-  sh_exit(status);
-
-  /* should never return! */
-  return 0;
+  sh_raise_exit(status);
+  return status;
 }
 #endif /* BUILTIN_EXIT */
