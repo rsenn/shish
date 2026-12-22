@@ -80,6 +80,14 @@ sh_loop(void) {
     list = parse_list(&p);
     stralloc_zero(&cmd);
 
+    /* a syntax error inside a subshell or $( ): run nothing of this line */
+    if(EVAL_UNWINDING()) {
+      if(list)
+        tree_free(list);
+
+      break;
+    }
+
     {
       char peek;
 
@@ -106,29 +114,29 @@ sh_loop(void) {
         /* directly under "." (E_SOURCE): break/continue may pass on to the caller's loop */
         int under_source = eval && (eval->flags & E_SOURCE);
 
-        int subshell = sh_subshell;
         int outermost = !eval_interrupt_frame; /* a nested sh_loop() leaves the outer frame in place */
 
         /* an interrupt that arrived at the prompt or after the last list is not this one's */
         sh_interrupt_take();
 
         eval_push(&e, E_JCTL);
-        /* Ctrl-C unwinds to here, see eval_interrupt_poll() */
-        if(outermost) {
+        /* the frame a Ctrl-C ends at, see eval_interrupt_poll() */
+        if(outermost)
           eval_interrupt_frame = &e;
 
-          if(setjmp(eval_interrupt_jmp)) {
-            sh_subshell = subshell;
-            e.exitcode = 130;
-            buffer_putnlflush(fd_err->w);
-            goto interrupted;
-          }
-        }
         eval_tree(&e, list, E_ROOT | E_LIST | (under_source ? E_EVAL : 0));
 
-      interrupted:
+        if(EVAL_UNWINDING() && eval_pending.target == &e) {
+          eval_pending_clear();
+          eval_interrupting = 0;
+          sh_async_exit = 0;
+          e.exitcode = 130;
+          buffer_putnlflush(fd_err->w);
+        }
+
         if(outermost)
           eval_interrupt_frame = NULL;
+
         sh->exitcode = eval_pop(&e);
       }
 

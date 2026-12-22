@@ -637,9 +637,12 @@ Where the code differs from the plan above:
 - Missing from the plan: `eval_interrupt_poll()` has its own `setjmp`/`longjmp` (Ctrl-C), and
   `eval_cmdlist()` has two `sh_exit()` sites like `eval_tree()` (add them to P5.7).
 
-Phase 5 is done except P5.9: `eval_exit()` and the `setjmp`s of subshell, `$( )`, pipeline and
-`phalanx_run` stay until the parser hook (phase 7) and Ctrl-C no longer use `sh_exit()` to unwind.
-Phase 6 (expansion errors) came with it; `.` is no longer an `exit` target.
+Phases 5 to 8 are done, except the measurements of P8.3:
+
+- P7: the parser does not check flags, `parse_gettok()` returns `T_EOF` while `parse_aborted` is set.
+- Ctrl-C (not in the plan) is raised as an `exit` that `sh_raise_exit()` aims at `sh_loop()`'s frame.
+- `setjmp` remains only in `shutil_*.c` and `phalanx_run.c`; the WASI reactor alone gets the EH flags.
+- Tests: `tests/unwind.sh`, `tests/nonlocal.sh`.
 
 ### P5.1: `sh_exit()` sites
 

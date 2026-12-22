@@ -34,7 +34,7 @@ expand_command(struct nargcmd* cmd, wordlist* wl, int flags) {
   struct fd_state fdstate;
   struct env she;
   struct eval en;
-  int jmpret, exited = 0;
+  int exited = 0;
   int ret;
   stralloc sa;
   struct func_snapshot funcs;
@@ -91,21 +91,13 @@ expand_command(struct nargcmd* cmd, wordlist* wl, int flags) {
 
   eval_push(&en, E_ROOT);
 
-  /* set up a long jump so we can exit the subshell and end up just
-     after the setjmp call, which will return nonzero in this case */
   en.jump = 1;
-  jmpret = setjmp(en.jumpbuf);
+  eval_tree(&en, cmd->list, E_LIST);
 
-  if(jmpret) {
-    en.exitcode = (jmpret >> 1);
-  } else {
-    eval_tree(&en, cmd->list, E_LIST);
-
-    if(EVAL_UNWINDING() && eval_pending.target == &en) {
-      exited = eval_pending.kind == J_EXIT;
-      en.exitcode = eval_pending.value;
-      eval_pending_clear();
-    }
+  if(EVAL_UNWINDING() && eval_pending.target == &en) {
+    exited = eval_pending.kind == J_EXIT;
+    en.exitcode = eval_pending.value;
+    eval_pending_clear();
   }
 
   ret = eval_pop(&en);
@@ -131,7 +123,7 @@ expand_command(struct nargcmd* cmd, wordlist* wl, int flags) {
   TRACE(TRACE_EVAL, "subst.leave", trace_int("status", ret), trace_int("len", sa.len));
 
   /* an "exit" from a real-signal trap ends the process, as in eval_subshell() */
-  if((exited || (jmpret & 1)) && sh_async_exit) {
+  if(exited && sh_async_exit) {
     stralloc_free(&sa);
     sh_raise_exit(ret);
     return;

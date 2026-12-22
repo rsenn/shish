@@ -1,0 +1,34 @@
+diff --git a/src/parse/parse_arith_value.c b/src/parse/parse_arith_value.c
+index a7814d12..6bba92a1 100644
+--- a/src/parse/parse_arith_value.c
++++ b/src/parse/parse_arith_value.c
+@@ -104,7 +104,7 @@ parse_arith_value(struct parser* p) {
+       node = p->tree;
+       p->node = p->tree = NULL;
+ 
+-      if(node->id == N_ARGPARAM)
++      if(node && node->id == N_ARGPARAM)
+         node->nargparam.flag |= S_ARITH;
+       return node;
+     }
+diff --git a/src/parse/parse_function.c b/src/parse/parse_function.c
+index 98440a71..11abcab7 100644
+--- a/src/parse/parse_function.c
++++ b/src/parse/parse_function.c
+@@ -58,12 +58,11 @@ parse_function(struct parser* p) {
+     /* Push back the token and call parse_command to handle it */
+     p->pushback++;
+     node->nfunc.body = parse_command(p, 0);
++  }
+ 
+-    if(!node->nfunc.body) {
+-      /* parse_command failed */
+-      tree_free(node);
+-      return NULL;
+-    }
++  if(!node->nfunc.body) {
++    tree_free(node);
++    return NULL;
+   }
+ 
+   /* redirections after the body apply on every call: f() { ...; } >file */

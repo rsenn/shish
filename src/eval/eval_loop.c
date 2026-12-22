@@ -37,6 +37,9 @@ eval_loop(struct eval* e, struct nloop* nloop) {
   for(;;) {
     eval_interrupt_poll();
 
+    if(EVAL_UNWINDING())
+      break;
+
     /* the controlling list of a while/until is exempt from "set -e"
        in its entirety -- see errexit_suppress's own comment (eval.h). */
     errexit_suppress++;

@@ -451,7 +451,7 @@ eval_pipeline_sequential(struct eval* e, struct npipe* npipe) {
       void* traps_snap;
 #endif
       struct eval en;
-      int jmpret, exited = 0;
+      int exited = 0;
 
       vartab_push(&vars, 0);
       sh_push(&she);
@@ -462,34 +462,26 @@ eval_pipeline_sequential(struct eval* e, struct npipe* npipe) {
 
       eval_push(&en, E_ROOT);
 
-      /* set up a long jump so we can exit this stage and end up just
-         after the setjmp call, which will return nonzero in this case */
       en.jump = 1;
-      jmpret = setjmp(en.jumpbuf);
+      /* neither E_LIST nor E_EXIT: node->next here is the *next
+         pipeline stage*, not more of this one, so this must evaluate
+         node alone -- E_LIST would make eval_tree() walk straight
+         into the next stage as if it were part of this one's own
+         list. E_EXIT means "safe to execve() this disposable
+         process" (see eval_cmdlist.c); there is no disposable
+         process here, only the one real, ongoing shell. */
+      eval_tree(&en, node, 0);
 
-      if(jmpret) {
-        en.exitcode = (jmpret >> 1);
-      } else {
-        /* neither E_LIST nor E_EXIT: node->next here is the *next
-           pipeline stage*, not more of this one, so this must evaluate
-           node alone -- E_LIST would make eval_tree() walk straight
-           into the next stage as if it were part of this one's own
-           list. E_EXIT means "safe to execve() this disposable
-           process" (see eval_cmdlist.c); there is no disposable
-           process here, only the one real, ongoing shell. */
-        eval_tree(&en, node, 0);
+      if(EVAL_UNWINDING() && eval_pending.target == &en) {
+        exited = eval_pending.kind == J_EXIT;
+        en.exitcode = eval_pending.value;
+        eval_pending_clear();
+      } else if(en.destructor) {
+        en.exitcode = en.destructor(en.exitcode);
 
-        if(EVAL_UNWINDING() && eval_pending.target == &en) {
-          exited = eval_pending.kind == J_EXIT;
+        if(EVAL_UNWINDING()) {
           en.exitcode = eval_pending.value;
           eval_pending_clear();
-        } else if(en.destructor) {
-          en.exitcode = en.destructor(en.exitcode);
-
-          if(EVAL_UNWINDING()) {
-            en.exitcode = eval_pending.value;
-            eval_pending_clear();
-          }
         }
       }
 
@@ -505,7 +497,7 @@ eval_pipeline_sequential(struct eval* e, struct npipe* npipe) {
       /* a real-signal-triggered "exit" (sh_async_exit) needs to keep
          propagating past this stage, same as eval_subshell.c's
          identical block -- this call never returns when it fires */
-      if((exited || (jmpret & 1)) && sh_async_exit)
+      if(exited && sh_async_exit)
         sh_raise_exit(ret);
     }
 

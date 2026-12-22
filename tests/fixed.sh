@@ -7483,4 +7483,10 @@ printf 'echo a; )\n' >$_t
 assert_equal "a" "$("$_sh" -c ". $_t; echo no" 2>/dev/null)" "a syntax error in a sourced file ends the shell"
 rm -f $_t
 
+## a function without a body is a syntax error, not a crash; neither is "$(( $( <"
+_sh=$(readlink /proc/$$/exe 2>/dev/null)
+[ -x "$_sh" ] || _sh=shish
+assert_equal "after" "$("$_sh" -c '(eval "a() {"; echo no); echo after' 2>/dev/null)" "(eval 'a() {') does not crash"
+assert_less "$("$_sh" -c 'echo $(( $( <' >/dev/null 2>&1; echo $?)" 128 "an unterminated \$(( \$( < does not crash"
+
 summary

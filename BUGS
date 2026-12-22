@@ -192,3 +192,19 @@
 - arithmetic expansion: "$((0$v))" and "$((1$v))" (a digit directly followed by $var) are a parse error ("unexpected token
   NAME, expecting ')'"), and a variable holding an octal constant ("n=012; $((n))") gives 12, POSIX says 10.
   Repro: v=12; echo $((0$v)); n=012; echo $((n))   (dash: 10 and 10)
+- readonly/`cat <<E` errors end a subshell where bash carries on, and a few errors do not end it:
+  (echo "$((1 +))"; echo no)                       # prints "1" and "no"
+  (eval "cat <"; echo no)                          # no syntax error, prints "no"
+  (eval "echo \$("; echo no)                        # no syntax error, prints "no"
+- in a pipeline the last stage runs in the shell, so "return"/"exit" there leave the caller:
+  f() { true | return 7; echo $?; }; f             # prints nothing but 0 (bash: 7)
+  echo a | { exit 3; }; echo no                    # ends the shell
+- memory grows with every function call made inside a subshell:
+  i=0; while [ $i -lt 20000 ]; do i=$((i+1)); (f() { :; }; f); done   # ~12 MB, 2.5 MB without f
+- tests/posix/grouping-p.tst:75 (brace grouping ending with asynchronous list) fails now and then
+- awk with only END rules reads no input:
+  printf 'a\nb\n' | awk 'END{print NR}'            # empty (POSIX: 2)
+- a chained sed never ends on endless input, its first step consumes everything:
+  cat /dev/urandom | sed s/a/b/ | head -c 5
+- wasm: deep nesting traps with "memory access out of bounds" (64 KiB default stack):
+  f() { [ $1 -gt 0 ] && { (f $(($1-1))); return; }; }; f 8

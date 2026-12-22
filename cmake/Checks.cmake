@@ -789,10 +789,12 @@ macro(check_emscripten)
     include_directories(BEFORE ${CMAKE_CURRENT_SOURCE_DIR}/src/wasi)
     add_compile_options(-include ${CMAKE_CURRENT_SOURCE_DIR}/src/wasi/wasi_compat.h)
 
-    # setjmp/longjmp (subshells, pipelines, break/return) need wasm exceptions
-    add_compile_options(-mllvm -wasm-enable-sjlj -mexception-handling)
-    # the lowering happens at compile time; at link time clang calls -mllvm unused
-    add_link_options(-lsetjmp)
+    # only phalanx_run() and shutil still use setjmp, which needs wasm exceptions
+    if(BUILD_PHALANX_REACTOR)
+      add_compile_options(-mllvm -wasm-enable-sjlj -mexception-handling)
+      # the lowering happens at compile time; at link time clang calls -mllvm unused
+      add_link_options(-lsetjmp)
+    endif()
     add_compile_definitions(_WASI_EMULATED_SIGNAL _WASI_EMULATED_GETPID _WASI_EMULATED_PROCESS_CLOCKS _WASI_EMULATED_MMAN)
 
     # terminal imports for the browser host (web/wasi-host.js): shish-web.wasm

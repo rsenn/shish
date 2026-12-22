@@ -74,6 +74,9 @@ eval_for(struct eval* e, struct nfor* nfor) {
 
     /* evaluate loop body */
     eval_interrupt_poll();
+
+    if(EVAL_UNWINDING())
+      break;
     eval_tree(e, nfor->cmds, E_LIST);
     ran = 1;
 

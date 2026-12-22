@@ -104,7 +104,7 @@ parse_arith_value(struct parser* p) {
       node = p->tree;
       p->node = p->tree = NULL;
 
-      if(node->id == N_ARGPARAM)
+      if(node && node->id == N_ARGPARAM)
         node->nargparam.flag |= S_ARITH;
       return node;
     }

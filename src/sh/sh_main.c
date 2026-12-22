@@ -394,10 +394,8 @@ main(int argc, char** argv) {
 
   source_push(&src);
 
-  /* a syntax error must unwind subshell/source frames via sh_exit()
-     regardless of interactivity -- only the PS2 prompt below is
-     interactivity-specific. */
-  parse_exit_hook = sh_exit;
+  /* a syntax error ends the subshell it is in, or the shell */
+  parse_exit_hook = sh_raise_exit;
 
   {
     /* "-i" forces interactive behavior on even without a real

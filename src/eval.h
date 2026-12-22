@@ -17,7 +17,6 @@ enum {
 
 #include "tree.h"
 #include "wordlist.h"
-#include <setjmp.h>
 #include <stdlib.h>
 
 struct fdtable;
@@ -35,15 +34,10 @@ struct eval {
 
   struct fdstack* fdstack;
   struct vartab* varstack;
-  /* Source stack depth at push time. `exit` inside `eval` longjmps past
-     builtin_eval's source_popfd, so eval_pop has to unwind sources to here
-     or the next parse_gettok will read from the consumed eval buffer and
-     return EOF immediately — making the parent script silently stop. */
-  struct source* source;
+  struct source* source; /* source stack at push time */
   arena_pos apos; /* expand_arena at push time: break/return/exit rewind it to here */
   size_t pool;    /* wordlist buffers in use at push time, likewise */
 
-  jmp_buf jumpbuf; /* "exit" target */
   int jump;        /* break/continue/return/exit may target this frame */
 
   debug_callback* debug;
@@ -79,13 +73,10 @@ int eval_command(struct eval* e, union node* node, int tempflags);
 void eval_jump(int levels, int cont);
 
 /* Ctrl-C at a command or loop boundary unwinds to the prompt, see eval_interrupt.c */
-extern jmp_buf eval_interrupt_jmp; /* sh_loop() sets it, eval_interrupt_poll() jumps to it */
-extern struct eval* eval_interrupt_frame;
-extern int eval_interrupting; /* 1 while a Ctrl-C unwinds through subshells to the prompt */
+extern struct eval* eval_interrupt_frame; /* sh_loop()'s outermost frame */
+extern int eval_interrupting;             /* 1 while a Ctrl-C unwinds to the prompt */
 void eval_interrupt_poll(void);
-void eval_interrupt_land(void);
 void eval_return(int);
-void eval_exit(int);
 int eval_node(struct eval* e, union node* node);
 int eval_node_bgnd(struct eval* e, union node* node);
 int eval_pop(struct eval* e);

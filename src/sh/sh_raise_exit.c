@@ -17,6 +17,14 @@ sh_raise_exit(int code) {
       break;
 
   if(!e) {
+    /* Ctrl-C with no subshell left: back to the prompt */
+    if(eval_interrupting) {
+      eval_pending.kind = J_EXIT;
+      eval_pending.value = code;
+      eval_pending.target = eval_interrupt_frame;
+      return;
+    }
+
     sh_exit(code);
     return;
   }

@@ -20,7 +20,6 @@ typedef int uid_t;
 #endif
 #endif
 
-#include <setjmp.h>
 #include <stdlib.h>
 #ifdef __TINYC__
 #define NO_OLDNAMES

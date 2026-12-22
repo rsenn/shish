@@ -280,7 +280,7 @@ extern struct token parse_tokens[];
  * carries no link-time dependency on the terminal/prompt subsystem. */
 extern void (*parse_prompt_hook)(void);
 
-/* syntax-error exit callback, or 0 for a plain exit(1). sh_main.c sets it to sh_exit() (unwinds
+/* syntax-error exit callback, or 0 for a plain exit(1). sh_main.c sets it to sh_raise_exit() (ends
  * subshell/source frames); shformat/shparse2ast leave it unset so they link no eval/exec code. */
 extern void (*parse_exit_hook)(int);
 
@@ -358,6 +358,9 @@ union node* parse_arith_value(struct parser* p);
 union node* parse_arith_assign(struct parser*, union node*);
 
 void* parse_error(struct parser* p, enum tok_flag toks);
+
+/* 1 from a raised syntax error until it is consumed: every parser sees T_EOF */
+extern int parse_aborted;
 void parse_init(struct parser* p, int flags);
 void parse_string(struct parser* p, int flags);
 

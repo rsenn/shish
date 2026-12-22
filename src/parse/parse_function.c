@@ -58,12 +58,11 @@ parse_function(struct parser* p) {
     /* Push back the token and call parse_command to handle it */
     p->pushback++;
     node->nfunc.body = parse_command(p, 0);
+  }
 
-    if(!node->nfunc.body) {
-      /* parse_command failed */
-      tree_free(node);
-      return NULL;
-    }
+  if(!node->nfunc.body) {
+    tree_free(node);
+    return NULL;
   }
 
   /* redirections after the body apply on every call: f() { ...; } >file */

@@ -52,10 +52,13 @@ builtin_eval(int argc, char* argv[]) {
   while(!(parse_gettok(&p, P_DEFAULT) & T_EOF)) {
     p.pushback++;
 
-    if((cmds = parse_list(&p))) {
+    cmds = parse_list(&p);
+
+    if(cmds && !EVAL_UNWINDING())
       eval_tree(&e, cmds, E_ROOT | E_EVAL | E_LIST);
+
+    if(cmds)
       tree_free(cmds);
-    }
 
     if(EVAL_UNWINDING())
       break;

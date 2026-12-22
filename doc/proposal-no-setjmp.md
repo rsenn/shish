@@ -1,8 +1,6 @@
 # Proposal: evaluate without setjmp/longjmp
 
-Status: **research and design only, nothing is implemented.** The project owner has so far
-decided to keep setjmp/longjmp (and with it WebAssembly exception handling); this document
-is the cost estimate for the alternative, not a request to start it.
+Status: **implemented** (option C), see `doc/refactor-no-setjmp.md`. The text below is the design as proposed.
 
 ## 1. Why this came up
 

@@ -1,9 +1,7 @@
-#include "../fd.h"
 #include "../trace.h"
 #include "../sh.h"
 #include "../eval.h"
 #include "../fdstack.h"
-#include "../source.h"
 #include "../vartab.h"
 #include <assert.h>
 
@@ -20,18 +18,6 @@ eval_pop(struct eval* e) {
 
   while(varstack != e->varstack && &vartab_root != varstack)
     vartab_pop(varstack);
-
-  /* `exit` inside `eval` longjmped past source_popfd; recover here.
-     Each popped frame may also own an fd (source_popfd() = source_pop()
-     + fd_pop()) still linked into the current fdstack level's fd list;
-     pop that too or it's left dangling. */
-  while(source && source != e->source) {
-    struct fd* f = source->fd;
-    source_pop();
-
-    if(f)
-      fd_pop(f);
-  }
 
   TRACE(TRACE_EVAL, "pop", trace_flags("flags", e->flags, trace_eval_flags, 11), trace_int("status", ret));
 

@@ -1,4 +1,10 @@
 2026-12-22  Roman Senn  <roman.l.senn@gmail.com>
+   * src/parse/*, src/eval/*, src/sh/*, src/expand/expand_command.c, cmake/Checks.cmake, tests/nonlocal.sh: no
+     longjmp left in the shell. A syntax error makes every parser see T_EOF and unwind (parse_aborted), Ctrl-C
+     travels as an "exit" to sh_loop(), eval_exit() and the jmp_bufs are gone, and the WASI build needs no wasm
+     exceptions (only shutil and phalanx_run() still use setjmp).
+   * src/parse/parse_function.c, parse_arith_value.c: a segfault on "a() {" and on an unterminated "$(( $( <"
+     (fixes/488).
    * src/sh/sh_raise_exit.c, src/eval/*, src/exec/*, src/expand/*, src/redir/redir_eval.c, src/builtin/*,
      src/sh/{sh_loop,phalanx_run}.c, tests/unwind.sh: "exit", "set -e" and expansion errors are recorded in
      eval_pending and returned up, not longjmp'ed (doc/refactor-no-setjmp.md, phase 5; parser errors and Ctrl-C

@@ -17,7 +17,7 @@
  * ----------------------------------------------------------------------- */
 int
 eval_subshell(struct eval* e, struct ngrp* ngrp) {
-  int ret, jmpret, exited = 0;
+  int ret, exited = 0;
   struct eval en;
   struct env she;
   struct fdstack io;
@@ -58,30 +58,22 @@ eval_subshell(struct eval* e, struct ngrp* ngrp) {
   sh_siginterrupt(); /* "( )" does not fork: Ctrl-C still reaches sh_interrupt_catch() */
   sh_subshell++;
 
-  /* set up a long jump so we can exit the subshell and end up just
-     after the setjmp call, which will return nonzero in this case */
   en.jump = 1;
-  jmpret = setjmp(en.jumpbuf);
+  eval_tree(&en, ngrp->cmds, E_LIST);
 
-  if(jmpret) {
-    en.exitcode = (jmpret >> 1);
-  } else {
-    eval_tree(&en, ngrp->cmds, E_LIST);
+  /* "exit" ran the EXIT trap (en.destructor) on its way here, falling
+     off the end of the body has to run it now */
+  if(EVAL_UNWINDING() && eval_pending.target == &en) {
+    /* "return"/"exit": the destructor already ran */
+    exited = eval_pending.kind == J_EXIT;
+    en.exitcode = eval_pending.value;
+    eval_pending_clear();
+  } else if(en.destructor) {
+    en.exitcode = en.destructor(en.exitcode);
 
-    /* "exit" ran the EXIT trap (en.destructor) on its way here, falling
-       off the end of the body has to run it now */
-    if(EVAL_UNWINDING() && eval_pending.target == &en) {
-      /* "return"/"exit": the destructor already ran */
-      exited = eval_pending.kind == J_EXIT;
+    if(EVAL_UNWINDING()) {
       en.exitcode = eval_pending.value;
       eval_pending_clear();
-    } else if(en.destructor) {
-      en.exitcode = en.destructor(en.exitcode);
-
-      if(EVAL_UNWINDING()) {
-        en.exitcode = eval_pending.value;
-        eval_pending_clear();
-      }
     }
   }
 
@@ -123,7 +115,7 @@ eval_subshell(struct eval* e, struct ngrp* ngrp) {
      there's no further subshell above us -- falls through to its own
      real exit() call, actually terminating the process. Either way
      this call never returns. */
-  if((exited || (jmpret & 1)) && sh_async_exit)
+  if(exited && sh_async_exit)
     sh_raise_exit(ret);
 
   return ret;

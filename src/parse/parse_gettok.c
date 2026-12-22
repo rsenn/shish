@@ -82,6 +82,13 @@ parse_alias_next(enum tok_flag tok, int cur) {
 enum tok_flag
 parse_gettok(struct parser* p, int tempflags) {
   int oldflags = p->flags;
+
+  /* after a syntax error the parsers only unwind */
+  if(parse_aborted) {
+    p->pushback = 0;
+    return p->tok = T_EOF;
+  }
+
   p->flags |= tempflags;
 
   if(!p->pushback || ((p->flags & P_SKIPNL) && p->tok == T_NL)) {
@@ -136,6 +143,10 @@ parse_gettok(struct parser* p, int tempflags) {
     if(p->tok != -1)
       TRACE(TRACE_PARSE, "token", trace_str("tok", parse_tokname(p->tok, 0)), trace_hex("flags", p->flags));
   }
+
+  /* raised while this token was lexed, inside a $( ) or $(( )) */
+  if(parse_aborted)
+    p->tok = T_EOF;
 
   p->flags = oldflags;
   p->pushback = 0;

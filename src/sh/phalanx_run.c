@@ -29,7 +29,7 @@ phalanx_run(const char* script, size_t script_len, const char* policy, size_t po
   struct eval e;
   union node* list;
   stralloc reasons, text;
-  int mode, blocked, status, j;
+  int mode, blocked, status;
 
   phalanx_begin();
 
@@ -71,21 +71,17 @@ phalanx_run(const char* script, size_t script_len, const char* policy, size_t po
   fd_push(&fd, STDSRC_FILENO, FD_READ);
   source_push(&src);
   fd_string(&fd, script, script_len);
-  parse_exit_hook = sh_exit;
+  parse_exit_hook = sh_raise_exit;
 
   eval_push(&e, E_ROOT);
   e.jump = 1;
 
-  if((j = setjmp(e.jumpbuf)))
-    e.exitcode = (short)(j >> 1);
-  else {
-    sh_loop();
-    e.exitcode = (short)sh->exitcode;
+  sh_loop();
+  e.exitcode = (short)sh->exitcode;
 
-    if(EVAL_UNWINDING() && eval_pending.target == &e) {
-      e.exitcode = (short)eval_pending.value;
-      eval_pending_clear();
-    }
+  if(EVAL_UNWINDING() && eval_pending.target == &e) {
+    e.exitcode = (short)eval_pending.value;
+    eval_pending_clear();
   }
 
   status = eval_pop(&e);

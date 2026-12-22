@@ -186,7 +186,9 @@ trap_handler(int sig) {
     source_popfd(&fd);
 
     eval_push(&e, 0);
-    eval_tree(&e, fresh ? fresh : tr->tree, 0);
+    if(!EVAL_UNWINDING())
+      eval_tree(&e, fresh ? fresh : tr->tree, 0);
+
     eval_pop(&e);
 
     if(fresh)
