@@ -85,6 +85,24 @@ configure legacy -DBUILD_BUILTIN_ALIAS:INTERNAL=1 -DBUILTIN_CAT:BOOL=ON
 assert_equal "0" "$(state legacy CAT)" \
   "a BUILTIN_<NAME> cached by the old scheme is dropped once"
 
+## group templates (cmake/BuiltinGroups.cmake): additive, ALL wins, harness = three groups
+configure grp -DENABLE_TEXTUTILS_BUILTINS=ON
+assert_equal "1 1 0 0" "$(state grp SED) $(state grp AWK) $(state grp CAT) $(state grp PS)" \
+  "-DENABLE_TEXTUTILS_BUILTINS=ON enables awk/grep/sed and nothing else"
+configure grp -DENABLE_PROCPS_BUILTINS=ON
+assert_equal "1 1 1" "$(state grp SED) $(state grp PS) $(state grp SKILL)" \
+  "group switches are additive and permanent"
+configure har -DENABLE_HARNESS_BUILTINS=ON
+assert_equal "1 1 1 0 0 0 0 0" "$(state har CAT) $(state har SED) $(state har PS) $(state har TAR) $(state har COMPRESS) $(state har DIGEST) $(state har PUSHD) $(state har FETCH)" \
+  "-DENABLE_HARNESS_BUILTINS=ON is coreutils+textutils+procps and leaves out tar, compress, digest, pushd, fetch"
+configure cmp -DENABLE_COMPRESSION_BUILTINS=ON -DENABLE_ARCHIVER_BUILTINS=ON
+assert_equal "1 1 1 0" "$(state cmp COMPRESS) $(state cmp UNCOMPRESS) $(state cmp TAR) $(state cmp CAT)" \
+  "compression and archiver are independent of harness"
+configure grpall -DENABLE_ALL_BUILTINS=ON -DENABLE_TEXTUTILS_BUILTINS=ON
+assert_equal "1 1" "$(state grpall DIGEST) $(state grpall CAT)" "ENABLE_ALL_BUILTINS wins over a group switch"
+configure grpoff -DENABLE_COREUTILS_BUILTINS=ON -DBUILTIN_CAT=OFF
+assert_equal "0 1" "$(state grpoff CAT) $(state grpoff LS)" "-DBUILTIN_CAT=OFF beats a group switch"
+
 cd / && rm -rf "$TESTDIR"
 
 summary

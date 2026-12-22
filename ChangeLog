@@ -1,3 +1,14 @@
+2026-12-22  Roman Senn  <roman.l.senn@gmail.com>
+   * cmake/BuiltinGroups.cmake, cmake/Builtins.cmake: group templates ENABLE_COREUTILS_BUILTINS, _TEXTUTILS_, _PROCPS_,
+     _HARNESS_ (the three), _COMPRESSION_ and _ARCHIVER_, all off by default and additive with the minimal and default
+     tiers; ENABLE_ALL_BUILTINS wins (and warns when a group is on too), -DBUILTIN_<NAME> wins over a group.
+   * configure.ac: --enable-{coreutils,textutils,procps,harness,compression,archiver,all}-builtins with the same lists.
+   * src/builtin/builtin_table.c: the tar row sat inside the BUILTIN_UNCOMPRESS block, so -DBUILTIN_TAR=ON alone
+     compiled tar but never registered it. It is outside now (fixes/485).
+   * tests/builtin-map.sh, tests/cmake-builtins.sh: group lists are x-tier and equal in CMake and configure.ac; the
+     groups behave; no BUILTIN_ row nested in another BUILTIN_ block.
+   * doc/builtins.md: "Group templates".
+
 2026-12-18  Roman Senn  <roman.l.senn@gmail.com>
    * cmake/deps/BuildZstd.cmake, cmake/deps/zstd-module-path.cmake: the mingw build configures zstd again. A toolchain
      file that sets CMAKE_MODULE_PATH (mingw64.cmake) replaced zstd's own CMakeModules entry at project(), so

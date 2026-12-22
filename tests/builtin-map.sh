@@ -45,4 +45,21 @@ $f
 done
 assert_equal "" "$unnamed" "every builtin_*.c is named in builtins.map (or is builtin_error/search/table)"
 
+## a row guarded by #if BUILTIN_<X> must not sit inside the block of another BUILTIN_ switch
+## (the tar row used to hide in BUILTIN_UNCOMPRESS's block, so BUILTIN_TAR alone left tar out of the table)
+nested=$(awk '/^#[ \t]*if/ { d++; c[d] = ($0 ~ /BUILTIN_[A-Z]+/) ? $2 : ""; if (c[d] != "") for (i = 1; i < d; i++) if (c[i] != "") print $2 " inside " c[i]; next }
+  /^#[ \t]*endif/ { d-- }' "$TOP/src/builtin/builtin_table.c" | tr '\n' ' ')
+assert_equal "" "$nested" "no BUILTIN_<X> row of builtin_table.c is nested in another BUILTIN_<Y> block"
+
+## the group templates (cmake/BuiltinGroups.cmake, mirrored in configure.ac) name only x-tier builtins of the map
+T=$(mktemp -d)
+echo "$ROWS" | awk '$3 == "x" { print $1 }' | sort -u > "$T/xtier"
+for g in COREUTILS TEXTUTILS PROCPS COMPRESSION ARCHIVER; do
+  awk -v g="BUILTIN_GROUP_$g" '$0 ~ "^set\\(" g "( |$)" { on = 1; sub(/^set\([A-Z_]*/, "") } on { n = ($0 ~ /\)$/); gsub(/[()]/, ""); print; if (n) exit }' "$TOP/cmake/BuiltinGroups.cmake" | tr -s ' ' '\n' | sed -e '/^$/d' | sort -u > "$T/cmake.$g"
+  sed -n "s/^m4_define(\[GROUP_$g\], \[\(.*\)\])\$/\1/p" "$TOP/configure.ac" | tr -s ' ' '\n' | sort -u > "$T/conf.$g"
+  assert_equal "" "$(comm -23 "$T/cmake.$g" "$T/xtier" | tr '\n' ' ')" "group $g names only x-tier builtins of builtins.map"
+  assert_equal "$(cat "$T/cmake.$g")" "$(cat "$T/conf.$g")" "configure.ac GROUP_$g equals the CMake group $g"
+done
+rm -rf "$T"
+
 summary

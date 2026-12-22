@@ -7462,4 +7462,7 @@ tar: Exiting with failure status due to previous errors" "$M" "tar -t with a mis
 fi
 rm -rf "$TD"
 
+# tar-row-outside-uncompress-block: a build-configuration fix (BUILTIN_TAR=ON without BUILTIN_UNCOMPRESS); checked
+# structurally by tests/builtin-map.sh (no BUILTIN_ row nested in another BUILTIN_ block).
+
 summary

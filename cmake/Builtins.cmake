@@ -1,4 +1,5 @@
 include(${CMAKE_CURRENT_LIST_DIR}/Functions.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/BuiltinGroups.cmake)
 
 # the source tree this file belongs to (not CMAKE_SOURCE_DIR: tests/cmake-builtins.sh includes it from a scratch project)
 get_filename_component(BUILTINS_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
@@ -101,6 +102,28 @@ macro(configure_shish_builtins)
   # cmake starts by itself when a CMake file changes) reaches the same decision.
   option(ENABLE_ALL_BUILTINS "Build every builtin (BUILTIN_<NAME>=OFF still wins)" OFF)
 
+  # group templates (cmake/BuiltinGroups.cmake): additive with the default tiers and each other;
+  # ENABLE_ALL_BUILTINS covers them all
+  option(ENABLE_COREUTILS_BUILTINS "Build the coreutils builtins" OFF)
+  option(ENABLE_TEXTUTILS_BUILTINS "Build awk, grep and sed" OFF)
+  option(ENABLE_PROCPS_BUILTINS "Build the procps builtins" OFF)
+  option(ENABLE_HARNESS_BUILTINS "Build coreutils + textutils + procps" OFF)
+  option(ENABLE_COMPRESSION_BUILTINS "Build compress and uncompress" OFF)
+  option(ENABLE_ARCHIVER_BUILTINS "Build tar" OFF)
+
+  set(GROUP_BUILTINS "")
+  set(GROUPS_ON "")
+  foreach(GROUP ${BUILTIN_GROUPS})
+    if(ENABLE_${GROUP}_BUILTINS)
+      list(APPEND GROUPS_ON ENABLE_${GROUP}_BUILTINS)
+      set_add(GROUP_BUILTINS ${BUILTIN_GROUP_${GROUP}})
+    endif()
+  endforeach()
+
+  if(ENABLE_ALL_BUILTINS AND GROUPS_ON)
+    message(WARNING "ENABLE_ALL_BUILTINS=ON covers ${GROUPS_ON}; the group switches change nothing")
+  endif()
+
   # Build directories from before this scheme cached the *computed* answer in
   # BUILTIN_<NAME>; those are not choices, so forget them once. The
   # BUILD_BUILTIN_* entries are written by every configure, old or new.
@@ -123,6 +146,8 @@ macro(configure_shish_builtins)
     if(NOT "${BUILTIN_${NAME}}" STREQUAL "AUTO")
       set(WANT_BUILTIN ${BUILTIN_${NAME}})
     elseif(ENABLE_ALL_BUILTINS)
+      set(WANT_BUILTIN ON)
+    elseif(BUILTIN IN_LIST GROUP_BUILTINS)
       set(WANT_BUILTIN ON)
     elseif(BUILD_DEBUG AND "${BUILTIN}" STREQUAL "dump")
       set(WANT_BUILTIN ON)

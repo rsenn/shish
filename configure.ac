@@ -264,8 +264,31 @@ AC_ARG_ENABLE([builtins],[AC_HELP_STRING([--enable-builtins=LIST], [also enable 
          esac ;;
     esac
   done])
+dnl group templates, same lists as cmake/BuiltinGroups.cmake (tests/builtin-map.sh compares them)
+m4_define([GROUP_COREUTILS], [basename cat chgrp chmod chown cp cut date dirname env find head hostname id link ln ls mkdir mktemp mv nl paste readlink realpath rm rmdir seq sleep sort split stat tail tee timeout touch tr uname uniq unlink wc which xargs])
+m4_define([GROUP_TEXTUTILS], [awk grep sed])
+m4_define([GROUP_PROCPS], [free pgrep pkill ps skill snice uptime vmstat])
+m4_define([GROUP_COMPRESSION], [compress uncompress])
+m4_define([GROUP_ARCHIVER], [tar])
+m4_define([GROUP_HARNESS], GROUP_COREUTILS GROUP_TEXTUTILS GROUP_PROCPS)
+
+m4_define([BUILTIN_GROUP_SWITCH], [AC_ARG_ENABLE([$1-builtins], [AC_HELP_STRING([--enable-$1-builtins], [also enable the $1 group of builtins])], [
+  if test "x$enableval" = xyes; then
+    enabled_builtins="$enabled_builtins m4_defn([GROUP_$2])"
+  fi])])
+BUILTIN_GROUP_SWITCH([coreutils], [COREUTILS])
+BUILTIN_GROUP_SWITCH([textutils], [TEXTUTILS])
+BUILTIN_GROUP_SWITCH([procps], [PROCPS])
+BUILTIN_GROUP_SWITCH([harness], [HARNESS])
+BUILTIN_GROUP_SWITCH([compression], [COMPRESSION])
+BUILTIN_GROUP_SWITCH([archiver], [ARCHIVER])
+AC_ARG_ENABLE([all-builtins], [AC_HELP_STRING([--enable-all-builtins], [enable every builtin (wins over the group switches; digest needs the CMake build)])], [
+  if test "x$enableval" = xyes; then
+    enabled_builtins="m4_defn([ALL_BUILTINS_NO_DIGEST])"
+  fi])
 if test -n "${enabled_builtins}"; then
-  enabled_builtins=`set -- ${enabled_builtins}; IFS=" "; echo "$*"`
+  enabled_builtins=`set -- ${enabled_builtins}; IFS=" "; echo $* | tr ' ' '\n' | awk '!seen[[$0]]++' | tr '\n' ' '`
+  enabled_builtins=`echo $enabled_builtins`
 fi
 AC_MSG_RESULT([${enabled_builtins}])
 

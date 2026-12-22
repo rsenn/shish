@@ -96,6 +96,30 @@ out is linked in.
 With autotools, the same choice is
 `./configure --enable-builtins="cat mkdir rm"`.
 
+### Group templates
+
+Package-shaped sets of the extra builtins (`cmake/BuiltinGroups.cmake`, mirrored in `configure.ac`):
+
+| CMake switch | configure switch | builtins |
+|---|---|---|
+| `ENABLE_COREUTILS_BUILTINS` | `--enable-coreutils-builtins` | `basename cat chgrp chmod chown cp cut date dirname env find head hostname id link ln ls mkdir mktemp mv nl paste readlink realpath rm rmdir seq sleep sort split stat tail tee timeout touch tr uname uniq unlink wc which xargs` |
+| `ENABLE_TEXTUTILS_BUILTINS` | `--enable-textutils-builtins` | `awk grep sed` |
+| `ENABLE_PROCPS_BUILTINS` | `--enable-procps-builtins` | `free pgrep pkill ps skill snice uptime vmstat` |
+| `ENABLE_HARNESS_BUILTINS` | `--enable-harness-builtins` | the three groups above |
+| `ENABLE_COMPRESSION_BUILTINS` | `--enable-compression-builtins` | the `compress` and `uncompress` switches (gzip, bzip2, xz, zstd, ... front ends) |
+| `ENABLE_ARCHIVER_BUILTINS` | `--enable-archiver-builtins` | `tar` |
+| `ENABLE_ALL_BUILTINS` | `--enable-all-builtins` | every builtin |
+
+- Every group is off by default and adds to the minimal and default tiers; groups add to each other.
+- `harness` leaves out compression, archiver and the loose extras (`digest dirs pushd popd dump fetch`);
+  compression and archiver are independent switches, not part of it.
+- `ENABLE_ALL_BUILTINS` wins over the group switches (CMake warns if both are given); an explicit
+  `-DBUILTIN_<NAME>=ON|OFF` wins over a group.
+- A source shared by several switches (`builtin_chown.c`, `builtin_rm.c`, `builtin_compress.c`,
+  `id_name.c`, `text/dfa`, `text/awk`, `text/sed`) is compiled once, whichever switch asks for it.
+- `digest` is a checksum tool, so it is in no group; `--enable-all-builtins` leaves it out because only the
+  CMake build fetches its sources.
+
 ## Options
 
 Every builtin that parses options accepts `--help` (help text on stdout, status 0), and exits with status 2 after printing

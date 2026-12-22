@@ -714,9 +714,6 @@ struct builtin_cmd builtin_table[] = {
 #ifndef LIBARCHIVE_NO_LZO
     {"lzopcat", &builtin_uncompress, B_DEFAULT, "[file...]", help_uncompress, &uncompress_filter},
 #endif
-#if BUILTIN_TAR
-    {"tar", &builtin_tar, B_DEFAULT, "-c|-x|-t|-r|-u|-d|-A|--delete [-v] [-C dir] -f file [member...]", help_tar, &filter_tar},
-#endif
 #ifndef LIBARCHIVE_NO_GZIP
     {"gunzip", &builtin_uncompress, B_DEFAULT, "[-cdfhk] [file...]", help_uncompress, &compress_filter},
 #endif
@@ -726,6 +723,9 @@ struct builtin_cmd builtin_table[] = {
 #ifndef LIBARCHIVE_NO_ZSTD
     {"unzstd", &builtin_uncompress, B_DEFAULT, "[-cdfhk] [file...]", help_uncompress, &compress_filter},
 #endif
+#endif
+#if BUILTIN_TAR
+    {"tar", &builtin_tar, B_DEFAULT, "-c|-x|-t|-r|-u|-d|-A|--delete [-v] [-C dir] -f file [member...]", help_tar, &filter_tar},
 #endif
     {NULL, NULL, 0, NULL, NULL},
 };
