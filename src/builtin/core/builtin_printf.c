@@ -185,7 +185,9 @@ printf_arg_double(int argc, char* argv[], int* idx) {
 
   v = strtod(s, &end);
   printf_check(argv, s, end, 0);
-  return v;
+
+  /* musl's strtod drops the sign of "-nan" */
+  return v != v && s[0] == '-' ? -v : v;
 }
 
 /* a parsed "%[flags][width][.precision]" directive, minus the final
@@ -483,19 +485,19 @@ builtin_printf(int argc, char* argv[]) {
             double v = printf_arg_double(argc, argv, &idx);
             char buf[128], conv = *f, sign = 0;
             const char* body = buf;
+            char* big = NULL;
             printf_spec fp = sp;
             size_t n;
 
-            /* %a/%A has no hex-float writer: it prints as %e/%E */
-            if(conv == 'a' || conv == 'A')
-              conv = conv == 'a' ? 'e' : 'E';
+            n = fmt_f64(buf, sizeof(buf), v, sp.prec, (char)(conv | (sp.alt ? 0x80 : 0)));
 
-            n = fmt_f64(buf, sizeof(buf), v, sp.prec >= 0 ? (sp.prec > 15 ? 15 : sp.prec) : 6, conv);
+            if(n >= sizeof(buf)) {
+              big = alloc(n + 1);
+              fmt_f64(big, n + 1, v, sp.prec, (char)(conv | (sp.alt ? 0x80 : 0)));
+              body = big;
+            }
 
-            if(n >= sizeof(buf))
-              n = sizeof(buf) - 1;
-
-            if(buf[0] == '-') {
+            if(body[0] == '-') {
               sign = '-';
               body++;
               n--;
@@ -510,6 +512,9 @@ builtin_printf(int argc, char* argv[]) {
               fp.zero = 0;
 
             printf_emit_numeric(&fp, sign, NULL, body, n);
+
+            if(big)
+              alloc_free(big);
             did_arg = 1;
             break;
           }

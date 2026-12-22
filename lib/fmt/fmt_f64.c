@@ -2,234 +2,362 @@
 #include <stdint.h>
 #include "../fmt.h"
 
-static uint64_t
-f64_bits(double d)
-{
-  uint64_t u = 0;
-  const unsigned char *src = (const unsigned char *)&d;
-  unsigned char *dst = (unsigned char *)&u;
-  size_t i;
+/* fmt_f64: printf-exact %f %e %g %a for a double.
+ *
+ * The value is expanded exactly as decimal digits (m * 2^e done on a
+ * base-1e9 bignum), rounded half-to-even like glibc, then written.
+ *
+ *   char*   dst   output, NUL-terminated when cap > 0 (may be NULL)
+ *   size_t  cap   size of dst
+ *   double  d     value
+ *   int     prec  digits after the point (sig. digits for g); < 0 means
+ *                 6, or the exact hex digits for a
+ *   char    mode  one of f F e E g G a A, plus 0x80 for the '#' flag
+ *
+ * returns the length the full output needs, even if cap cut it short.
+ * ----------------------------------------------------------------------- */
 
-  for(i = 0; i < sizeof(double); i++)
-    dst[i] = src[i];
-  return u;
-}
+#define LIMBS 100
+#define BASE 1000000000u
 
-static double
-bits_f64(uint64_t u)
-{
-  double d = 0.0;
-  const unsigned char *src = (const unsigned char *)&u;
-  unsigned char *dst = (unsigned char *)&d;
-  size_t i;
+typedef struct {
+  uint32_t l[LIMBS];
+  int n;
+} big;
 
-  for(i = 0; i < sizeof(double); i++)
-    dst[i] = src[i];
-  return d;
-}
+static void
+big_mul(big* b, uint32_t m) {
+  uint64_t c = 0;
+  int i;
 
-static size_t
-put_str(char *dst, size_t cap, size_t pos, const char *s, size_t len)
-{
-  size_t i;
+  for(i = 0; i < b->n; i++) {
+    uint64_t t = (uint64_t)b->l[i] * m + c;
 
-  if(!dst || cap == 0)
-    return pos + len;
-  for(i = 0; i < len && pos + 1 < cap; i++)
-    dst[pos++] = s[i];
-  dst[pos < cap ? pos : cap - 1] = '\0';
-  return pos + (len - i);
-}
-
-static size_t
-put_char(char *dst, size_t cap, size_t pos, char ch)
-{
-  return put_str(dst, cap, pos, &ch, 1);
-}
-
-static double
-pow10_u(int exp10)
-{
-  static const double pos_p[] = {
-    1e1, 1e2, 1e4, 1e8, 1e16, 1e32, 1e64, 1e128, 1e256
-  };
-  static const double neg_p[] = {
-    1e-1, 1e-2, 1e-4, 1e-8, 1e-16, 1e-32, 1e-64, 1e-128, 1e-256
-  };
-  double acc = 1.0;
-  unsigned int e;
-  int i = 0;
-
-  if(exp10 == 0)
-    return 1.0;
-  if(exp10 > 0) {
-    e = (unsigned int)exp10;
-    while(e && i < 9) {
-      if(e & 1u)
-        acc *= pos_p[i];
-      e >>= 1u;
-      i++;
-    }
-    return acc;
+    b->l[i] = (uint32_t)(t % BASE);
+    c = t / BASE;
   }
-  e = (unsigned int)(-(exp10 + 1)) + 1u;
-  while(e && i < 9) {
-    if(e & 1u)
-      acc *= neg_p[i];
-    e >>= 1u;
-    i++;
+
+  while(c) {
+    b->l[b->n++] = (uint32_t)(c % BASE);
+    c /= BASE;
   }
-  return acc;
 }
 
 static int
-ilog10_bits(uint64_t mag_bits)
-{
-  uint64_t frac = mag_bits & ((1ULL << 52) - 1ULL);
-  unsigned int eb = (unsigned int)((mag_bits >> 52) & 0x7ffU);
-  int e2;
-  int est;
-  double mag;
+big_digits(const big* b, char* out) {
+  int i, j, n = 0;
+  char t[9];
 
-  if(mag_bits == 0)
-    return 0;
-  if(eb == 0) {
-    int shift = 0;
-    while((frac & (1ULL << 51)) == 0) {
-      frac <<= 1;
-      shift++;
+  for(i = b->n - 1; i >= 0; i--) {
+    uint32_t v = b->l[i];
+
+    for(j = 8; j >= 0; j--) {
+      t[j] = (char)('0' + v % 10);
+      v /= 10;
     }
-    e2 = -1022 - shift;
-  } else {
-    e2 = (int)eb - 1023;
+
+    for(j = 0; j < 9; j++)
+      if(i < b->n - 1 || n || t[j] != '0' || (i == 0 && j == 8))
+        out[n++] = t[j];
   }
 
-  /* ~log10(2) * 2^16 = 19728; integer floor estimate before exact check */
-  est = (e2 * 19728) >> 16;
-  mag = bits_f64(mag_bits);
-  while(est > -308 && mag < pow10_u(est))
-    est--;
-  while(est < 308 && mag >= pow10_u(est + 1))
-    est++;
-  return est;
+  return n;
 }
 
 static size_t
-fmt_fixed_raw(char *dst, size_t cap, double mag, int prec, int alt, int trim_zeros)
-{
-  char tmp[64];
-  size_t pos = 0;
+put(char* dst, size_t cap, size_t pos, char c) {
+  if(dst && pos + 1 < cap)
+    dst[pos] = c;
 
-  if(prec < 0)
-    prec = 6;
-  if(prec > 15)
-    prec = 15;
+  return pos + 1;
+}
 
-  if(prec == 0) {
-    uint64_t r = (uint64_t)(mag + 0.5);
-    size_t n = fmt_ulonglong(tmp, r);
-    pos = put_str(dst, cap, pos, tmp, n);
-    if(alt)
-      pos = put_char(dst, cap, pos, '.');
-    return pos;
+static size_t
+put_s(char* dst, size_t cap, size_t pos, const char* s) {
+  while(*s)
+    pos = put(dst, cap, pos, *s++);
+
+  return pos;
+}
+
+static int
+nonzero(const char* s, int n) {
+  while(n-- > 0)
+    if(*s++ != '0')
+      return 1;
+
+  return 0;
+}
+
+/* round ds[0..*n) to `keep` digits, half to even; value is
+ * d.ddd * 10^*dexp, and a carry out of the top raises *dexp */
+static void
+round_ds(char* ds, int* n, int* dexp, int keep) {
+  int up, i;
+
+  if(keep >= *n)
+    return;
+
+  if(keep <= 0) {
+    up = keep == 0 && (ds[0] > '5' || (ds[0] == '5' && nonzero(ds + 1, *n - 1)));
+
+    if(up) {
+      ds[0] = '1';
+      (*dexp)++;
+    } else {
+      ds[0] = '0';
+      *dexp = 0;
+    }
+
+    *n = 1;
+    return;
   }
 
-  {
-    double scale = pow10_u(prec);
-    double scaled = mag * scale + 0.5;
-    uint64_t int_part;
-    uint64_t frac_part;
-    size_t frac_len;
-    size_t i;
+  up = ds[keep] > '5' || (ds[keep] == '5' && (nonzero(ds + keep + 1, *n - keep - 1) || ((ds[keep - 1] - '0') & 1)));
+  *n = keep;
 
-    if(scaled >= 18446744073709551616.0)
-      return put_str(dst, cap, pos, "inf", 3);
-
-    int_part = (uint64_t)(scaled / scale);
-    frac_part = (uint64_t)(scaled - (double)int_part * scale);
-    if(frac_part >= (uint64_t)scale) {
-      int_part += 1;
-      frac_part = 0;
+  if(up) {
+    for(i = keep - 1; i >= 0; i--) {
+      if(ds[i] == '9')
+        ds[i] = '0';
+      else {
+        ds[i]++;
+        break;
+      }
     }
 
-    pos = put_str(dst, cap, pos, tmp, fmt_ulonglong(tmp, int_part));
-    frac_len = fmt_ulong0(tmp, frac_part, (size_t)prec);
-    if(frac_len > (size_t)prec)
-      frac_len = (size_t)prec;
-    if(trim_zeros && !alt) {
-      while(frac_len > 0 && tmp[frac_len - 1] == '0')
-        frac_len--;
-    }
-    if(frac_len > 0 || alt) {
-      pos = put_char(dst, cap, pos, '.');
-      for(i = 0; i < frac_len; i++)
-        pos = put_char(dst, cap, pos, tmp[i]);
+    if(i < 0) {
+      ds[0] = '1';
+
+      for(i = 1; i < keep; i++)
+        ds[i] = '0';
+
+      (*dexp)++;
     }
   }
+}
+
+static size_t
+emit_fixed(char* dst, size_t cap, size_t pos, const char* ds, int n, int dexp, int prec, int alt) {
+  int i, j;
+
+  if(dexp >= 0) {
+    for(i = 0; i <= dexp; i++)
+      pos = put(dst, cap, pos, i < n ? ds[i] : '0');
+  } else
+    pos = put(dst, cap, pos, '0');
+
+  if(prec > 0 || alt) {
+    pos = put(dst, cap, pos, '.');
+
+    for(i = 1; i <= prec; i++) {
+      j = dexp + i;
+      pos = put(dst, cap, pos, j >= 0 && j < n ? ds[j] : '0');
+    }
+  }
+
   return pos;
 }
 
 static size_t
-fmt_exp_raw(char *dst, size_t cap, uint64_t mag_bits, int prec, char e_char, int alt, int trim_zeros)
-{
-  double mag = bits_f64(mag_bits);
-  int exp10 = (mag_bits == 0) ? 0 : ilog10_bits(mag_bits);
-  double norm = (mag_bits == 0) ? 0.0 : (mag / pow10_u(exp10));
-  size_t pos;
-  char ebuf[16];
-  size_t elen = 0;
+emit_exp(char* dst, size_t cap, size_t pos, const char* ds, int n, int dexp, int prec, char ec, int alt) {
+  int i;
+  char t[8];
+  int tl = 0;
 
-  if(norm >= 10.0) {
-    norm /= 10.0;
-    exp10 += 1;
-  } else if(mag_bits != 0 && norm < 1.0) {
-    norm *= 10.0;
-    exp10 -= 1;
+  pos = put(dst, cap, pos, ds[0]);
+
+  if(prec > 0 || alt) {
+    pos = put(dst, cap, pos, '.');
+
+    for(i = 1; i <= prec; i++)
+      pos = put(dst, cap, pos, i < n ? ds[i] : '0');
   }
 
-  pos = fmt_fixed_raw(dst, cap, norm, prec, alt, trim_zeros);
-  pos = put_char(dst, cap, pos, e_char);
-  ebuf[elen++] = (exp10 < 0) ? '-' : '+';
-  if(exp10 < 0)
-    exp10 = -exp10;
-  elen += fmt_ulong0(ebuf + elen, (unsigned long)exp10, exp10 < 100 ? 2 : 3);
-  return put_str(dst, cap, pos, ebuf, elen);
+  pos = put(dst, cap, pos, ec);
+  pos = put(dst, cap, pos, dexp < 0 ? '-' : '+');
+
+  if(dexp < 0)
+    dexp = -dexp;
+
+  do {
+    t[tl++] = (char)('0' + dexp % 10);
+    dexp /= 10;
+  } while(dexp);
+
+  if(tl < 2)
+    t[tl++] = '0';
+
+  while(tl)
+    pos = put(dst, cap, pos, t[--tl]);
+
+  return pos;
+}
+
+static size_t
+emit_hex(char* dst, size_t cap, size_t pos, uint64_t bits, int prec, int upper, int alt) {
+  unsigned eb = (unsigned)((bits >> 52) & 0x7ff);
+  uint64_t frac = bits & ((1ULL << 52) - 1);
+  unsigned lead = eb ? 1 : 0;
+  int e = eb ? (int)eb - 1023 : (frac ? -1022 : 0);
+  int nd = 13, i;
+  const char* hex = upper ? "0123456789ABCDEF" : "0123456789abcdef";
+  char t[8];
+  int tl = 0;
+
+  /* frac stays aligned to 13 hex digits; rounding clears the low ones */
+  if(prec < 0) {
+    for(nd = 13; nd > 0 && !((frac >> (4 * (13 - nd))) & 0xf); nd--) {}
+  } else if(prec < 13) {
+    int sh = (13 - prec) * 4;
+    uint64_t rem = frac & ((1ULL << sh) - 1), half = 1ULL << (sh - 1);
+    int low = prec ? (int)((frac >> sh) & 1) : (int)lead;
+
+    frac &= ~((1ULL << sh) - 1);
+    nd = prec;
+
+    if(rem > half || (rem == half && low)) {
+      frac += 1ULL << sh;
+
+      if(frac >> 52) {
+        frac = 0;
+        lead++;
+      }
+    }
+  } else
+    nd = prec;
+
+  pos = put(dst, cap, pos, '0');
+  pos = put(dst, cap, pos, upper ? 'X' : 'x');
+  pos = put(dst, cap, pos, (char)('0' + lead));
+
+  if(nd > 0 || alt) {
+    pos = put(dst, cap, pos, '.');
+
+    for(i = 0; i < nd; i++)
+      pos = put(dst, cap, pos, i < 13 ? hex[(frac >> (4 * (12 - i))) & 0xf] : '0');
+  }
+
+  pos = put(dst, cap, pos, upper ? 'P' : 'p');
+  pos = put(dst, cap, pos, e < 0 ? '-' : '+');
+
+  if(e < 0)
+    e = -e;
+
+  do {
+    t[tl++] = (char)('0' + e % 10);
+    e /= 10;
+  } while(e);
+
+  while(tl)
+    pos = put(dst, cap, pos, t[--tl]);
+
+  return pos;
 }
 
 size_t
-fmt_f64(char *dst, size_t cap, double d, int prec, char mode)
-{
-  uint64_t bits = f64_bits(d);
-  uint64_t mag_bits = bits & ~(1ULL << 63);
-  unsigned int eb = (unsigned int)((bits >> 52) & 0x7ffU);
-  uint64_t frac = bits & ((1ULL << 52) - 1ULL);
-  int neg = (bits >> 63) != 0;
-  int upper = (mode == 'F' || mode == 'E' || mode == 'G');
-  char lower = upper ? (char)(mode + ('a' - 'A')) : mode;
+fmt_f64(char* dst, size_t cap, double d, int prec, char mode) {
+  uint64_t bits = 0, m;
+  const unsigned char* src = (const unsigned char*)&d;
+  unsigned char* bp = (unsigned char*)&bits;
+  unsigned eb;
+  int neg, upper, alt = (unsigned char)mode >> 7, i, e, k, n, dexp, keep;
+  char lower;
+  char ds[LIMBS * 9 + 2];
   size_t pos = 0;
+  big b;
 
-  if(dst && cap > 0)
-    dst[0] = '\0';
+  for(i = 0; i < (int)sizeof(double); i++)
+    bp[i] = src[i];
 
-  if(eb == 0x7ffU && frac != 0)
-    return put_str(dst, cap, 0, upper ? "NAN" : "nan", 3);
+  neg = (int)(bits >> 63);
+  eb = (unsigned)((bits >> 52) & 0x7ff);
+  m = bits & ((1ULL << 52) - 1);
+  mode &= 0x7f;
+  upper = mode >= 'A' && mode <= 'Z';
+  lower = upper ? (char)(mode + ('a' - 'A')) : mode;
 
   if(neg)
-    pos = put_char(dst, cap, pos, '-');
+    pos = put(dst, cap, pos, '-');
 
-  if(eb == 0x7ffU)
-    return put_str(dst, cap, pos, upper ? "INF" : "inf", 3);
-
-  if(lower == 'e')
-    return pos + fmt_exp_raw(dst + pos, cap > pos ? cap - pos : 0, mag_bits, prec, upper ? 'E' : 'e', 0, 0);
-
-  if(lower == 'g') {
-    int p = (prec <= 0) ? 1 : prec;
-    int exp10 = (mag_bits == 0) ? 0 : ilog10_bits(mag_bits);
-    if(exp10 < -4 || exp10 >= p)
-      return pos + fmt_exp_raw(dst + pos, cap > pos ? cap - pos : 0, mag_bits, p - 1, upper ? 'E' : 'e', 0, 1);
-    return pos + fmt_fixed_raw(dst + pos, cap > pos ? cap - pos : 0, bits_f64(mag_bits), p - 1 - exp10, 0, 1);
+  if(eb == 0x7ff) {
+    pos = put_s(dst, cap, pos, m ? (upper ? "NAN" : "nan") : (upper ? "INF" : "inf"));
+    goto done;
   }
 
-  return pos + fmt_fixed_raw(dst + pos, cap > pos ? cap - pos : 0, bits_f64(mag_bits), prec, 0, 0);
+  if(lower == 'a') {
+    pos = emit_hex(dst, cap, pos, bits, prec, upper, alt);
+    goto done;
+  }
+
+  if(prec < 0)
+    prec = 6;
+
+  if(!eb && !m) {
+    ds[0] = '0';
+    n = 1;
+    dexp = 0;
+  } else {
+    if(eb)
+      m |= 1ULL << 52;
+
+    e = eb ? (int)eb - 1075 : -1074;
+    b.n = 0;
+
+    while(m) {
+      b.l[b.n++] = (uint32_t)(m % BASE);
+      m /= BASE;
+    }
+
+    k = 0;
+
+    if(e >= 0) {
+      for(; e >= 29; e -= 29)
+        big_mul(&b, 1u << 29);
+
+      if(e)
+        big_mul(&b, 1u << e);
+    } else {
+      k = -e;
+
+      for(e = k; e >= 13; e -= 13)
+        big_mul(&b, 1220703125u);
+
+      for(; e > 0; e--)
+        big_mul(&b, 5);
+    }
+
+    n = big_digits(&b, ds);
+    dexp = n - 1 - k;
+  }
+
+  if(lower == 'f') {
+    keep = dexp + 1 + prec;
+    round_ds(ds, &n, &dexp, keep);
+    pos = emit_fixed(dst, cap, pos, ds, n, dexp, prec, alt);
+  } else if(lower == 'e') {
+    round_ds(ds, &n, &dexp, prec + 1);
+    pos = emit_exp(dst, cap, pos, ds, n, dexp, prec, upper ? 'E' : 'e', alt);
+  } else {
+    int p = prec ? prec : 1;
+
+    round_ds(ds, &n, &dexp, p);
+
+    if(!alt)
+      while(n > 1 && ds[n - 1] == '0')
+        n--;
+
+    keep = alt ? p : n; /* digits shown: all p with '#', else the trimmed ones */
+
+    if(dexp < -4 || dexp >= p)
+      pos = emit_exp(dst, cap, pos, ds, n, dexp, keep - 1, upper ? 'E' : 'e', alt);
+    else
+      pos = emit_fixed(dst, cap, pos, ds, n, dexp, keep - 1 - dexp > 0 ? keep - 1 - dexp : 0, alt);
+  }
+
+done:
+  if(dst && cap)
+    dst[pos < cap ? pos : cap - 1] = '\0';
+
+  return pos;
 }

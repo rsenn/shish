@@ -233,19 +233,25 @@ awk_sprintf(struct awk_state* st, stralloc* out, const char* fmt, size_t fmtlen,
       case 'f':
       case 'F':
       case 'g':
-      case 'G': {
+      case 'G':
+      case 'a':
+      case 'A': {
         awk_cell c = next_arg(st, &args);
         double v = awk_tonum(st, &c);
         char buf[128];
-        size_t n = fmt_f64(buf, sizeof(buf), v, hasprec ? (int)(prec > 15 ? 15 : prec) : 6, conv);
+        size_t n = fmt_f64(buf, sizeof(buf), v, hasprec ? (int)prec : -1, (char)(conv | (alt ? 0x80 : 0)));
         const char* sign = "";
         const char* body = buf;
+        char* big = NULL;
         int fin;
 
-        if(n >= sizeof(buf))
-          n = sizeof(buf) - 1;
+        if(n >= sizeof(buf)) {
+          big = alloc(n + 1);
+          fmt_f64(big, n + 1, v, hasprec ? (int)prec : -1, (char)(conv | (alt ? 0x80 : 0)));
+          body = big;
+        }
 
-        if(buf[0] == '-') {
+        if(body[0] == '-') {
           sign = "-";
           body++;
           n--;
@@ -255,7 +261,14 @@ awk_sprintf(struct awk_state* st, stralloc* out, const char* fmt, size_t fmtlen,
           sign = " ";
 
         fin = (body[0] | 0x20) == 'i' || (body[0] | 0x20) == 'n';
-        put_field(out, sign, str_len(sign), body, n, left, zero && !fin, width);
+        if(fin) {
+          /* gawk: +inf -inf +nan -nan, always signed, never padded */
+          put_field(out, buf[0] == '-' ? "-" : "+", 1, body, n, 0, 0, 0);
+        } else
+          put_field(out, sign, str_len(sign), body, n, left, zero, width);
+
+        if(big)
+          alloc_free(big);
         break;
       }
 

@@ -8,6 +8,9 @@
    * cmake/BuiltinGroups.cmake, configure.ac, tests/cmake-builtins.sh: include digest in ENABLE_HARNESS_BUILTINS / GROUP_HARNESS.
    * lib/fmt/fmt_f64.c, lib/fmt.h, src/builtin/core/builtin_printf.c, text/awk/awk_printf.c, text/awk/awk_value.c: no more
      snprintf; floats go through fmt_f64, integers through fmt_*, flags/width/precision are applied in the callers.
+   * lib/fmt/fmt_f64.c, src/builtin/core/builtin_printf.c, text/awk/awk_printf.c, text/awk/awk_value.c, tests/printf-awk-parity.sh:
+     fmt_f64 is exact now (bignum digits, half-to-even, any precision, %a/%A from the bits, # flag), so printf and awk print
+     1e30, %.20f, 2.25 and the hex floats like libc; awk prints integral values in full and +inf/-nan like gawk.
    * tests/builtin-map.sh, tests/cmake-builtins.sh: group lists are x-tier and equal in CMake and configure.ac; the
      groups behave; no BUILTIN_ row nested in another BUILTIN_ block.
    * doc/builtins.md: "Group templates".

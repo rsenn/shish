@@ -71,6 +71,18 @@ awk_cell_assign(awk_cell* dst, const awk_cell* src) {
   dst->str = src->str ? str_ndup(src->str, str_len(src->str)) : NULL;
 }
 
+/* strtod, but "-nan" keeps its sign (musl drops it) */
+static double
+str_to_num(const char* s, char** stop) {
+  double v = strtod(s, stop);
+  const char* q = s;
+
+  while(*q == ' ' || *q == '\t' || *q == '\n')
+    q++;
+
+  return v != v && *q == '-' ? -v : v;
+}
+
 int
 awk_looks_numeric(const char* s, size_t n, double* out) {
   const char* p = s;
@@ -103,7 +115,7 @@ awk_looks_numeric(const char* s, size_t n, double* out) {
     buf[len] = 0;
   }
 
-  v = strtod(buf, &stop);
+  v = str_to_num(buf, &stop);
 
   if(stop == buf) {
     if(out)
@@ -136,7 +148,7 @@ awk_tonum(struct awk_state* st, awk_cell* c) {
   switch(c->type) {
     case CELL_NUM: return c->num;
     case CELL_STR:
-    case CELL_STRNUM: return strtod(c->str, NULL);
+    case CELL_STRNUM: return str_to_num(c->str, NULL);
     case CELL_ARRAY: awk_runtime_error(st, "can't read value of an array"); return 0;
     default: return 0; /* CELL_UNINIT */
   }
@@ -184,7 +196,7 @@ safe_float_fmt(const char* fmt) {
 static void
 fmt_float_spec(char* buf, size_t cap, const char* fmt, double n) {
   const char* p = fmt + 1;
-  int left = 0, plus = 0, space = 0, zero = 0;
+  int left = 0, plus = 0, space = 0, zero = 0, alt = 0;
   size_t w = 0, len, pad, pos = 0;
   int prec = 6;
   char tmp[64];
@@ -200,7 +212,9 @@ fmt_float_spec(char* buf, size_t cap, const char* fmt, double n) {
       space = 1;
     else if(*p == '0')
       zero = 1;
-    else if(*p != '#')
+    else if(*p == '#')
+      alt = 1;
+    else
       break;
   }
 
@@ -217,7 +231,7 @@ fmt_float_spec(char* buf, size_t cap, const char* fmt, double n) {
   if(w > cap - 1)
     w = cap - 1;
 
-  len = fmt_f64(tmp, sizeof(tmp), n, prec > 15 ? 15 : prec, *p);
+  len = fmt_f64(tmp, sizeof(tmp), n, prec, (char)(*p | (alt ? 0x80 : 0)));
 
   if(len >= sizeof(tmp))
     len = sizeof(tmp) - 1;
@@ -264,6 +278,25 @@ const char*
 awk_num2str(struct awk_state* st, double n, const char* fmt) {
   char* buf;
 
+  if(n != n || n - n != 0) {
+    /* gawk spells these with a sign: +inf -inf +nan -nan */
+    buf = arena_alloc(&st->tmp, 8, 1);
+
+    if(!buf)
+      return "";
+
+    size_t l;
+
+    l = fmt_f64(buf + 1, 7, n, 0, 'f');
+
+    if(buf[1] == '-')
+      byte_copy(buf, l + 1, buf + 1);
+    else
+      buf[0] = '+';
+
+    return buf;
+  }
+
   if(n == (double)(long long)n && fabs(n) < 1e18) {
     buf = arena_alloc(&st->tmp, 32, 1);
 
@@ -272,6 +305,18 @@ awk_num2str(struct awk_state* st, double n, const char* fmt) {
 
       buf[l] = 0;
     }
+
+    return buf ? buf : "";
+  }
+
+  if(fabs(n) >= 1e18) {
+    /* an integral value prints as an integer however large (gawk) */
+    size_t need = fmt_f64(NULL, 0, n, 0, 'f');
+
+    buf = arena_alloc(&st->tmp, need + 1, 1);
+
+    if(buf)
+      fmt_f64(buf, need + 1, n, 0, 'f');
 
     return buf ? buf : "";
   }
