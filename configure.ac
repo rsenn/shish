@@ -270,7 +270,7 @@ m4_define([GROUP_TEXTUTILS], [awk grep sed])
 m4_define([GROUP_PROCPS], [free pgrep pkill ps skill snice uptime vmstat])
 m4_define([GROUP_COMPRESSION], [compress uncompress])
 m4_define([GROUP_ARCHIVER], [tar])
-m4_define([GROUP_HARNESS], GROUP_COREUTILS GROUP_TEXTUTILS GROUP_PROCPS)
+m4_define([GROUP_HARNESS], GROUP_COREUTILS GROUP_TEXTUTILS GROUP_PROCPS digest)
 
 m4_define([BUILTIN_GROUP_SWITCH], [AC_ARG_ENABLE([$1-builtins], [AC_HELP_STRING([--enable-$1-builtins], [also enable the $1 group of builtins])], [
   if test "x$enableval" = xyes; then
