@@ -2,7 +2,7 @@ DIR=$(dirname "${0}")
 . "$DIR/common.sh"
 
 ## tools/trace2seq: turns a SHISH_TRACE log into a process tree and event
-## counts. Needs a DEBUG_OUTPUT build of shish, so it skips on any other.
+## counts. Needs a ENABLE_TRACE build of shish, so it skips on any other.
 
 SELF=$(readlink "/proc/$$/exe" 2>/dev/null)
 TOOL="$DIR/../tools/trace2seq"
@@ -11,7 +11,7 @@ LOG=$(mktemp)
 SHISH_TRACE=exec,sh SHISH_TRACE_FILE="$LOG" "$SELF" -c 'echo hi | /bin/cat; /bin/echo a >/dev/null' 2>/dev/null
 
 if [ -z "$SELF" ] || [ ! -s "$LOG" ]; then
-  echo "shish has no trace support (DEBUG_OUTPUT), skipping" 1>&2
+  echo "shish has no trace support (ENABLE_TRACE), skipping" 1>&2
   rm -f "$LOG"
   summary
 fi

@@ -16,7 +16,7 @@ format) expensive to add and make `debug_node()` longer than it needs to be:
   name or word breaks the document. Control characters and non-UTF-8 bytes are unhandled.
 - **Global state.** Output goes through `debug_output`, indent through `debug_nindent`, quote char
   through `debug_quote`, position mode through `debug_emit_loc/range`. All `debug_*` macros vanish
-  without `DEBUG_OUTPUT`/`SHPARSE2AST`, so the serializer can't be linked into a release `shish`.
+  without `ENABLE_TRACE`/`SHPARSE2AST`, so the serializer can't be linked into a release `shish`.
 - **Colour and syntax mixed** (`COLOR_*` in `debug_str`, `debug_ulong`, `debug_begin`). The new
   module has no colour at all: it never includes `debug.h`.
 - **Position boilerplate repeated** 4× in `debug_node()` (`sh_no_position` + `debug_emit_loc` +
@@ -31,7 +31,7 @@ fragmentation, speed.
 
 ## Design
 
-Two pieces, both new, neither depending on `debug.h` (so no colour, no `DEBUG_OUTPUT` macros, no
+Two pieces, both new, neither depending on `debug.h` (so no colour, no `ENABLE_TRACE` macros, no
 globals):
 
 | piece | where | what |

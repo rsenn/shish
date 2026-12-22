@@ -84,7 +84,7 @@ to build it on. Every job runs synchronously in the foreground instead
 | `BUILD_SHPARSE2AST` | `OFF` | build the AST dumper |
 | `DO_CONFORMANCE_TESTS` | `ON` | register `tests/posix/*.tst` with CTest |
 | `DO_YASH_TESTS` | `OFF` | register `tests/yash/*.tst` too |
-| `DEBUG_OUTPUT`, `DEBUG_COLOR` | `OFF` | verbose instrumentation |
+| `ENABLE_TRACE` | `OFF` | the `SHISH_TRACE` evaluator trace, in any build type (see [Tracing](debug-output.md)) |
 | `LIBARCHIVE_GZIP` `_BZIP2` `_LZ4` `_LZMA` `_ZSTD` `_LZO` | `ON` | one compression codec each, for `compress`/`uncompress` (see [Builtins](builtins.md)) |
 
 Builtins are selected at configure time — see [Builtins](builtins.md).

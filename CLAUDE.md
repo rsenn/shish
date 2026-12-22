@@ -199,8 +199,8 @@ to `cmake`):
   force-enables the `dump` builtin.
 - `LINK_STATIC=ON` — static-link the executables.
 - `ENABLE_LTO=ON`, `USE_EFENCE=ON` (debug builds), `WARN_WERROR=ON`.
-- `DEBUG_OUTPUT`, `DEBUG_COLOR` — verbose debug instrumentation; the trace
-  is selected at run time with `SHISH_TRACE` (see `doc/debug-output.md`).
+- `ENABLE_TRACE=ON` — compile in the evaluator trace, in any build type; it is
+  selected at run time with `SHISH_TRACE` (see `doc/debug-output.md`).
 - `BUILD_SHFORMAT=ON` (default), `BUILD_SHPARSE2AST=OFF`.
 - Builtins are individually toggleable. `cmake/Builtins.cmake` enumerates
   `MINIMAL_BUILTINS`, `DEFAULT_BUILTINS`, `EXTRA_BUILTINS`. `-DBUILTIN_<NAME>=ON/OFF`
@@ -320,18 +320,16 @@ subsystem you suspect. Then use `strace` (what the kernel saw) and `gdb`/
 ### Turn it on
 
 ```sh
-cmake -S . -B build/dbg -DCMAKE_BUILD_TYPE=Debug -DDEBUG_OUTPUT=ON   # or RelWithDebInfo
-cmake --build build/dbg -j
+cmake -S . -B build/x86_64-linux-gnu -DENABLE_TRACE=ON   # any build type
+cmake --build build/x86_64-linux-gnu -j
 ```
 
-- `DEBUG_OUTPUT` is only declared when the build type contains `Deb`
-  (`Debug`, `RelWithDebInfo`) or `-DBUILD_DEBUG=ON` is passed. With the default
-  `MinSizeRel` the flag is **silently ignored** and no trace is compiled in.
-- Without `DEBUG_OUTPUT` every `TRACE*` macro expands to nothing: zero cost, and
-  the release binary is unchanged. The old `DEBUG_FD/FDSTACK/FDTABLE` flags are
-  not needed for `TRACE`; they only feed the legacy `debug.log`.
+- `ENABLE_TRACE` is independent of the build type (`MinSizeRel` works); add `Debug`
+  only to step through the code.
+- Without `ENABLE_TRACE` every `TRACE*` macro expands to nothing: zero cost, and
+  the binary is unchanged.
 - `-DBUILTIN_DUMP=ON` adds the `dump` builtin (`-t` fd table, `-s` stack, `-f` list).
-- Keep the debug build outside the tree or in `build/` (untracked); rebuild it after
+- Keep the build in `build/` (untracked); rebuild it after
   every source change, or you debug yesterday's code.
 
 ### Control it at run time (environment, read once at the first event)
@@ -457,8 +455,8 @@ TRACE_STRUCT(TRACE_FDTABLE, "state", trace_fd("fd", d));                 /* snap
   `trace_loc`, `trace_kind`; `trace_fdtable(event)` and `trace_fdmap(event)` dump the
   whole table. Add a writer to `src/trace/trace_value.c` for a new type.
 - The arguments are only evaluated when the module is selected, but they **vanish**
-  without `DEBUG_OUTPUT`: never put a side effect in them, and a variable used only
-  inside a `TRACE` may need `(void)` to stay warning-free in a release build.
+  without `ENABLE_TRACE`: never put a side effect in them, and a variable used only
+  inside a `TRACE` may need `(void)` to stay warning-free without the trace.
 - From a signal handler never call `TRACE`; use `TRACE_DEFER(mod, ev, key, val)` there
   and `trace_flush()` from normal context.
 - A new module is an `enum trace_module` entry in `src/trace.h` plus its name in
@@ -470,7 +468,7 @@ TRACE_STRUCT(TRACE_FDTABLE, "state", trace_fd("fd", d));                 /* snap
 ### Pitfalls
 
 - A stale debug binary: the trace of last build's code looks plausible and is wrong.
-- `SHISH_TRACE` unset or the build is not `Deb*`+`DEBUG_OUTPUT`: an empty or missing log
+- `SHISH_TRACE` unset or the build lacks `ENABLE_TRACE`: an empty or missing log
   means the trace is off, not that nothing happened.
 - Timing-sensitive races (`sig*`, `wait`) change under `strace -f` and a debugger;
   trace alone perturbs least. Compare the trace of a run with and without `strace`.

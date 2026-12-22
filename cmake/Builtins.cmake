@@ -184,17 +184,6 @@ macro(configure_shish_builtins)
     endif()
   endforeach()
 
-  # now that BUILTINS_ENABLED is populated, "is dump being built" is a real answer
-  # -- and dump's output goes through the debug buffer, so building it turns
-  # DEBUG_OUTPUT on by default (CMakeLists.txt).
-  isin_var(ENABLE_DUMP dump BUILTINS_ENABLED)
-
-  set(DEBUG_OUTPUT_DEFAULT OFF)
-
-  if(ENABLE_DUMP)
-    set(DEBUG_OUTPUT_DEFAULT ON)
-  endif()
-
   # The sources of the enabled switches: each line's file plus its "needs". Every source the map
   # names is dropped from the src/*/*.c glob in CMakeLists.txt and comes back only from here.
   foreach(ENABLED ${BUILTINS_ENABLED})

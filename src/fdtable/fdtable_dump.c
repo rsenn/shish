@@ -1,4 +1,4 @@
-#ifdef DEBUG_OUTPUT
+#ifdef ENABLE_TRACE
 #include "../../lib/buffer.h"
 #include "../fd.h"
 #include "../fdtable.h"
@@ -22,4 +22,4 @@ fdtable_dump(buffer* b) {
 
   buffer_putnlflush(b);
 }
-#endif /* DEBUG_OUTPUT */
+#endif /* ENABLE_TRACE */

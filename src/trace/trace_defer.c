@@ -1,6 +1,6 @@
 #include "../trace.h"
 
-#ifdef DEBUG_OUTPUT
+#ifdef ENABLE_TRACE
 #include <signal.h>
 
 /* events queued from signal handlers, printed later from ordinary context.

@@ -1,4 +1,6 @@
 2026-12-22  Roman Senn  <roman.l.senn@gmail.com>
+   * cmake/Options.cmake, cmake/Builtins.cmake, CMakeLists.txt, src/*, doc/*: the SHISH_TRACE trace is enabled by
+     -DENABLE_TRACE=ON in any build type; it replaces DEBUG_OUTPUT, which needed a debug build.
    * doc/builtins-plan.md, doc/fs-layer-plan.md, TODO.md: plans for the missing builtins, a transparent file system
      layer, streaming pipelines and the fewest forks.
    * src/parse/*, src/eval/*, src/sh/*, src/expand/expand_command.c, cmake/Checks.cmake, tests/nonlocal.sh: no

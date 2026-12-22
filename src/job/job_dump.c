@@ -1,4 +1,4 @@
-#ifdef DEBUG_OUTPUT
+#ifdef ENABLE_TRACE
 #include "../../lib/buffer.h"
 #include "../job.h"
 
@@ -33,4 +33,4 @@ job_dump(buffer* b) {
     buffer_putnlflush(b);
   }
 }
-#endif /* DEBUG_OUTPUT */
+#endif /* ENABLE_TRACE */

@@ -1,5 +1,5 @@
 
-#ifdef DEBUG_OUTPUT
+#ifdef ENABLE_TRACE
 #include "../../lib/buffer.h"
 #include "../term.h"
 #include "../fd.h"
@@ -56,4 +56,4 @@ fd_dump(struct fd* d, buffer* b) {
     buffer_putspace(b);
   }
 }
-#endif /* DEBUG_OUTPUT */
+#endif /* ENABLE_TRACE */

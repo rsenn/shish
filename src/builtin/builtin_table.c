@@ -347,7 +347,7 @@ struct builtin_cmd builtin_table[] = {
      &builtin_dump,
      B_DEFAULT,
      "[-Fvl"
-#ifdef DEBUG_OUTPUT
+#ifdef ENABLE_TRACE
      "tsjf"
 #endif
      "] [-u FD]",

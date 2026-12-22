@@ -52,7 +52,7 @@ struct command
 exec_hash(char* name, int mask) {
   struct command cmd = {0, {0}};
   const char* path = var_value("PATH", NULL);
-#ifdef DEBUG_OUTPUT
+#ifdef ENABLE_TRACE
  const char* how = "search";
 #endif
 
@@ -65,7 +65,7 @@ exec_hash(char* name, int mask) {
   /* name contains slashes, its a path */
   if(!path_isname(name, str_len(name))) {
     /* do not hash this... */
-#ifdef DEBUG_OUTPUT
+#ifdef ENABLE_TRACE
     how = "path";
 #endif
     cmd.id = H_PROGRAM;
@@ -110,7 +110,7 @@ exec_hash(char* name, int mask) {
        access(entry->cmd.path, X_OK) != 0)
       entry->mask = -1;
 
-#ifdef DEBUG_OUTPUT
+#ifdef ENABLE_TRACE
     how = entry && entry->mask == mask ? "hit" : "miss";
 #endif
 

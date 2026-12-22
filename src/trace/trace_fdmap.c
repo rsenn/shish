@@ -1,12 +1,12 @@
 #include "../trace.h"
 #include "../../lib/windoze.h"
 
-#if defined(DEBUG_OUTPUT) && WINDOWS_NATIVE
+#if defined(ENABLE_TRACE) && WINDOWS_NATIVE
 void
 trace_fdmap(const char* event) {
   (void)event;
 }
-#elif defined(DEBUG_OUTPUT)
+#elif defined(ENABLE_TRACE)
 #include "../../lib/fmt.h"
 #include <fcntl.h>
 #include <limits.h>

@@ -70,6 +70,7 @@ detect_pedantic_flags(PEDANTIC_COMPILE_FLAGS)
 include(cmake/Options.cmake)
 
 option_debug_mode()
+option_trace()
 option_link_static()
 option_link_time_optimization()
 
@@ -171,7 +172,7 @@ if(NOT BUILD_AST_HARNESS)
   list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(sh_harness[a-z_]*|sh_splice|sh_format|sh_parse)\\.c")
 endif()
 
-if(DEBUG_OUTPUT)
+if(ENABLE_TRACE)
   file(GLOB DEBUG_SOURCES src/debug.h src/debug/*.c)
   set_add(LIBSHELL_SOURCES  ${DEBUG_SOURCES})
 else()

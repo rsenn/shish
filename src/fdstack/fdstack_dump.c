@@ -1,4 +1,4 @@
-#ifdef DEBUG_OUTPUT
+#ifdef ENABLE_TRACE
 #include "../fd.h"
 #include "../fdstack.h"
 
@@ -20,4 +20,4 @@ fdstack_dump(buffer* b) {
 
   buffer_putnlflush(b);
 }
-#endif /* DEBUG_OUTPUT */
+#endif /* ENABLE_TRACE */

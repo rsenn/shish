@@ -23,7 +23,7 @@ merge tasks, do not skip ahead, do not "improve" anything the task does not name
    When you delete code, delete the comment that explained it. Do not rewrite other comments.
 6. **Surgical.** Do not rename, reformat or reorder code you are not changing. Do not touch the
    Emscripten-only `src/sh/shutil_*.c` setjmp sites (`shutil_syntax_error`).
-7. **Build** with `. ./cfg.sh; cfg -DCMAKE_BUILD_TYPE=Debug -DDEBUG_OUTPUT=ON` into
+7. **Build** with `. ./cfg.sh; cfg -DCMAKE_BUILD_TYPE=Debug -DENABLE_TRACE=ON` into
    `build/x86_64-linux-gnu` (or another dir if the user says so), then
    `cmake --build build/x86_64-linux-gnu -j`. A task that touches code is checked with a **debug**
    build (so the `EVAL_UNWINDING` assertion from P1.4 is active), unless it says otherwise.
@@ -69,7 +69,7 @@ something that must be released, release it first, then return.
 
 ### P0.1 Build the baseline binary
 
-- Do: `. ./cfg.sh; cfg -DCMAKE_BUILD_TYPE=Debug -DDEBUG_OUTPUT=ON`, build. Then
+- Do: `. ./cfg.sh; cfg -DCMAKE_BUILD_TYPE=Debug -DENABLE_TRACE=ON`, build. Then
   `cp build/x86_64-linux-gnu/shish $SCRATCH/shish.base` (scratchpad dir, outside the repo).
 - Check: `$SCRATCH/shish.base -c 'echo ok'` prints `ok`.
 

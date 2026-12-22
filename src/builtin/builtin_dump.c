@@ -61,7 +61,7 @@ builtin_dump(int argc, char* argv[]) {
   while((c = shell_getopt(argc,
                           argv,
                           "Fvlu:"
-#ifdef DEBUG_OUTPUT
+#ifdef ENABLE_TRACE
                           "tsjf"
 #endif
                           )) > 0) {
@@ -85,7 +85,7 @@ builtin_dump(int argc, char* argv[]) {
   switch(what) {
     case VARTAB_ROOT: vartab_dump(varstack, num_args, argp); break;
     case VARTAB_LOCAL: vartab_dump(NULL, num_args, argp); break;
-#ifdef DEBUG_OUTPUT
+#ifdef ENABLE_TRACE
     case FDTABLE: fdtable_dump(out); break;
     case FDSTACK: fdstack_dump(out); break;
     case FDLIST: fd_dumplist(out); break;
@@ -100,7 +100,7 @@ builtin_dump(int argc, char* argv[]) {
 
       break;
     }
-#ifdef DEBUG_OUTPUT
+#ifdef ENABLE_TRACE
     case JOBS: job_dump(out); break;
 #endif
   }

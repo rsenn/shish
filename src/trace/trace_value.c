@@ -12,7 +12,7 @@
 #include "../trace.h"
 #include "../ast.h"
 
-#ifdef DEBUG_OUTPUT
+#ifdef ENABLE_TRACE
 
 const char* const trace_eval_flags[11] = {
     "E_EXIT",
@@ -211,4 +211,4 @@ trace_flags(const char* key, unsigned long bits, const char* const* names, unsig
   if(!any)
     trace_put("0", 1);
 }
-#endif /* DEBUG_OUTPUT */
+#endif /* ENABLE_TRACE */

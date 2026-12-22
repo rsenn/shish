@@ -5,8 +5,9 @@ a word expanded, which descriptors a child inherits, when a job forked or a trap
 event is one line. You choose the subsystems to follow with an environment variable and
 filter the file with `grep`.
 
-The trace is built into debug builds only. Without `DEBUG_OUTPUT` every trace point is
-compiled away, so a release binary is unchanged and slower by nothing.
+The trace is compiled in with the CMake option `ENABLE_TRACE`, in any build type. It is off
+by default: every trace point is then compiled away, so the binary is unchanged and slower by
+nothing.
 
 - [Building a shell with tracing](#building-a-shell-with-tracing)
 - [Choosing what is traced](#choosing-what-is-traced)
@@ -20,15 +21,14 @@ compiled away, so a release binary is unchanged and slower by nothing.
 ## Building a shell with tracing
 
 ```sh
-cmake -S . -B build/dbg -DCMAKE_BUILD_TYPE=Debug -DDEBUG_OUTPUT=ON     # or RelWithDebInfo
-cmake --build build/dbg -j
+cmake -S . -B build/x86_64-linux-gnu -DENABLE_TRACE=ON
+cmake --build build/x86_64-linux-gnu -j
 ```
 
-`DEBUG_OUTPUT` is only declared when the build type contains `Deb` (`Debug`,
-`RelWithDebInfo`) or `-DBUILD_DEBUG=ON` is given. With the default `MinSizeRel` it is
-silently ignored and no trace is compiled in; an empty or missing log then means the trace
-is off, not that nothing happened. Rebuild after every source change, or you trace
-yesterday's code.
+`ENABLE_TRACE` works with every `CMAKE_BUILD_TYPE`, including the default `MinSizeRel`. Add
+`-DCMAKE_BUILD_TYPE=Debug` to step through the code in a debugger. Without the option an
+empty or missing log means the trace is off, not that nothing happened. Rebuild after every
+source change, or you trace yesterday's code.
 
 A debug build also defines `_DEBUG`, which force-enables the `dump` builtin.
 
@@ -43,7 +43,7 @@ Two environment variables, read once when the first event is about to be written
 
 ```sh
 rm -f trace.log
-SHISH_TRACE=exec,fdtable build/dbg/shish -c 'echo hi | /bin/cat'
+SHISH_TRACE=exec,fdtable build/x86_64-linux-gnu/shish -c 'echo hi | /bin/cat'
 ```
 
 - The variable has to be in the environment when shish starts. `export SHISH_TRACE=...`
@@ -195,7 +195,7 @@ sh.mode(interactive=0, monitor=0, term=0, forced=0, no_interactive=0)
    SHISH_TRACE=fdtable gdb -q -batch \
      -ex 'set follow-fork-mode child' -ex 'set detach-on-fork on' \
      -ex 'break trace_begin if $_streq(event, "dup") && mod == TRACE_FDTABLE' \
-     -ex run -ex 'bt 6' --args build/dbg/shish -c 'exec 3>&1; /bin/true'
+     -ex run -ex 'bt 6' --args build/x86_64-linux-gnu/shish -c 'exec 3>&1; /bin/true'
    ```
 
    Follow the child to debug what happens after a fork, the parent to debug the code that
@@ -226,7 +226,7 @@ expected number of programs.
 
 **`dump`** (builtin, enabled by a debug build or `-DBUILTIN_DUMP=ON`) prints internal state to
 a descriptor on request: `-v` the root variable table, `-l` the innermost local table, `-F`
-the defined functions, and in a debug build `-t` the descriptor table, `-s` the descriptor
+the defined functions, and with `ENABLE_TRACE` `-t` the descriptor table, `-s` the descriptor
 stack, `-f` the descriptor list, `-j` the jobs. `-u fd` chooses where the dump goes.
 
 **`shparse2ast`** (`-DBUILD_SHPARSE2AST=ON`) prints the full syntax tree of a script as JSON.
@@ -248,8 +248,8 @@ TRACE_STRUCT(TRACE_FDTABLE, "state", trace_fd("fd", d));                 /* snap
   a `TRACE_RET`; place the `TRACE_RET` after the operation, or the line appears before it
   finished. Prefer one event per branch that can go wrong over a dump of everything.
 - The arguments are evaluated only when the module is selected, and they disappear without
-  `DEBUG_OUTPUT`. Never put a side effect in them. A variable used only inside a trace point
-  may need a `(void)` cast to stay warning-free in a release build.
+  `ENABLE_TRACE`. Never put a side effect in them. A variable used only inside a trace point
+  may need a `(void)` cast to stay warning-free without the trace.
 - Value writers: `trace_int`, `trace_hex`, `trace_str` (a null string prints `NULL`),
   `trace_strn`, `trace_raw`, `trace_argv`, `trace_flags(key, bits, names, n)`, `trace_loc`,
   `trace_kind`, `trace_node`, `trace_nodes`, `trace_fd`, and `trace_open` / `trace_close` for a

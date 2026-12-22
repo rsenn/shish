@@ -11,7 +11,7 @@ job_update(void) {
 
     job_clean(true);
 
-#ifdef DEBUG_OUTPUT
+#ifdef ENABLE_TRACE
     {
       int n = 0;
 

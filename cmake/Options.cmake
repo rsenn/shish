@@ -57,11 +57,17 @@ macro(option_debug_mode)
       set(ELECTRICFENCE_LIBRARY efence)
     endif()
   endif()
-  if(BUILD_DEBUG)
-    option(DEBUG_OUTPUT "Print debug output" ${DEBUG_OUTPUT_DEFAULT})
+endmacro()
 
-    if(DEBUG_OUTPUT)
-      add_definitions(-DDEBUG_OUTPUT=1)
-    endif()
+#
+# option_trace
+#
+# The SHISH_TRACE evaluator trace (doc/debug-output.md), in any build type.
+#
+macro(option_trace)
+  option(ENABLE_TRACE "Compile in the SHISH_TRACE evaluator trace" OFF)
+
+  if(ENABLE_TRACE)
+    add_definitions(-DENABLE_TRACE=1)
   endif()
 endmacro()

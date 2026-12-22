@@ -12,7 +12,7 @@ project "shish"
 
     configuration "Debug"
       targetdir   "bin/debug"
-      defines     { "_DEBUG", "DEBUG_OUTPUT" }
+      defines     { "_DEBUG", "ENABLE_TRACE" }
       flags       { "Symbols" }
       links       { "m" }
 

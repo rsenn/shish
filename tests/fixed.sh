@@ -7007,7 +7007,7 @@ fi
 
 # fmt_location() overflowing its buffer (long script path in trace/AST positions) and the
 # no-HAVE_ALLOCA crash in eval_command() have no check here: the first needs the optional
-# shparse2ast or a DEBUG_OUTPUT build, the second a build without alloca (not the CMake default).
+# shparse2ast or a ENABLE_TRACE build, the second a build without alloca (not the CMake default).
 
 ## find -user/-group/-nouser/-nogroup/-ok, sed -i 'bak_*' / -s / --follow-symlinks
 if have find; then

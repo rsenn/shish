@@ -12,7 +12,7 @@
  *   SHISH_TRACE=exec,fd   modules to trace; "all", or "-name" to exclude
  *   SHISH_TRACE_FILE=f    default "trace.log" (O_APPEND); "-" is stderr
  *
- * Without DEBUG_OUTPUT every macro below expands to nothing.
+ * Without ENABLE_TRACE every macro below expands to nothing.
  * ----------------------------------------------------------------------- */
 
 enum trace_module {
@@ -32,7 +32,7 @@ enum trace_module {
   TRACE_NMODULES
 };
 
-#ifdef DEBUG_OUTPUT
+#ifdef ENABLE_TRACE
 
 /* begin an event; returns 0 when the module is not selected. `open` is one of
  * TRACE_CALL_OPEN / TRACE_RET_OPEN / TRACE_STRUCT_OPEN, `close` the matching
@@ -126,6 +126,6 @@ void trace_flush(void);
 #define trace_fdmap(ev) ((void)0)
 #define trace_fdtable(ev) ((void)0)
 
-#endif /* DEBUG_OUTPUT */
+#endif /* ENABLE_TRACE */
 
 #endif /* TRACE_H */

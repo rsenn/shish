@@ -1,6 +1,6 @@
 #include "../trace.h"
 
-#ifdef DEBUG_OUTPUT
+#ifdef ENABLE_TRACE
 #include "../fd.h"
 #include "../fdstack.h"
 #include "../fdtable.h"

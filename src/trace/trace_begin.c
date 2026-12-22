@@ -1,6 +1,6 @@
 #include "../trace.h"
 
-#ifdef DEBUG_OUTPUT
+#ifdef ENABLE_TRACE
 #include "../eval.h"
 #include "../sh.h"
 #include "../../lib/byte.h"
@@ -214,4 +214,4 @@ int
 trace_is_fd(int fd) {
   return fd == trace_out;
 }
-#endif /* DEBUG_OUTPUT */
+#endif /* ENABLE_TRACE */
