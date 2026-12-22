@@ -47,7 +47,7 @@ builtin_error(char* argv[], char* s) {
   return builtin_errmsg(argv, s, strerror(errno));
 }
 
-#define BUILTIN_USAGE_COLS 78
+#define USAGE_COLS 78
 
 /* the synopsis line and the help text of a builtin, as "help NAME" prints them */
 void
@@ -57,7 +57,7 @@ builtin_usage(const struct builtin_cmd* b, buffer* out) {
 
   buffer_puts(out, b->name);
 
-  /* wrap at BUILTIN_USAGE_COLS: break at a blank, continue indented by 4 */
+  /* wrap at USAGE_COLS: break at a blank, continue indented by 4 */
   while(*a) {
     size_t n = 0;
     int depth = 0;
@@ -66,7 +66,7 @@ builtin_usage(const struct builtin_cmd* b, buffer* out) {
     for(; a[n] && (depth || a[n] != ' '); n++)
       depth += (a[n] == '[' || a[n] == '<') - (a[n] == ']' || a[n] == '>');
 
-    if(col + 1 + n > BUILTIN_USAGE_COLS && col > 3) {
+    if(col + 1 + n > USAGE_COLS && col > 3) {
       buffer_putnlflush(out);
       buffer_putnspace(out, 3);
       col = 3;

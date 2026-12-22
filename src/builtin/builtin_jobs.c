@@ -241,9 +241,9 @@ builtin_bg(int argc, char* argv[]) {
       continue;
     }
 
-    /* already running in the background: nothing to do (POSIX) */
     if(!job_stopped(j)) {
-      job_banner(j, fd_out->w, JOB_BGRESUME);
+      builtin_errmsg(argv, spec ? (char*)spec : "current", "job already in background");
+      ret = 1;
       continue;
     }
 

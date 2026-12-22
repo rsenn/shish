@@ -12,7 +12,6 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include <libgen.h>
 
 #ifndef HAVE_LSTAT
 #define lstat stat

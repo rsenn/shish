@@ -54,4 +54,7 @@ check(r.out.endsWith('hi\n') && r.log[0][3].startsWith('d/') && r.log[0][3].incl
 r = await run("printf abc >/f; wget -c -O /f http://h/part; cat /f; printf abc >/g; fetch -r -o /g http://h/other; cat /g; printf abc >/k; curl -C - -o /k http://h/done; echo st=$?; printf abcdef >/m; curl -C 2 -o /m http://h/part; cat /m");
 check(/^abcDEFhello body\n.*curl: \/k: already complete\nst=0\nabcdefDEF$/s.test(r.out) && r.log.map(l => l[2]).join(' ') === 'Range:bytes=3- Range:bytes=3- Range:bytes=3- Range:bytes=2-', 'resume: -c/-r/-C send Range, 206 appends, 200 restarts, 416 is done', r.out);
 
+r = await run('mkdir /d; echo hi >/d/f; tar -cf /x.tar /d; tar -tvf /x.tar');
+check(/drwxr-xr-x 0\/0 +0 .* d\/\n-rw-r--r-- 0\/0 +3 .* d\/f\n/.test(r.out), 'tar -tv shows 0755/0644, not all dashes, for files made in the VFS', r.out);
+
 process.exit(failed ? 1 : 0);

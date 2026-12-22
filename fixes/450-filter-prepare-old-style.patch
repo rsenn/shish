@@ -1,0 +1,134 @@
+diff --git a/src/builtin/filter/builtin_tar.c b/src/builtin/filter/builtin_tar.c
+index b5b1e855..ebff6022 100644
+--- a/src/builtin/filter/builtin_tar.c
++++ b/src/builtin/filter/builtin_tar.c
+@@ -72,6 +72,65 @@ static void tar_finish(void* ctxv);
+ static int tar_status(void* ctxv);
+ static int tar_option(void* ctxv, int ch);
+ static int tar_each(void* ctxv, const char* src);
++static int tar_prepare(void* ctxv, int* argc, char*** argv);
++
++/* ------------------------------------------------------------------ */
++/* prepare: rewrite old-style "tar cvf ..." to "-c -v -f ..." */
++/* ------------------------------------------------------------------ */
++static int
++tar_prepare(void* ctxv, int* argc, char*** argv) {
++    char** av = *argv;
++    if(*argc <= 1)
++        return 0;
++
++    /* old-style: first arg does not start with '-' and contains option letters */
++    if(av[1][0] != '-') {
++        const char* p = av[1];
++        int n = 0;
++        /* count new argc: each letter -> one arg, plus args for f/C/I (these take args) */
++        while(*p) {
++            if(*p == 'f' || *p == 'C' || *p == 'I')
++                n += 2;  /* option + its argument */
++            else
++                n += 1;  /* flag only (c, x, t, v, z, j, J, Z, a, 0) */
++            p++;
++        }
++        n += *argc - 2;  /* remaining original args */
++        char** nv = alloc((n + 1) * sizeof(char*));
++        int ni = 0;
++        nv[ni++] = av[0];  /* command name */
++
++        p = av[1];
++        int ai = 2;  /* index in original argv for option arguments */
++        while(*p) {
++            char ch = *p++;
++            if(ch == 'f' || ch == 'C' || ch == 'I') {
++                if(ai >= *argc) {
++                    alloc_free(nv);
++                    return -1;  /* missing argument */
++                }
++                nv[ni++] = (ch == 'C') ? "-C" : (ch == 'I' ? "-I" : "-f");
++                nv[ni++] = av[ai++];
++            } else {
++                char* opt = alloc(3);
++                opt[0] = '-';
++                opt[1] = ch;
++                opt[2] = '\0';
++                nv[ni++] = opt;
++            }
++        }
++        /* copy remaining args */
++        while(ai < *argc)
++            nv[ni++] = av[ai++];
++        nv[ni] = NULL;
++
++        struct tar_ctx* ctx = ctxv;
++        ctx->in.argv_own = nv;
++        *argv = nv;
++        *argc = ni;
++    }
++    return 0;
++}
+ 
+ /* ------------------------------------------------------------------ */
+ /* filter_ops table */
+@@ -81,6 +140,7 @@ const struct filter_ops tar_ops = {
+     .longopts = "create=c extract=x list=t verbose=v directory=C file=f null=0 gzip=z gunzip=z ungzip=z bzip2=j xz=J compress=Z "
+                 "uncompress=Z auto-compress=a use-compress-program:=I lzma=\001 lzip=\002 lzop=\003 lz4=\004 zstd=\005",
+     .size = sizeof(struct tar_ctx),
++    .prepare = tar_prepare,
+     .option = tar_option,
+     .setup = tar_setup,
+     .step = tar_step,
+diff --git a/src/filter.h b/src/filter.h
+index f744a7a2..89b2cf40 100644
+--- a/src/filter.h
++++ b/src/filter.h
+@@ -19,6 +19,7 @@
+  *
+  *   opts    shell_getopt() string; NULL: no options
+  *   longopts  long option names for opts (and long-only options), see doc/getopt-long.md; NULL: none
++ *   prepare  rewrites argv before getopt; the new vector is owned by ctx->in.argv_own; -1: usage error
+  *   size    sizeof(ctx)
+  *   option  one parsed option; -1 rejects it (usage error)
+  *   setup   after options and operands are known (ctx->in is initialised;
+@@ -56,6 +57,7 @@ struct filter_ops {
+   int err_status;                          /* exit status of a usage error (0: 1) */
+   const char* longopts;                    /* shell_getopt_long() table, "name=X name:=X ..."; NULL: none */
+   unsigned permute : 1;                    /* options may follow operands, as in GNU: "grep -r pat --include=*.c ." */
++  int (*prepare)(void* ctx, int* argc, char*** argv); /* rewrites argv before getopt; the new vector is owned by ctx->in.argv_own; -1: usage error */
+ };
+ 
+ /* filter_init() returns this when --help was asked for: nothing to run, filter_run() prints the help */
+@@ -94,6 +96,7 @@ struct filter_in {
+   buffer inb;
+   char rbuf[4096];
+   char** errargv; /* argv for builtin_error() */
++  char** argv_own; /* argv rewritten by prepare(), freed by filter_in_close */
+   char* spill;    /* filter_in_line(): a line that straddles two reads */
+   size_t spill_len, spill_cap;
+   const char *err_arg, *err_msg; /* option()/setup() usage error: printed by filter_run as "cmd: err_arg: err_msg" */
+diff --git a/src/filter/filter_in_close.c b/src/filter/filter_in_close.c
+index 49e269b5..48022d97 100644
+--- a/src/filter/filter_in_close.c
++++ b/src/filter/filter_in_close.c
+@@ -12,6 +12,9 @@ filter_in_close(struct filter_in* in) {
+ 
+   in->cur = NULL;
+ 
++  alloc_free(in->argv_own);
++  in->argv_own = NULL;
++
+   if(!in->spilling) {
+     alloc_free(in->spill);
+     in->spill = NULL;
+diff --git a/src/filter/filter_init.c b/src/filter/filter_init.c
+index 64d7d42d..6d9872b3 100644
+--- a/src/filter/filter_init.c
++++ b/src/filter/filter_init.c
+@@ -15,6 +15,9 @@ filter_init(const struct filter_ops* ops, void* ctx, int argc, char* argv[], buf
+ 
+   byte_zero(ctx, ops->size);
+ 
++  if(ops->prepare && ops->prepare(ctx, &argc, &argv) < 0)
++    return -1;
++
+   if(ops->opts || ops->option) {
+     int p, nv = 0, *idx = ops->permute ? alloc((size_t)argc * sizeof(int)) : NULL;
+ 

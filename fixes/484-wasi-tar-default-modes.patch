@@ -1,0 +1,17 @@
+diff --git a/src/archive/arc_add_override.c b/src/archive/arc_add_override.c
+index bdd40337..c219b489 100644
+--- a/src/archive/arc_add_override.c
++++ b/src/archive/arc_add_override.c
+@@ -19,6 +19,12 @@ void
+ arc_add_override(struct arc_add* add, struct archive_entry* e) {
+   struct arc_override* o = &add->ov;
+ 
++#ifdef __wasi__
++  /* WASI's stat has no permission bits: store what a umask-022 user would have */
++  if(!archive_entry_perm(e))
++    archive_entry_set_perm(e, archive_entry_filetype(e) == AE_IFDIR ? 0755 : 0644);
++#endif
++
+   if(o->set_uid) {
+ #ifndef ARC_NO_PASSWD
+     struct passwd* pw = o->numeric ? NULL : getpwuid((uid_t)o->uid);
