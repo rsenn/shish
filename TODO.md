@@ -925,6 +925,47 @@ Steps, in order:
    the C stack, so suspending a stage needs a resumable evaluator or one stack per stage
    (wasm has neither without asyncify). Until then they stay buffered without fork().
 
+### Builtin scheduling through the buffer op (requirement, design first)
+
+Builtins that are not filters must run in a chain without `fork()`/`pipe()`: the writer at the
+start (`set | grep X`) and the reader at the end (`... | { read a; }`, `read`).
+
+- `fd_out->w.op` / `fd_in->r.op` get a scheduling callback in place of `write(2)` / `read(2)`.
+- Buffer full (writer) or empty (reader): the op suspends that builtin and runs its neighbour.
+- The builtins stay unchanged; only the op differs. See `doc/zero-copy-chain.md` 3.2.
+- How to suspend them, per platform (native, asyncify, fibers, JSPI): `doc/builtins-async.md`.
+
+A lone builtin goes through the same op: `cat file`, not redirected, not piped.
+
+- Output in small pieces, by the kind of fd: a tty line by line (bounded chunk if no newline
+  comes), a pipe or file in blocks. Today `filter_drain()` flushes per input window, not per line.
+- Ctrl-C: stops it, status 130. Works already (`filter_drain()` polls, `doc/interrupt.md`).
+- Ctrl-Z: stops it like a child, although no process exists. Nothing handles `SIGTSTP` yet.
+  The shell catches it, parks the task as a job without a pid and returns to the prompt;
+  `fg` resumes, `bg` steps it while the shell waits for input, `jobs` and `kill` see it.
+- A parked task owns its context, buffers and fds: the scope it started in may be gone.
+- A filter needs no stack of its own for this (stop calling `step()`); any other builtin does.
+
+A task's "%N" is its virtual PID:
+
+- `job_find()` already parses "%%" "%+" "%-" "%n" "%str" "%?str"; the job needs a form with
+  `nproc == 0` that holds the task.
+- `kill`, `wait`, `jobs`, `fg`, `bg` and any other builtin taking a PID accept it.
+- Signals are virtual, delivered by the scheduler: STOP/TSTP parks the task, CONT resumes it,
+  INT/TERM/KILL end it with status 128+n. `kill_job()` and `job_resume()` use `killpg()` today.
+- A job mixing tasks and processes (an external stage) gets the signal on both.
+- A program cannot reach a task: `/bin/kill`, or another process.
+- "$!" of a task is "%N" (decided), a deliberate departure from POSIX's decimal PID. So
+  `kill $!` and `wait $!` work, and an id is not reused while "$!" or `wait` can still name it.
+
+Open, decides the design:
+
+- One end not steppable: no second stack needed, the op calls the neighbours' `step()`. Under a
+  writer this needs a "need more input" return from `step()`, which does not exist yet.
+- Both ends not steppable: the suspended one needs its own stack (`ucontext` or a hand-written
+  switch). wasm has neither without asyncify: keep the buffered fallback there.
+- A switch also swaps the stage's subshell state (variables, cwd, traps, fds).
+
 ### Fewest forks (plan)
 
 Goal: the minimum the OS forces. A fork only to start an external program, and not even then
@@ -954,8 +995,10 @@ Without a fork (order of work, each keeps the fork path as the fallback until it
    would only work natively. The largest item: design it first, it covers 6 and 7 too.
 6. External command in the middle of a chain: fork only the program; the scheduler moves the data
    between it and the in-process stages.
-7. "&" of builtins and functions: a task, run while the shell waits or reads input. "$!", `wait`,
-   `kill` and `jobs` need a job without a pid; a job that execs or must outlive the shell forks.
+7. "&" of any shell command (builtin, function, compound command, pipeline of them): a task and a
+   "%N" job, run while the shell waits or reads input. "$!" is "%N"; `wait`, `fg`, `bg`, `jobs`,
+   `kill` work on it (see "A task's %N" above). An external program stays a process with a real
+   PID; a job that execs or must outlive the shell forks.
 
 Each step gets a test that counts forks (`SHISH_TRACE=job,exec,eval`), so they cannot creep back.
 What a task must not share with its neighbours (variables, cwd, traps, fds) is what subshells
