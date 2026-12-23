@@ -111,22 +111,27 @@ __EOF__
 
   "$SHPARSE" -S -P -o "$W/q.ast" "$W/q.sh"
   "$SHPARSE" -P -o "$W/q.json" "$W/q.sh"
-  "$JS" "$SHAST" -o "$W/q2.ast" "$W/q.json"
+  "$JS" "$SHAST" -b -o "$W/q2.ast" "$W/q.json"
   assert_equal 0 "$?" "shast.js turns the JSON into a binary AST"
   cmp -s "$W/q.ast" "$W/q2.ast"
   assert_equal 0 "$?" "it is byte-identical to the one shparse -S writes"
   assert_equal "$("$SH" "$W/q.sh" 2>&1)" "$("$SH" "$W/q2.ast" 2>&1)" "shish runs it like the script, quoted empties included"
 
-  "$JS" "$SHAST" -j -m "$W/q.ast" | "$JS" "$SHAST" >"$W/q3.ast"
+  "$JS" "$SHAST" -j -m "$W/q.ast" | "$JS" "$SHAST" -b >"$W/q3.ast"
   cmp -s "$W/q.ast" "$W/q3.ast"
   assert_equal 0 "$?" "binary -> JSON -> binary gives the same bytes"
   "$SHPARSE" -I -P -o "$W/qi.ast" "$W/q.sh"
-  "$JS" "$SHAST" -I -o "$W/qi2.ast" "$W/q.json"
+  "$JS" "$SHAST" -b -I -o "$W/qi2.ast" "$W/q.json"
   cmp -s "$W/qi.ast" "$W/qi2.ast"
   assert_equal 0 "$?" "shast.js -I is byte-identical to shparse -I"
-  "$JS" "$SHAST" -j -m "$W/qi.ast" | "$JS" "$SHAST" >"$W/q4.ast"
+  "$JS" "$SHAST" -j -m "$W/qi.ast" | "$JS" "$SHAST" -b >"$W/q4.ast"
   cmp -s "$W/q.ast" "$W/q4.ast"
   assert_equal 0 "$?" "inline blob -> JSON -> atom-table blob"
+  cat >"$W/e.sh" <<'__EOF__'
+v=x n=v; eval a=\$$n; echo "$a" "`echo \"\\\\\" \$v`" "${u-' '}" `echo \`echo \$v\``
+__EOF__
+  "$SHPARSE" -P "$W/e.sh" | "$JS" "$SHAST" >"$W/e2.sh"
+  assert_equal "$("$SH" "$W/e.sh" 2>&1)" "$("$SH" "$W/e2.sh" 2>&1)" "shast.js -s keeps escapes: \\\$\$n, backquotes, quoted \${u-}"
   "$JS" "$SHAST" -d "$W/qi.ast" >"$W/qi.dump"
   assert_match "$(cat "$W/qi.dump")" '*string *never*' "shast.js -d shows inline strings"
   "$SHPARSE" -S -o "$W/l.ast" -c "echo 'a b' \"\${x:-d}\" 2>&1"

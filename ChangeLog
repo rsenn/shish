@@ -1,4 +1,9 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/shast-printer.js: keep the backslash of a "$" at the end of a string and of what backquotes take
+     away, and add none before a literal quote in "${a+...}"; a printed configure script failed.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/shast.js: without a mode option JSON input is printed as shell source (-s); -b makes a binary AST.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * tools/shast-printer.js: the shell printer, moved out of shast-lib.js, a method per node kind.
    * tools/shast-lib.js, shast.js: -d shows a word and its parts as shell text (option --source is gone);
      --node-names=column adds the enum kind names as a column, which also holds the list counts; a position

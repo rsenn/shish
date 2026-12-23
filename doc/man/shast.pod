@@ -33,8 +33,8 @@ changed tree to the shell again.
 
 The input is I<FILE>, or standard input when there is no I<FILE> or it is
 B<->. Its kind is told by the first five bytes (the magic, see L</BINARY FORMAT>), so the
-direction needs no option: a binary AST becomes JSON, anything else is taken
-as JSON and becomes a binary AST. A binary AST made by B<shast.js> from the
+mode needs no option: a binary AST becomes JSON, anything else is taken as
+JSON and printed as shell source. A binary AST made by B<shast.js> from the
 JSON of a script is byte-identical to the one B<shparse -S> writes for that
 script.
 
@@ -44,7 +44,7 @@ script.
 
 =item B<-b>
 
-JSON to binary AST. This is the default for JSON input.
+JSON to binary AST.
 
 =item B<-j>
 
@@ -80,7 +80,7 @@ node: C<E<0x2500>1E<0x2500>>, C<E<0x2500>2E<0x2500>>. The tree below a numbered 
 =item B<-s>
 
 Print the tree as shell source, one command a line. Comments and the layout of
-the script are not in the tree.
+the script are not in the tree. This is the default for JSON input.
 
 =item B<-I>
 
@@ -236,13 +236,13 @@ the table at the top of F<tools/shast-lib.js>.
 
 Script text to binary AST, then run it without parsing:
 
-    shparse script.sh | shast.js -o script.ast
+    shparse script.sh | shast.js -b -o script.ast
     shish script.ast
 
 Change a tree with B<jq> and run the result:
 
     shparse script.sh | jq '(.. | select(.stra? == "echo")).stra = "printf"' |
-      shast.js -o changed.ast
+      shast.js -b -o changed.ast
     shish changed.ast
 
 Look at the bytes of a binary AST:

@@ -1,19 +1,20 @@
 /* shast.js - convert a shish AST between its JSON and binary forms
  *
- *   shast.js [-b | -j | -d | -k] [-f] [-P] [-I] [-m | -w N] [-o FILE] [FILE | -]
+ *   shast.js [-b | -j | -d | -k | -s] [-f] [-P] [-I] [-m | -w N] [-o FILE] [FILE | -]
  *
- *   -b      JSON -> binary AST        (default for JSON input)
+ *   -b      JSON -> binary AST
  *   -j      binary AST -> JSON        (default for binary input)
  *   -d      dump: offset, bytes and meaning of every frame of the binary AST,
  *           like objdump -d (JSON input is converted first)
  *   -k      like -d, every value as key=value
+ *   -s      shell source               (default for JSON input)
  *   -P      leave the positions out of the binary AST
  *   -I      strings inline in the binary AST, no atom table
  *   -m      minified JSON output      -w N   indent width (default 2)
  *   -o FILE write to FILE instead of stdout
  *
- * The input kind is told by the magic, so the two directions need no
- * option unless the default is not wanted. A binary AST made here is
+ * The input kind is told by the magic: without a mode option a binary AST
+ * becomes JSON and JSON is printed as shell source. A binary AST made with -b is
  * byte-identical to the one "shparse -S" makes from the same script, and
  * "shish FILE" runs it without parsing. Runs on qjsm, node, bun and deno
  * (deno needs --import-map for the bare names); a browser uses
@@ -38,8 +39,8 @@ Convert a shish syntax tree between its two forms, or dump the binary one:
               it again, "shformat FILE" prints it as script text.
 
 FILE is the input; "-" or no FILE reads standard input. The input kind is
-told by its first bytes, so a binary AST becomes JSON and anything else is
-taken as JSON and becomes a binary AST.
+told by its first bytes, so with no mode option a binary AST becomes JSON and
+anything else is taken as JSON and printed as shell source.
 
 Modes (the last one given wins):
   -b          JSON -> binary AST. The result is byte-identical to what
@@ -51,7 +52,8 @@ Modes (the last one given wins):
               refers to the list at offset N. A word or a part of one is shown as
               shell text, such as "\${x:-y}".
               JSON input is converted to binary first.
-  -s          Print the tree as shell source, from binary AST or JSON.
+  -s          Print the tree as shell source, from binary AST or JSON. This is
+              the default for JSON input.
   -k          Like -d, but every value is shown as key=value and every list
               with its member, like .args[3].
 
@@ -83,10 +85,10 @@ Other:
   -h, --help  Show this text.
 
 Examples:
-  shparse script.sh | shast.js -o script.ast     # script -> binary AST
+  shparse script.sh | shast.js -b -o script.ast  # script -> binary AST
   shish script.ast                               # run it
 
-  shparse script.sh | jq '...' | shast.js -o changed.ast
+  shparse script.sh | jq '...' | shast.js -b -o changed.ast
                                                  # change the tree on the way
 
   shast.js -d script.ast | less -R               # look at the bytes
@@ -185,7 +187,7 @@ function main(args) {
   const data = readAll(input);
   const isBin = isBinary(data);
 
-  if(!mode) mode = isBin ? 'j' : 'b';
+  if(!mode) mode = isBin ? 'j' : 's';
 
   if(mode == 'd') {
     const bin = isBin ? data : toBinary(JSON.parse(dec.decode(data)), strip, inline);

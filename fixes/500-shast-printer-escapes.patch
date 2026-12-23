@@ -1,0 +1,64 @@
+diff --git a/tools/shast-printer.js b/tools/shast-printer.js
+index b6b799d0..3bcc1ac3 100644
+--- a/tools/shast-printer.js
++++ b/tools/shast-printer.js
+@@ -35,6 +35,8 @@ function print(tree, hooks = {}) {
+   const newline = hooks.newline ?? (depth => '\n' + indent.repeat(depth));
+   /* here-document bodies wait until the line they belong to ends */
+   let here = [], backquotes = 0, braced = 0;
++  /* in a quoted "${a+word}" single quotes and backslashes are literal */
++  let dqword = false;
+ 
+   const flush = () => here.splice(0).join('');
+   const line = depth => (here.length ? '\n' + flush() + newline(depth).replace(/^\n/, '') : newline(depth));
+@@ -113,7 +115,9 @@ function print(tree, hooks = {}) {
+ 
+       /* what was written as "\(" outside of quotes is stored bare */
+       /* between "${" and "}" blanks and operators are literal as they are */
+-      return out((escaped ? '\\' + s : s).replace(braced ? /\\.|["'`}]|\$(?=[\w({@*#?!$'"-])/gs : /\\.|["'`;&|<>() \t]|\$(?=[\w({@*#?!$'"-])/gs, m => (m.length > 1 ? m : '\\' + m)));
++      if(dqword) return out(s.replace(/\\(.)/gs, '$1').replace(/[\\"`$}]/g, '\\$&'));
++
++      return out((escaped ? '\\' + s : s).replace(braced ? /\\.|["'`}]|\$(?=[\w({@*#?!$'"-]|$)/gs : /\\.|["'`;&|<>() \t]|\$(?=[\w({@*#?!$'"-]|$)/gs, m => (m.length > 1 ? m : '\\' + m)));
+     },
+     redirect(n, depth) {
+       const f = n.flag, x = t => token(t, 'redirect', n);
+@@ -166,9 +170,13 @@ function print(tree, hooks = {}) {
+         const w = list(n.word);
+ 
+         /* a range is "offset:length", two words; anything else one */
++        const outer = dqword;
++
++        dqword = (f & 3) == 1 && !(op >= 0x0400 && op <= 0x0700);
+         braced++;
+         out += op == 0x0800 ? words(w, depth, x(':')) : word(w, depth);
+         braced--;
++        dqword = outer;
+       }
+ 
+       if(braces) out += x('}');
+@@ -180,17 +188,23 @@ function print(tree, hooks = {}) {
+ 
+       if(bq) backquotes++;
+ 
+-      const before = here, outer = braced;
++      const before = here, outer = braced, quoted = dqword;
+ 
+       here = [];
+       braced = 0;
++      dqword = false;
+ 
+       let inner = inline(list(n.list), depth);
+ 
+       if(here.length) inner += '\n' + flush();
+       here = before;
+       braced = outer;
+-      if(bq) backquotes--;
++      dqword = quoted;
++      if(bq) {
++        backquotes--;
++        /* backquotes take one level of backslashes away */
++        inner = inner.replace((flagsOf(n) & 3) == 1 ? /\\(?=[\\$`"])/g : /\\(?=[\\$`])/g, '\\\\').replace(/`/g, '\\`');
++      }
+ 
+       const x = t => token(t, 'expansion', n);
+ 
