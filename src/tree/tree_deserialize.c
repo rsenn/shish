@@ -16,21 +16,41 @@ typedef struct {
   size_t limit; /* a reference must point below this: no cycles */
   size_t nodes; /* nodes still allowed: bounds what shared lists expand to */
   unsigned inline_strings : 1;
+  const char* file; /* of the first location read */
+  struct tree_comments* comments;
   enum tree_ser_err err;
 } serialization;
 
 static union node* read_node(serialization* ser);
 
 /* the list at the cursor: count, records; linked through .next */
+static struct tree_comment* read_comment(serialization* ser);
+
 static union node*
 read_list(serialization* ser) {
   union node *first = NULL, *prev = NULL, *n;
-  uint64 count = 0;
+  uint64 count = 0, head;
+  size_t index = 0, from = ser->comments ? ser->comments->n : 0, i;
 
   if(!buffer_getuleb128(&ser->in, &count))
     ser->err = TREE_SER_ERR_VARINT;
 
   while(!ser->err && count--) {
+    size_t at = ser->in.p;
+
+    if(buffer_getuleb128(&ser->in, &head) && head == TREE_SER_COMMENT) {
+      struct tree_comment* c = read_comment(ser);
+
+      if(c) {
+        c->index = index;
+        c->placed = 1;
+      }
+
+      continue;
+    }
+
+    ser->in.p = at;
+
     if(!(n = read_node(ser)))
       break;
 
@@ -42,7 +62,13 @@ read_list(serialization* ser) {
       prev->next = n;
 
     prev = n;
+    index++;
   }
+
+  /* the comments of this list, not of those inside it, which have one already */
+  for(i = from; ser->comments && i < ser->comments->n; i++)
+    if(!ser->comments->v[i].list && ser->comments->v[i].placed == 1)
+      ser->comments->v[i].list = first;
 
   return first;
 }
@@ -112,6 +138,48 @@ string(serialization* ser, strview* sv) {
   sv->len = (size_t)v;
   buffer_SKIP(&ser->in, (size_t)v);
   return 1;
+}
+
+/* file, line, column, offset. The file name is the same in all of them */
+static int
+location(serialization* ser, struct location* loc) {
+  uint64 v = 0, line = 0, col = 0, off = 0;
+  size_t start = ser->in.p;
+
+  if(!ser->file) {
+    strview sv;
+
+    if(!string(ser, &sv))
+      return 0;
+
+    ser->file = sv.str;
+  } else if(!buffer_getuleb128(&ser->in, &v) || (ser->inline_strings && v > buffer_LEN(&ser->in))) {
+    ser->in.p = start;
+    ser->err = TREE_SER_ERR_BOUNDS;
+    return 0;
+  } else if(ser->inline_strings) {
+    buffer_SKIP(&ser->in, (size_t)v);
+  }
+
+  if(!buffer_getuleb128(&ser->in, &line) || !buffer_getuleb128(&ser->in, &col) || !buffer_getuleb128(&ser->in, &off)) {
+    ser->err = TREE_SER_ERR_VARINT;
+    return 0;
+  }
+
+  *loc = (struct location){line, col, off};
+  return 1;
+}
+
+/* a comment record; returns it unplaced, or NULL when not kept or on error */
+static struct tree_comment*
+read_comment(serialization* ser) {
+  struct location loc = {0, 0, 0};
+  strview sv;
+
+  if(!location(ser, &loc) || !string(ser, &sv) || !ser->comments)
+    return NULL;
+
+  return tree_comment_add(ser->comments, &loc, sv.str, sv.len);
 }
 
 /* the record at the cursor */
@@ -219,7 +287,7 @@ read_node(serialization* ser) {
       break;
     }
     case N_FOR: {
-      uint64 rdir = 0, args = 0, line = 0, col = 0, off_loc = 0;
+      uint64 rdir = 0, args = 0;
 
       if(!buffer_getuleb128(&ser->in, &rdir) || !buffer_getuleb128(&ser->in, &args)) {
         ser->err = TREE_SER_ERR_VARINT;
@@ -240,14 +308,8 @@ read_node(serialization* ser) {
         n->nfor.varn = (char*)sv.str;
       }
 
-      if(flags & FLAG_LOC) {
-        if(!buffer_getuleb128(&ser->in, &line) || !buffer_getuleb128(&ser->in, &col) || !buffer_getuleb128(&ser->in, &off_loc)) {
-          ser->err = TREE_SER_ERR_VARINT;
-          return NULL;
-        }
-
-        n->nfor.loc = (struct location){line, col, off_loc};
-      }
+      if(flags & FLAG_LOC && !location(ser, &n->nfor.loc))
+        return NULL;
       break;
     }
     case N_CASE: {
@@ -304,8 +366,6 @@ read_node(serialization* ser) {
       break;
     }
     case N_FUNCTION: {
-      uint64 line = 0, col = 0, off_loc = 0;
-
       if(flags & FLAG_NAME) {
         strview sv;
 
@@ -317,14 +377,8 @@ read_node(serialization* ser) {
 
       in_place = &n->nfunc.body;
 
-      if(flags & FLAG_LOC) {
-        if(!buffer_getuleb128(&ser->in, &line) || !buffer_getuleb128(&ser->in, &col) || !buffer_getuleb128(&ser->in, &off_loc)) {
-          ser->err = TREE_SER_ERR_VARINT;
-          return NULL;
-        }
-
-        n->nfunc.loc = (struct location){line, col, off_loc};
-      }
+      if(flags & FLAG_LOC && !location(ser, &n->nfunc.loc))
+        return NULL;
       break;
     }
     case N_LIST: {
@@ -366,7 +420,7 @@ read_node(serialization* ser) {
       break;
     }
     case N_ARGSTR: {
-      uint64 flag = 0, line = 0, col = 0, off_loc = 0;
+      uint64 flag = 0;
       strview sv;
 
       if(!buffer_getuleb128(&ser->in, &flag)) {
@@ -380,17 +434,12 @@ read_node(serialization* ser) {
       n->nargstr.flag = flag;
       n->nargstr.view = sv;
 
-      if(flags & FLAG_LOC) {
-        if(!buffer_getuleb128(&ser->in, &line) || !buffer_getuleb128(&ser->in, &col) || !buffer_getuleb128(&ser->in, &off_loc)) {
-          ser->err = TREE_SER_ERR_VARINT;
-          return NULL;
-        }
-        n->nargstr.loc = (struct location){line, col, off_loc};
-      }
+      if(flags & FLAG_LOC && !location(ser, &n->nargstr.loc))
+        return NULL;
       break;
     }
     case N_ARGPARAM: {
-      uint64 flag = 0, line = 0, col = 0, off_loc = 0;
+      uint64 flag = 0;
       int64 numb = 0;
 
       if(!buffer_getuleb128(&ser->in, &flag)) {
@@ -416,14 +465,8 @@ read_node(serialization* ser) {
 
       n->nargparam.numb = numb;
 
-      if(flags & FLAG_LOC) {
-        if(!buffer_getuleb128(&ser->in, &line) || !buffer_getuleb128(&ser->in, &col) || !buffer_getuleb128(&ser->in, &off_loc)) {
-          ser->err = TREE_SER_ERR_VARINT;
-          return NULL;
-        }
-
-        n->nargparam.loc = (struct location){line, col, off_loc};
-      }
+      if(flags & FLAG_LOC && !location(ser, &n->nargparam.loc))
+        return NULL;
 
       if(flags & FLAG_WORD)
         n->nargparam.word = read_branch(ser);
@@ -507,12 +550,16 @@ read_node(serialization* ser) {
 
 /* entry point: parses header + atom table, then materializes AST in arena a. */
 union node*
-tree_deserialize(arena* a, buffer* b, int* err) {
-  serialization ser = {{0}, a, NULL, 0, 0, 0, 0, TREE_SER_OK};
+tree_deserialize(arena* a, buffer* b, const char** file, struct tree_comments* comments, int* err) {
+  serialization ser = {{0}, a, NULL, 0, 0, 0, 0, NULL, NULL, TREE_SER_OK};
   uint64 root_off = 0, atom_count = 0;
   union node* root = NULL;
   size_t blob_len = buffer_LEN(b);
 
+  if(file)
+    *file = NULL;
+
+  ser.comments = comments;
   ser.in = *b;
   ser.in.x = buffer_PEEK(b);
   ser.in.p = 0;
@@ -583,6 +630,9 @@ tree_deserialize(arena* a, buffer* b, int* err) {
 
 done:
   alloc_free(ser.atoms);
+
+  if(file)
+    *file = !ser.err && ser.file && *ser.file ? ser.file : NULL;
 
   if(err)
     *err = ser.err;

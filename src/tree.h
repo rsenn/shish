@@ -400,6 +400,25 @@ extern const int tree_nodesizes[];
     (nptr) = &(node); \
   } while(0);
 
+/* a comment of the script, not a node: it sits before item "index" of the
+ * command list starting at "list" (index == length: after the last) */
+struct tree_comment {
+  const union node* list;
+  size_t index;
+  struct location loc;
+  const char* str;
+  size_t len;
+  unsigned placed : 1; /* list and index are set */
+};
+
+struct tree_comments {
+  struct tree_comment* v;
+  size_t n, a;
+};
+
+/* appends one, unplaced, with *loc and the text; 0 when out of memory */
+struct tree_comment* tree_comment_add(struct tree_comments*, const struct location*, const char*, size_t);
+
 union node* tree_newnode(enum kind nod);
 
 void tree_delnode(union node* node);

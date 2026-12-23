@@ -9,9 +9,12 @@
  *
  *   hooks.token(text, role, node)  every piece of the output; role: keyword,
  *                                  operator, redirect, quote, string,
- *                                  expansion, name, number
+ *                                  expansion, name, number, comment
  *   hooks.node(node, next)         around a node, next() is its default text
- *   hooks.newline(depth)           a line break; hooks.indent: one level */
+ *   hooks.newline(depth)           a line break; hooks.indent: one level
+ *   hooks.heredoc(body)            a here-document body with its delimiter
+ *   hooks.plain(text)              printed text without the hooks' markup
+ *   hooks.finish(text)             the whole output, once */
 const ARITH = {
   logical_or: '||', logical_and: '&&', bitwise_or: '|', bitwise_xor: '^', bitwise_and: '&', equal: '==', not_equal: '!=',
   less_than: '<', greater_than: '>', greater_equal: '>=', less_equal: '<=', shift_left: '<<', shift_right: '>>', add: '+',
@@ -32,6 +35,7 @@ const literal = parts => parts.map(p => (p.kind == 'word' ? literal(p.list ?? []
 function print(tree, hooks = {}) {
   const indent = hooks.indent ?? '  ';
   const token = hooks.token ?? (t => t);
+  const plain = hooks.plain ?? (t => t);
   const newline = hooks.newline ?? (depth => '\n' + indent.repeat(depth));
   /* here-document bodies wait until the line they belong to ends */
   let here = [], backquotes = 0, braced = 0;
@@ -47,8 +51,17 @@ function print(tree, hooks = {}) {
   /* statements: each on a line of its own, or separated on one line */
   /* not join(): a line break writes the here-documents waiting by then */
   const block = (l, depth) => l.reduce((out, c, i) => out + (i ? line(depth) : '') + node(c, depth) + (c.bgnd ? token(' &', 'operator', c) : ''), '');
+  /* a comment takes the rest of its line, so what follows starts a new one */
   const inline = (l, depth) =>
-    l.map((c, i) => node(c, depth) + (c.bgnd ? token(' &', 'operator', c) : '') + (i + 1 < l.length ? (c.bgnd ? ' ' : token('; ', 'operator', c)) : '')).join('');
+    l
+      .map((c, i) => {
+        const text = node(c, depth) + (c.bgnd ? token(' &', 'operator', c) : '');
+
+        if(c.kind == 'comment') return text + line(depth);
+
+        return text + (i + 1 < l.length ? (c.bgnd || l[i + 1].kind == 'comment' ? ' ' : token('; ', 'operator', c)) : '');
+      })
+      .join('');
   /* a list node stands for its statements */
   const list = v => (Array.isArray(v) ? v : v ? [v] : []);
   const statements = v => list(v).flatMap(c => (c.kind == 'list' && !c.rdir && !c.bgnd ? list(c.cmds) : [c]));
@@ -56,7 +69,10 @@ function print(tree, hooks = {}) {
   const condition = (v, then, depth, n) => {
     const l = statements(v);
 
-    return inline(l, depth) + token(l[l.length - 1]?.bgnd ? ' ' : '; ', 'operator', n) + token(then, 'keyword', n);
+    const last = l[l.length - 1];
+    const separator = last?.kind == 'comment' ? '' : token(last?.bgnd ? ' ' : '; ', 'operator', n);
+
+    return inline(l, depth) + separator + token(then, 'keyword', n);
   };
   /* "keyword\n  body\nend" */
   const body = (cmds, depth) => line(depth + 1) + block(statements(cmds), depth + 1) + line(depth);
@@ -98,6 +114,7 @@ function print(tree, hooks = {}) {
 
   /* the text of a node, by its kind */
   const printers = {
+    comment: n => token(n.stra ?? '', 'comment', n),
     simple_command: (n, depth) => [...list(n.vars), ...list(n.args), ...list(n.rdir)].map(c => node(c, depth)).join(' '),
     word: parts,
     assignment: parts,
@@ -140,7 +157,9 @@ function print(tree, hooks = {}) {
           const live = !delim.flatMap(p => (p.kind == 'word' ? (p.list ?? []) : [p])).some(p => flagsOf(p) & 0x800f);
           const text = parts.map(p => (p.kind == 'string' ? token(live ? (p.stra ?? '').replace(/[$`\\]/g, '\\$&') : (p.stra ?? ''), 'string', p) : node(p, depth))).join('');
 
-          here.push(text + literal(delim) + '\n');
+          const lines = text + literal(delim) + '\n';
+
+          here.push(hooks.heredoc?.(lines) ?? lines);
         }
 
         return x(op) + quoted;
@@ -208,7 +227,7 @@ function print(tree, hooks = {}) {
 
       const x = t => token(t, 'expansion', n);
 
-      return bq ? x('`') + inner + x('`') : x(inner.startsWith('(') ? '$( ' : '$(') + inner + x(')');
+      return bq ? x('`') + inner + x('`') : x(plain(inner).startsWith('(') ? '$( ' : '$(') + inner + x(')');
     },
     arithmetic_expansion: (n, depth) => token('$((', 'expansion', n) + words(n.tree, depth, ', ') + token('))', 'expansion', n),
     number: n => token((n.base == 8 ? '0' : n.base == 16 ? '0x' : '') + n.num.toString(n.base == 8 || n.base == 16 ? n.base : 10), 'number', n),
@@ -224,7 +243,7 @@ function print(tree, hooks = {}) {
       const cmds = statements(n.cmds);
       const inner = cmds.length == 1 && !cmds[0].bgnd ? node(cmds[0], depth + 1) + (here.length ? line(depth) : '') : body(cmds, depth);
 
-      return operator(inner.startsWith('(') ? '( ' : '(', n) + inner + operator(')', n) + redirects(n, depth);
+      return operator(plain(inner).startsWith('(') ? '( ' : '(', n) + inner + operator(')', n) + redirects(n, depth);
     },
     brace_group: (n, depth) => keyword('{', n) + body(n.cmds, depth) + keyword('}', n) + redirects(n, depth),
     function_definition: (n, depth) => token(n.name, 'name', n) + operator('() ', n) + list(n.body).map(c => node(c, depth)).join(' '),
@@ -272,7 +291,7 @@ function print(tree, hooks = {}) {
     printers[kind] = (n, depth) => {
       const x = node(n.node, depth);
 
-      return operator(op, n) + (x[0] == op.slice(-1) ? ' ' : '') + x;
+      return operator(op, n) + (plain(x)[0] == op.slice(-1) ? ' ' : '') + x;
     };
   for(const [kind, op] of Object.entries(POSTFIX)) printers[kind] = (n, depth) => node(n.node, depth) + operator(op, n);
 
@@ -285,7 +304,9 @@ function print(tree, hooks = {}) {
   const roots = list(tree);
   const out = block(roots, 0);
 
-  return here.length ? out + '\n' + flush() : out;
+  const all = here.length ? out + '\n' + flush() : out;
+
+  return hooks.finish?.(all) ?? all;
 }
 
 export { print };

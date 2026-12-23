@@ -14,6 +14,7 @@ struct ast {
   unsigned loc : 1;         /* "loc": "file:line:col" (default on) */
   unsigned range : 1;       /* "range": [start,end] byte offsets (default off) */
   unsigned no_position : 1; /* neither of the two, whatever loc and range say */
+  const struct tree_comments* comments; /* written into their lists, or 0 */
 };
 
 void ast_init(struct ast* a, buffer* b, int indent);
@@ -21,6 +22,9 @@ void ast_node(struct ast* a, union node* node);
 void ast_list(struct ast* a, union node* list);
 void ast_tree(struct ast* a, union node* list);   /* a whole script: ast_list() + newline, flushed */
 void ast_ndjson(struct ast* a, union node* list); /* one compact object + newline per top-level node */
+
+/* the comment objects before item index of list, each on a line if ndjson */
+void ast_comments(struct ast* a, const union node* list, size_t index, int ndjson);
 
 /* "loc" and/or "range", for a token len bytes long at *loc */
 void ast_pos(struct ast* a, const struct location* loc, size_t len);

@@ -1,5 +1,23 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * doc/binary-ast.md: the binary AST format.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * cfg-cmake.sh: a long comment in front of every function: target, toolchain, layout, build dir, quirks.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * src/sh/sh_shparse.c, src/parse/, src/tree/, src/ast/, tools/shast*.js: shparse -C keeps the comments, as
+     "comment" objects in their command lists in the JSON and as records of them (number 256) in a binary AST,
+     which shish skips. Successive lines in one column are one comment, the "#!" line apart.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * src/sh/sh_shparse.c: --help works in any position, writes to stdout and exits 0.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/shast-binary.js, shast-json.js: the binary reader and writer and the JSON text handling, moved out
+     of shast-lib.js, which keeps the dump.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/shast-lib.js, shast.js: JSON input may be JSON5 and one value a line, as "shparse -5" and "-n"
+     write; the parsers of Bun or qjsm are used where there are any.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * src/tree_ser.h, src/tree/tree_serialize.c, tree_deserialize.c, src/sh/sh_shparse.c, tools/shast-lib.js: a
+     position in a binary AST holds the script name, so "shparse -D" prints "file:line:col" as parsing does.
+     Blobs written before this are not readable.
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * tools/shast-printer.js: keep the backslash of a "$" at the end of a string and of what backquotes take
      away, and add none before a literal quote in "${a+...}"; a printed configure script failed.

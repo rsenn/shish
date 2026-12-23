@@ -20,6 +20,10 @@ enum {
   FLAG_POSIX = 1u << 7,
 };
 
+/* the first number of a comment, a record of a command list: that of a
+ * simple_command with FLAG_WORD, which no simple_command has */
+#define TREE_SER_COMMENT (FLAG_WORD << TREE_SER_KIND_BITS | N_SIMPLECMD)
+
 /* every kind has to fit */
 typedef char tree_ser_kinds_fit[A_VBITOR < (1 << TREE_SER_KIND_BITS) ? 1 : -1];
 
@@ -50,6 +54,9 @@ enum tree_ser_err {
  *
  *   list: count, record...        (a single node is a list of one)
  *   record: kind | flags << 6, fields
+ *   comment: TREE_SER_COMMENT, file, line, column, offset, text
+ *            (file and text are string fields; counted in its list)
+ *   with FLAG_LOC a location: file name (a string field), line, column, offset
  *
  * a union node member named "list", "cmds" or "body" is no reference: its
  * list sits in place, after the record's other fields, as count, record...
@@ -80,15 +87,19 @@ enum tree_ser_err {
  * a reference is the offset of an earlier list + 1, counted from the end of
  * the magic; 0 = NULL */
 
-/* Serialize AST rooted at root into out using uleb128 primitives.
+/* Serialize AST rooted at root into out using uleb128 primitives. file is the
+ * name of the script, stored with every location (NULL: none). comments may
+ * be NULL; the placed ones are written into their lists.
  * Returns 1 on success, 0 on error. */
-int tree_serialize(buffer*, const union node* root, unsigned int flags, int* err);
+int tree_serialize(buffer*, const union node* root, unsigned int flags, const char* file, const struct tree_comments* comments, int* err);
 
 /* Deserialize into the arena; the blob is not referenced afterwards. The tree is
  * freed with the arena, never with tree_free(). The blob starts at the buffer's
  * cursor and ends at its fill; the buffer itself is left as it was.
- * Returns root node (or NULL on empty/error; check *err if provided). */
-union node* tree_deserialize(arena*, buffer*, int* err);
+ * Returns root node (or NULL on empty/error; check *err if provided).
+ * *file, if asked for, is the script name of the locations, or NULL. The
+ * comments are appended to *comments (NULL: skipped), their text in the arena. */
+union node* tree_deserialize(arena*, buffer*, const char** file, struct tree_comments* comments, int* err);
 
 /* 1 when x starts with the magic of either string mode */
 int tree_magic(const char* x, size_t n);

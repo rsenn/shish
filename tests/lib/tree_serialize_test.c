@@ -78,7 +78,7 @@ pack(stralloc* sa, const union node* tree, unsigned int flags) {
   int err;
 
   sa->len = 0;
-  return tree_serialize(&b, tree, flags, &err) && err == TREE_SER_OK;
+  return tree_serialize(&b, tree, flags, "t.sh", NULL, &err) && err == TREE_SER_OK;
 }
 
 static union node*
@@ -86,7 +86,7 @@ load(arena* a, const char* x, size_t len, int* err) {
   buffer b;
 
   buffer_frombuf(&b, x, len);
-  return tree_deserialize(a, &b, err);
+  return tree_deserialize(a, &b, NULL, NULL, err);
 }
 
 static const char* script = "v=1 w=\"a $v ${v:-b} ${#v} ${v##*/}\" cmd -x 'q u' $(date) `id` >out 2>&1 <in &\n"

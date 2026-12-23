@@ -10,6 +10,7 @@
 union node*
 parse_compound_list(struct parser* p, enum tok_flag end_tok) {
   union node *list, **nptr;
+  size_t mark = parse_list_begin_hook ? parse_list_begin_hook() : 0;
 
   tree_init(list, nptr);
 
@@ -29,8 +30,15 @@ parse_compound_list(struct parser* p, enum tok_flag end_tok) {
 
     p->pushback++;
 
-    /* try to parse a list */
-    *nptr = parse_list(p);
+    {
+      size_t start = p->tokstart.offset;
+
+      /* try to parse a list */
+      *nptr = parse_list(p);
+
+      if(*nptr && parse_list_item_hook)
+        parse_list_item_hook(*nptr, start);
+    }
 
     /* skip arbitrary newlines */
     while(p->tok & T_NL)
@@ -49,6 +57,10 @@ parse_compound_list(struct parser* p, enum tok_flag end_tok) {
     while(*nptr)
       tree_skip(nptr);
   }
+
+  /* a test of one command is no list, its comments go to the list around it */
+  if(list && parse_list_end_hook && (list->next || (end_tok != T_THEN && end_tok != T_DO)))
+    parse_list_end_hook(list, mark);
 
   /* the test of an if or a loop is one node */
   if((end_tok == T_THEN || end_tok == T_DO) && list && list->next) {

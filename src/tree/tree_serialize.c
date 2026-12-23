@@ -17,6 +17,8 @@ typedef struct {
   stralloc rec; /* stack of the records of the unfinished lists */
   size_t base;  /* blob offset of out: root_off field + atom table */
   unsigned strip_loc : 1, inline_strings : 1;
+  const char* file; /* the script name of the locations */
+  const struct tree_comments* comments;
   enum tree_ser_err err;
 } serialization;
 
@@ -98,6 +100,49 @@ length(const union node* n) {
   return count;
 }
 
+/* a string field: an atom index, or length and bytes */
+static void
+string(serialization* ser, const char* s, size_t len) {
+  if(!put(&ser->rec, ser->inline_strings ? len : intern(ser, s, len)) || (ser->inline_strings && !stralloc_catb(&ser->rec, s, len)))
+    ser->err = TREE_SER_ERR_OOM;
+}
+
+/* how many comments belong to the list starting at list */
+static size_t
+comment_count(serialization* ser, const union node* list) {
+  size_t i, count = 0;
+
+  for(i = 0; ser->comments && i < ser->comments->n; i++)
+    count += ser->comments->v[i].placed && ser->comments->v[i].list == list;
+
+  return count;
+}
+
+/* the comment records before item index of list */
+static void
+comments(serialization* ser, const union node* list, size_t index) {
+  size_t i;
+
+  for(i = 0; ser->comments && i < ser->comments->n; i++) {
+    const struct tree_comment* c = &ser->comments->v[i];
+    size_t len = ser->strip_loc ? 0 : str_len(ser->file);
+
+    if(!c->placed || c->list != list || c->index != index)
+      continue;
+
+    if(!put(&ser->rec, TREE_SER_COMMENT))
+      ser->err = TREE_SER_ERR_OOM;
+
+    string(ser, ser->file, len);
+
+    if(!put(&ser->rec, ser->strip_loc ? 0 : c->loc.line) || !put(&ser->rec, ser->strip_loc ? 0 : c->loc.column) ||
+       !put(&ser->rec, ser->strip_loc ? 0 : c->loc.offset))
+      ser->err = TREE_SER_ERR_OOM;
+
+    string(ser, c->str, c->len);
+  }
+}
+
 /* records in place; id overrides their kind, unless negative */
 static void
 records(serialization* ser, const union node* n, int id) {
@@ -108,16 +153,24 @@ records(serialization* ser, const union node* n, int id) {
 /* a list in place: count, records */
 static void
 in_place(serialization* ser, const union node* n) {
-  if(!put(&ser->rec, length(n)))
+  const union node* list = n;
+  size_t i = 0;
+
+  if(!put(&ser->rec, length(n) + comment_count(ser, list)))
     ser->err = TREE_SER_ERR_OOM;
 
-  records(ser, n, -1);
+  for(; n && !ser->err; n = n->next, i++) {
+    comments(ser, list, i);
+    record(ser, n, n->id);
+  }
+
+  comments(ser, list, i);
 }
 
 /* a branch is one record; no or several nodes go into a list node */
 static void
 branch(serialization* ser, const union node* n) {
-  if(n && !n->next) {
+  if(n && !n->next && !comment_count(ser, n)) {
     record(ser, n, n->id);
     return;
   }
@@ -142,6 +195,16 @@ word(serialization* ser, const union node* n) {
     ser->err = TREE_SER_ERR_OOM;
 
   in_place(ser, n);
+}
+
+/* file, line, column, offset */
+static void
+location(serialization* ser, const struct location* loc) {
+  size_t len = str_len(ser->file);
+
+  if(!put(&ser->rec, ser->inline_strings ? len : intern(ser, ser->file, len)) || (ser->inline_strings && !stralloc_catb(&ser->rec, ser->file, len)) ||
+     !put(&ser->rec, loc->line) || !put(&ser->rec, loc->column) || !put(&ser->rec, loc->offset))
+    ser->err = TREE_SER_ERR_OOM;
 }
 
 /* appends n's children to out, then n's record (as kind id) to rec */
@@ -264,12 +327,8 @@ record(serialization* ser, const union node* n, int id) {
 #undef NUMBER
 #undef STRING
 
-  if(loc && !ser->strip_loc) {
+  if(loc && !ser->strip_loc)
     flags |= FLAG_LOC;
-    f[k++] = loc->line;
-    f[k++] = loc->column;
-    f[k++] = loc->offset;
-  }
 
   if(!header(ser, id, flags))
     ser->err = TREE_SER_ERR_OOM;
@@ -277,6 +336,9 @@ record(serialization* ser, const union node* n, int id) {
   for(i = 0; i < k; i++)
     if(!put(&ser->rec, f[i]) || (str && i == at && !stralloc_catb(&ser->rec, str, slen)))
       ser->err = TREE_SER_ERR_OOM;
+
+  if(flags & FLAG_LOC)
+    location(ser, loc);
 
   /* lists that follow their record in place */
   switch(n->id) {
@@ -348,17 +410,26 @@ record(serialization* ser, const union node* n, int id) {
   }
 }
 
-/* appends the list starting at n; returns its blob offset + 1, 0 for NULL */
+/* appends the list starting at n; returns its blob offset + 1, 0 for NULL. The
+ * root of a script of comments only is a list of them */
 static uint64
-emit(serialization* ser, const union node* n) {
-  size_t mark = ser->rec.len, count = 0;
+emit_list(serialization* ser, const union node* n, int root) {
+  const union node* list = n;
+  size_t mark = ser->rec.len, count = 0, extra = n || root ? comment_count(ser, n) : 0, i = 0;
   uint64 ref;
 
-  if(!n)
+  if(!n && !extra)
     return 0;
 
-  for(; n && !ser->err; n = n->next, count++)
+  for(; n && !ser->err; n = n->next, i++) {
+    comments(ser, list, i);
     record(ser, n, n->id);
+  }
+
+  if(extra)
+    comments(ser, list, i);
+
+  count = i + extra;
 
   if(ser->err)
     return 0;
@@ -372,14 +443,21 @@ emit(serialization* ser, const union node* n) {
   return ref;
 }
 
+static uint64
+emit(serialization* ser, const union node* n) {
+  return emit_list(ser, n, 0);
+}
+
 int
-tree_serialize(buffer* b, const union node* root, unsigned int flags, int* err) {
+tree_serialize(buffer* b, const union node* root, unsigned int flags, const char* file, const struct tree_comments* list, int* err) {
   serialization ser = {0};
   stralloc atoms;
   char magic[] = TREE_SER_MAGIC;
   uint64 root_off = 0;
   size_t i;
 
+  ser.file = file ? file : "";
+  ser.comments = list;
   ser.strip_loc = (flags & TREE_SER_STRIP_LOC) != 0;
   ser.inline_strings = (flags & TREE_SER_INLINE) != 0;
   stralloc_init(&ser.out);
@@ -388,7 +466,7 @@ tree_serialize(buffer* b, const union node* root, unsigned int flags, int* err) 
 
   if(!ser.inline_strings) {
     /* first pass only collects the atoms */
-    emit(&ser, root);
+    emit_list(&ser, root, 1);
 
     if(ser.natoms > 1)
       qsort(ser.atoms, ser.natoms, sizeof(*ser.atoms), atom_cmp);
@@ -407,7 +485,7 @@ tree_serialize(buffer* b, const union node* root, unsigned int flags, int* err) 
     size_t base;
 
     ser.out.len = ser.rec.len = 0;
-    root_off = emit(&ser, root);
+    root_off = emit_list(&ser, root, 1);
 
     if((base = atoms.len + fmt_uleb128(NULL, root_off)) == ser.base)
       break;

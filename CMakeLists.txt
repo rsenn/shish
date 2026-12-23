@@ -425,7 +425,8 @@ endif()
 option(INSTALL_TOOLS "Install tools/shast*.js to share/shish/tools" OFF)
 
 if(INSTALL_TOOLS)
-  install(FILES tools/shast.js tools/shast-lib.js tools/shast-printer.js DESTINATION share/shish/tools)
+  install(FILES tools/shast.js tools/shast-lib.js tools/shast-binary.js tools/shast-json.js tools/shast-printer.js
+          DESTINATION share/shish/tools)
 endif()
 
 target_clang_format(${ALL_SOURCES})

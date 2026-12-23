@@ -23,12 +23,17 @@ ast_placeholder(const union node* prev, const union node* node) {
 void
 ast_list(struct ast* a, union node* list) {
   union node *node, *prev = NULL;
+  size_t i = 0;
 
   json_open(&a->j, '[');
 
-  for(node = list; node; prev = node, node = node->next)
+  for(node = list; node; prev = node, node = node->next, i++) {
+    ast_comments(a, list, i, 0);
+
     if(!ast_placeholder(prev, node) || (node == list && !node->next))
       ast_node(a, node);
+  }
 
+  ast_comments(a, list, i, 0);
   json_close(&a->j, ']');
 }

@@ -35,6 +35,15 @@ not a target. Do not add `+=`, not even as an opt-in flag, unless that changes.
 
 ---
 
+## Open: shast-printer.js layout() (2026-12-23)
+
+Uncommitted in `tools/shast-printer.js`, `shast.js -s --layout`: hooks that rebuild the script's white space from
+`loc`, without the printer's indentation or line breaks. Left to do:
+- about 39 of the test/corpus scripts print to a different tree with it (check: the last edit, rank of line-break
+  places, is not tested yet); closing words (`;;`, `)`) still land on the wrong line;
+- check that comments (`shparse -C`) land where they were;
+- man page, tests, commit.
+
 ## In progress: branding, subsystem switches, file moves (2026-12-22)
 
 All done and uncommitted: `PROGRAM_NAME` / `--program-name`; `ENABLE_JOB_CONTROL`, `ENABLE_LINE_EDITING`,

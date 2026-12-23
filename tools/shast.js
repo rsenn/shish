@@ -18,15 +18,30 @@
  * byte-identical to the one "shparse -S" makes from the same script, and
  * "shish FILE" runs it without parsing. Runs on qjsm, node, bun and deno
  * (deno needs --import-map for the bare names); a browser uses
- * shast-lib.js directly.
+ * shast-binary.js, shast-json.js, shast-printer.js and shast-lib.js directly.
  */
 
 import { closeSync, fstatSync, openSync, readFileSync, readSync, writeFileSync, writeSync } from 'fs';
 import process from 'process';
-import { isBinary, toBinary, toJSON, dump } from './shast-lib.js';
+import { isBinary, toBinary, toJSON } from './shast-binary.js';
+import { parseText, stringify } from './shast-json.js';
+import { dump } from './shast-lib.js';
 import { print } from './shast-printer.js';
 
 const enc = new TextEncoder(), dec = new TextDecoder();
+
+/* Bun has these built in, qjsm as modules; elsewhere parseText() does without */
+const load = async (name, key) => {
+  if(globalThis.Bun?.[key]) return globalThis.Bun[key];
+
+  try {
+    return (await import(name))[key];
+  } catch(e) {
+    return undefined;
+  }
+};
+const parsers = { json5: await load('json5', 'JSON5'), jsonl: await load('jsonl', 'JSONL') };
+const read = data => parseText(dec.decode(data), parsers);
 
 const HELP = `usage: shast.js [OPTIONS] [FILE | -]
        shast.js -h | --help
@@ -40,7 +55,8 @@ Convert a shish syntax tree between its two forms, or dump the binary one:
 
 FILE is the input; "-" or no FILE reads standard input. The input kind is
 told by its first bytes, so with no mode option a binary AST becomes JSON and
-anything else is taken as JSON and printed as shell source.
+anything else is taken as JSON and printed as shell source. The JSON may be JSON5 or one value
+a line, what "shparse -5" and "shparse -n" write.
 
 Modes (the last one given wins):
   -b          JSON -> binary AST. The result is byte-identical to what
@@ -190,23 +206,23 @@ function main(args) {
   if(!mode) mode = isBin ? 'j' : 's';
 
   if(mode == 'd') {
-    const bin = isBin ? data : toBinary(JSON.parse(dec.decode(data)), strip, inline);
+    const bin = isBin ? data : toBinary(read(data), strip, inline);
 
     writeAll(outFile, enc.encode(dump(bin, { keys, flags, nodeNames, numberBranches, color: color ?? wantColor(outFile) })));
   } else if(mode == 's') {
-    const text = print(isBin ? toJSON(data) : JSON.parse(dec.decode(data)));
+    const text = print(isBin ? toJSON(data) : read(data));
 
     writeAll(outFile, enc.encode(text + '\n'));
   } else if(mode == 'j') {
     if(!isBin) throw new Error('not a binary AST');
 
-    const text = JSON.stringify(toJSON(data), null, indent || undefined);
+    const text = stringify(toJSON(data), indent);
 
     writeAll(outFile, enc.encode(text + '\n'));
   } else {
     if(isBin) throw new Error('input is a binary AST already');
 
-    writeAll(outFile, toBinary(JSON.parse(dec.decode(data)), strip, inline));
+    writeAll(outFile, toBinary(read(data), strip, inline));
   }
 }
 

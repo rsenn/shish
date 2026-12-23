@@ -204,3 +204,11 @@
   shparse -P -m on the same line shows {"kind":"post_increment"} with no "node"
 - shast.js prints "shast: EPIPE: broken pipe, write" when the reader of its output quits early:
   shast.js -d script.ast | head -1
+- shast.js -b does not give the bytes of "shparse -S" when positions are kept: the JSON leaves
+  out the empty "" chunk next to a quoted substitution, so its position is lost. repro:
+  echo 'echo "$x y"' >s; shparse -S -o a s; shparse s | shast.js -b | cmp - a    # -P: identical
+  even with -P the bytes differ for 4 corpus scripts (cause not looked into): tests/posix/comment-p.tst,
+  for-p.tst and tests/yash/errexit-y.tst, errretur-y.tst
+- positions inside backquotes start over at the substitution's text: "shparse" gives
+  a word in `...` the line and column within that text, not within the script; comments
+  there alike. "$( )" is right

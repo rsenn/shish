@@ -280,6 +280,17 @@ extern struct token parse_tokens[];
  * carries no link-time dependency on the terminal/prompt subsystem. */
 extern void (*parse_prompt_hook)(void);
 
+/* called with every comment the lexer skips: its position and text, "#" to the
+ * end of the line(s). Set by shparse -C, 0 otherwise */
+extern void (*parse_comment_hook)(const struct location*, const char*, size_t);
+
+/* where comments belong, also shparse -C only: parse_compound_list() calls
+ * begin() on entry, item() with each command and the offset it starts at, and
+ * end() with the finished list and what begin() returned */
+extern size_t (*parse_list_begin_hook)(void);
+extern void (*parse_list_item_hook)(const union node*, size_t offset);
+extern void (*parse_list_end_hook)(const union node*, size_t mark);
+
 /* syntax-error exit callback, or 0 for a plain exit(1). sh_main.c sets it to sh_raise_exit() (ends
  * subshell/source frames); shformat/shparse leave it unset so they link no eval/exec code. */
 extern void (*parse_exit_hook)(int);

@@ -34,7 +34,9 @@ changed tree to the shell again.
 The input is I<FILE>, or standard input when there is no I<FILE> or it is
 B<->. Its kind is told by the first five bytes (the magic, see L</BINARY FORMAT>), so the
 mode needs no option: a binary AST becomes JSON, anything else is taken as
-JSON and printed as shell source. A binary AST made by B<shast.js> from the
+JSON and printed as shell source. The JSON may also be JSON5 or hold one value a
+line (NDJSON), what B<shparse -5> and B<shparse -n> write, or both. Bun and
+B<qjsm> parse these with their own parsers. A binary AST made by B<shast.js> from the
 JSON of a script is byte-identical to the one B<shparse -S> writes for that
 script.
 
@@ -210,7 +212,8 @@ A count, then that many records. A single node is a list of one.
 =item node records
 
 Each is one number I<kind> + 64 * I<flags>, the fields of that kind, and for the kinds that have
-one a position (I<line>, I<column>, I<offset>). A C<union node> member named
+one a position (I<file>, a string field like any other, then I<line>,
+I<column>, I<offset>). A C<union node> member named
 C<list>, C<cmds> or C<body> is not a reference: its list follows the record in
 place, as count and records. So do the vars, args and rdir of a simple command,
 as one list; the vars are tagged as C<assignment>. The C<left> and C<right> of a
@@ -229,8 +232,16 @@ fits in one byte.
 
 =back
 
+A comment of B<shparse -C -S> is an item of the command list it stands in,
+counted like a command: the number 256 (that of a simple command with
+C<has_word>, which none has), the file name, line, column, offset and text.
+B<shish> skips it. In the JSON it is a C<comment> object at the same place in
+its array, one for comment lines that follow each other in the same column (a
+C<#!> first line stays on its own). A comment where there is no list, as between
+the patterns of a C<case>, is put behind the enclosing command.
+
 The kinds and their fields are in F<src/tree_ser.h>, F<src/tree/tree_serialize.c> and
-the table at the top of F<tools/shast-lib.js>.
+the table at the top of F<tools/shast-binary.js>.
 
 =head1 EXAMPLES
 
@@ -300,13 +311,15 @@ When set, the dump is not coloured unless B<--color> is given.
 =head1 PORTABILITY
 
 B<shast.js> is an ES module that runs on QuickJS (B<qjsm>), Node.js, Bun and
-Deno. The conversion code is in F<tools/shast-lib.js>, which uses neither files
-nor processes, so a browser can import it. So can F<tools/shast-printer.js>,
-which prints a tree as shell source.
+Deno. F<tools/shast-binary.js> reads and writes the binary AST,
+F<tools/shast-json.js> the JSON, F<tools/shast-printer.js> prints a tree as shell
+source and F<tools/shast-lib.js> dumps a blob. None of them uses files or
+processes, so a browser can import them.
 
 =head1 SEE ALSO
 
-L<shish(1)>, B<shparse>, B<shformat>, F<doc/ast-serialization.md>
+L<shish(1)>, B<shparse>, B<shformat>, F<doc/binary-ast.md>,
+F<doc/ast-serialization.md>
 
 =head1 AUTHOR
 

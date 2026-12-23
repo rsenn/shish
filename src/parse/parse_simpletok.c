@@ -4,6 +4,9 @@
 
 unsigned int parse_lineno;
 
+/* the comment being skipped, kept only for parse_comment_hook */
+static stralloc comment;
+
 /* parse simple tokens consisting of 1 or 2 chars
  * ----------------------------------------------------------------------- */
 enum tok_flag
@@ -36,6 +39,8 @@ parse_simpletok(struct parser* p) {
       /* skip comments */
       case '#':
         source_comment = 1;
+        stralloc_zero(&comment);
+
         for(;;) {
           if(c == '\n') {
             if(source_peeknc(1) != '#')
@@ -45,10 +50,20 @@ parse_simpletok(struct parser* p) {
           if(p->flags & P_COMMENT)
             stralloc_catc(&p->sa, c);
 
-          if(source_next(&c) <= 0)
+          if(parse_comment_hook)
+            stralloc_catc(&comment, c);
+
+          if(source_next(&c) <= 0) {
+            if(parse_comment_hook)
+              parse_comment_hook(&p->tokstart, comment.s, comment.len);
+
             return T_EOF;
+          }
         }
         source_comment = 0;
+
+        if(parse_comment_hook)
+          parse_comment_hook(&p->tokstart, comment.s, comment.len);
 
         if(p->flags & P_COMMENT)
           return -2;

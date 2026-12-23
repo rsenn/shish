@@ -32,7 +32,7 @@ tree_load(arena* a, buffer* b, int* err) {
   } while(buffer_feed(b) > 0);
 
   buffer_frombuf(&mem, blob.s, blob.len);
-  root = tree_deserialize(a, &mem, err);
+  root = tree_deserialize(a, &mem, NULL, NULL, err);
   stralloc_free(&blob);
   return root;
 }
