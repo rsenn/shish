@@ -256,6 +256,45 @@ load_tree(arena* ar, const char* file) {
 }
 #endif
 
+/* options may follow the script name: move every option, with its value, in front
+ * of the operands, in order, so that shell_getopt() sees them all
+ *
+ *   shparse -C f.sh -r both -n   ->   shparse -C -r both -n f.sh
+ *
+ * what comes after "--" stays an operand. The options with a value are
+ * c, o, w and r, as in the shell_getopt() string of main().
+ * ----------------------------------------------------------------------- */
+static void
+options_first(int argc, char** argv) {
+  char** operands = alloca(argc * sizeof(*operands));
+  int i, n = 0, o = 1;
+
+  for(i = 1; i < argc && str_diff(argv[i], "--"); i++) {
+    const char* p;
+
+    if(argv[i][0] != '-' || !argv[i][1]) {
+      operands[n++] = argv[i];
+      continue;
+    }
+
+    argv[o++] = argv[i];
+
+    for(p = argv[i] + 1; *p; p++)
+      if("cowr"[str_chr("cowr", *p)]) {
+        if(!p[1] && i + 1 < argc)
+          argv[o++] = argv[++i];
+
+        break;
+      }
+  }
+
+  for(; i < argc; i++)
+    operands[n++] = argv[i];
+
+  for(i = 0; i < n; i++)
+    argv[o++] = operands[i];
+}
+
 /* main routine
  * ----------------------------------------------------------------------- */
 int
@@ -313,6 +352,8 @@ main(int argc, char** argv, char** envp) {
       ast_usage(fd_out->w);
       return 0;
     }
+
+  options_first(argc, argv);
 
   /* parse command line arguments */
   while((c = shell_getopt(argc, argv, "c:Co:w:Pr:nm5bsx"

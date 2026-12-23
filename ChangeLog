@@ -1,4 +1,7 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * src/sh/sh_shparse.c, tests/binary-ast.sh: shparse takes its options after the script name too ("shparse
+     f.sh -n -m"); what follows "--" stays an operand.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * tools/shast-stats.js, shast.js, doc/man/shast.pod, CMakeLists.txt, tests/binary-ast.sh: shast.js --stats
      summarises a tree: node histogram, commands, redirections, atoms by use and quoting, parameter expansions,
      assignments, arithmetic; --stats=json for the numbers, --top N for the length of the lists.

@@ -80,6 +80,11 @@ assert_match "$(cat "$W/bad.out")" 'one*not a valid binary AST' "the command bef
 head -c 6 "$W/a.ast" | "$SH" >/dev/null 2>&1
 assert_equal 2 "$?" "a stream cut inside a chunk is an error"
 
+## options may follow the script name
+assert_equal "$("$SHPARSE" -C -P -m "$W/s.sh")" "$("$SHPARSE" "$W/s.sh" -C -P -m)" "shparse takes options after the script name"
+assert_equal "$("$SHPARSE" -n -m -w 4 "$W/s.sh")" "$("$SHPARSE" "$W/s.sh" -nm -w 4)" "shparse takes a cluster and an option with a value after the script name"
+assert_match "$("$SHPARSE" -m -- -n 2>&1 </dev/null)" '*-n*No such file*' "shparse keeps what follows -- an operand"
+
 ## inline strings: no atom table, told apart by the magic
 "$SHPARSE" -I -o "$W/i.ast" "$W/s.sh"
 printf '\0AST\3' >"$W/magic"
