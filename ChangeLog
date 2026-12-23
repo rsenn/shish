@@ -1,4 +1,7 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * CMakeLists.txt: shish.1 and shast.1 are made from doc/man/*.pod by pod2man (target "man", part of all) and
+     installed to share/man/man1; without pod2man they are skipped.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * src/tree.h and users: struct ngrp is gone, groups, subshells and lists share struct nlist.
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * CMakeLists.txt: shish.1 and shast.1 are made from doc/man/*.pod by pod2man (target "man", part of all) and
