@@ -252,31 +252,32 @@ shparse -S script.sh | shast.js -d       # or: shast.js -d script.ast, or JSON f
 `echo hi >out` (`shparse -P`), in the order of the bytes:
 
 ```
-0000  00 41 53 54 02           magic
-0005  14                       root @0018
-0006  03                       atoms 3
-0007  02 68 69                 atom #0 len=2 "hi"
-000a  03 6f 75 74              atom #1 len=3 "out"
-000e  04 65 63 68 6f           atom #2 len=4 "echo"
-0013  01                        .word[1]
-0014  13 00 00 01                string               <> "out"
-0018  01                       root[1]
-0019  00 00                    simple_command         <>
-001b  03                       .args[2] .rdir[1]
-001c  10 00 00                  word                  <>
-001f  01                        .list[1]
-0020  13 00 00 02                string               <> "echo"
-0024  10 00 00                  word                  <>
-0027  01                        .list[1]
-0028  13 00 00 00                string               <> "hi"
-002c  12 00 06 02 0f 00 00      redirect              <> OUT|OPEN fd=1 word=@0013 unused=0 delim=-
+0000  000 101 123 124 002              magic
+0005  017                              root @0019
+0006  003                              atoms 3
+0007  002 'h' 'i'                      atom #0 len=2 "hi"
+0010  003 'o' 'u' 't'                  atom #1 len=3 "out"
+0014  004 'e' 'c' 'h' 'o'              atom #2 len=4 "echo"
+0019  001                              root[1]
+0020  000                              simple_command
+0021  003                              .args[2] .rdir[1]
+0022  020 000                          ├word
+0024  001                              │.list[1]
+0025  023 000 002                      │└string                         "echo"
+0028  020 000                          ├word
+0030  001                              │.list[1]
+0031  023 000 000                      │└string                         "hi"
+0034  222 002 006 002 000 000          └redirect                        word OUT|OPEN fd=1 unused=0 delim=-
+0040  220 004 000                       └word                           wrap
+0043  001                                .list[1]
+0044  023 000 001                        └string                        "out"
 ```
 
 - The blob is a sequence of lists, each a count followed by its records. The count is labelled
   with the `union node` member holding the list.
-- A record is `kind flags`, the fields of that kind, and the position when it has one (none
+- A record starts with one byte or two for `kind + 64 * flags`, then come the fields of that kind, and the position when it has one (none
   here, `-P`). `list`, `cmds`, `body` and a simple command's vars/args/rdir follow their record
-  in place, one column further in; other members are references (`word=@0014`).
+  in place, one column further in; other members are references (`word=@0020`).
 - A reference is the list's offset plus one, counted from the end of the magic; the dump shows
   it as the list's offset from the blob start. It always points up the listing.
 - The atoms are the strings, most used first. `shparse -I` puts them inline instead.

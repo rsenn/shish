@@ -69,19 +69,24 @@ deserialize(serialization* ser, uint64 biased_off) {
   return n;
 }
 
-/* the record at the cursor, without the list node the writer put around it */
+/* the record at the cursor, without the list or word node the writer put around it */
 static union node*
 read_branch(serialization* ser) {
   size_t start = ser->in.p;
-  uint64 kind = 0, flags = 0;
+  uint64 head = 0;
+  uint64 kind, flags;
   union node* n;
 
-  buffer_getuleb128(&ser->in, &kind);
-  buffer_getuleb128(&ser->in, &flags);
+  buffer_getuleb128(&ser->in, &head);
+  kind = head & ((1 << TREE_SER_KIND_BITS) - 1);
+  flags = head >> TREE_SER_KIND_BITS;
   ser->in.p = start;
   n = read_node(ser);
 
-  return n && (flags & NODE_F_WRAP) && kind == N_LIST ? n->nlist.cmds : n;
+  if(!n || !(flags & FLAG_WRAP))
+    return n;
+
+  return kind == N_LIST ? n->nlist.cmds : kind == N_ARG ? n->narg.list : n;
 }
 
 /* the string field at the cursor, NUL-terminated in the arena */
@@ -112,7 +117,7 @@ string(serialization* ser, strview* sv) {
 /* the record at the cursor */
 static union node*
 read_node(serialization* ser) {
-  uint64 kind_u = 0, flags_u = 0;
+  uint64 head = 0, kind_u;
   enum kind kind;
   unsigned int flags;
   union node *n, **in_place = NULL; /* the list member stored after the fields */
@@ -129,20 +134,22 @@ read_node(serialization* ser) {
     return NULL;
   }
 
-  if(!buffer_getuleb128(&ser->in, &kind_u) || !buffer_getuleb128(&ser->in, &flags_u)) {
+  if(!buffer_getuleb128(&ser->in, &head)) {
     ser->err = TREE_SER_ERR_VARINT;
     return NULL;
   }
+
+  kind_u = head & ((1 << TREE_SER_KIND_BITS) - 1);
 
   if(kind_u > A_VBITOR) {
     ser->err = TREE_SER_ERR_KIND;
     return NULL;
   }
 
-  flags = (unsigned int)flags_u;
+  flags = (unsigned int)(head >> TREE_SER_KIND_BITS);
   n->id = kind = (enum kind)kind_u;
 
-  if(flags & NODE_F_BGND)
+  if(flags & FLAG_BGND)
     n->ncmd.bgnd = 1;
 
   switch(kind) {
@@ -174,40 +181,25 @@ read_node(serialization* ser) {
       break;
     }
     case N_PIPELINE: {
+      size_t start = ser->in.p;
       uint64 ncmd = 0;
 
+      /* the count of the list is ncmd: read it, leave it for read_list() */
       if(!buffer_getuleb128(&ser->in, &ncmd)) {
         ser->err = TREE_SER_ERR_VARINT;
         return NULL;
       }
 
+      ser->in.p = start;
       n->npipe.ncmd = ncmd;
       in_place = &n->npipe.cmds;
       break;
     }
-    case N_NOT: {
-      uint64 p = 0;
-
-      if(!buffer_getuleb128(&ser->in, &p)) {
-        ser->err = TREE_SER_ERR_VARINT;
-        return NULL;
-      }
-
-      n->nnot.pipeline = deserialize(ser, p);
+    case N_NOT: n->nnot.pipeline = read_branch(ser); break;
+    case N_TIME:
+      n->ntime.posix = (flags & FLAG_POSIX) ? 1 : 0;
+      n->ntime.pipeline = read_branch(ser);
       break;
-    }
-    case N_TIME: {
-      uint64 p = 0;
-
-      if(!buffer_getuleb128(&ser->in, &p)) {
-        ser->err = TREE_SER_ERR_VARINT;
-        return NULL;
-      }
-
-      n->ntime.posix = (flags & NODE_F_POSIX) ? 1 : 0;
-      n->ntime.pipeline = deserialize(ser, p);
-      break;
-    }
     case N_AND:
     case N_OR:
       n->nandor.left = read_node(ser);
@@ -234,12 +226,12 @@ read_node(serialization* ser) {
         return NULL;
       }
 
-      n->nfor.has_in = (flags & NODE_F_HAS_IN) ? 1 : 0;
+      n->nfor.has_in = (flags & FLAG_IN) ? 1 : 0;
       n->nfor.rdir = deserialize(ser, rdir);
       in_place = &n->nfor.cmds;
       n->nfor.args = deserialize(ser, args);
 
-      if(flags & NODE_F_HAS_VARN) {
+      if(flags & FLAG_VARN) {
         strview sv;
 
         if(!string(ser, &sv))
@@ -248,7 +240,7 @@ read_node(serialization* ser) {
         n->nfor.varn = (char*)sv.str;
       }
 
-      if(flags & NODE_F_HAS_LOC) {
+      if(flags & FLAG_LOC) {
         if(!buffer_getuleb128(&ser->in, &line) || !buffer_getuleb128(&ser->in, &col) || !buffer_getuleb128(&ser->in, &off_loc)) {
           ser->err = TREE_SER_ERR_VARINT;
           return NULL;
@@ -259,30 +251,22 @@ read_node(serialization* ser) {
       break;
     }
     case N_CASE: {
-      uint64 rdir = 0, word = 0;
+      uint64 rdir = 0;
 
-      if(!buffer_getuleb128(&ser->in, &rdir) || !buffer_getuleb128(&ser->in, &word)) {
+      if(!buffer_getuleb128(&ser->in, &rdir)) {
         ser->err = TREE_SER_ERR_VARINT;
         return NULL;
       }
 
       n->ncase.rdir = deserialize(ser, rdir);
-      n->ncase.word = deserialize(ser, word);
+      n->ncase.word = read_branch(ser);
       in_place = &n->ncase.list;
       break;
     }
-    case N_CASENODE: {
-      uint64 pats = 0;
-
-      if(!buffer_getuleb128(&ser->in, &pats)) {
-        ser->err = TREE_SER_ERR_VARINT;
-        return NULL;
-      }
-
-      n->ncasenode.pats = deserialize(ser, pats);
+    case N_CASENODE:
+      n->ncasenode.pats = read_list(ser);
       in_place = &n->ncasenode.cmds;
       break;
-    }
     case N_IF: {
       uint64 rdir = 0, count = 0;
 
@@ -322,7 +306,7 @@ read_node(serialization* ser) {
     case N_FUNCTION: {
       uint64 line = 0, col = 0, off_loc = 0;
 
-      if(flags & NODE_F_HAS_NAME) {
+      if(flags & FLAG_NAME) {
         strview sv;
 
         if(!string(ser, &sv))
@@ -333,7 +317,7 @@ read_node(serialization* ser) {
 
       in_place = &n->nfunc.body;
 
-      if(flags & NODE_F_HAS_LOC) {
+      if(flags & FLAG_LOC) {
         if(!buffer_getuleb128(&ser->in, &line) || !buffer_getuleb128(&ser->in, &col) || !buffer_getuleb128(&ser->in, &off_loc)) {
           ser->err = TREE_SER_ERR_VARINT;
           return NULL;
@@ -369,10 +353,10 @@ read_node(serialization* ser) {
       break;
     }
     case N_REDIR: {
-      uint64 flag = 0, word = 0, data = 0, delim = 0;
+      uint64 flag = 0, data = 0, delim = 0;
       int64 fdes = 0;
 
-      if(!buffer_getuleb128(&ser->in, &flag) || !buffer_getsleb128(&ser->in, &fdes) || !buffer_getuleb128(&ser->in, &word) ||
+      if(!buffer_getuleb128(&ser->in, &flag) || !buffer_getsleb128(&ser->in, &fdes) ||
          !buffer_getuleb128(&ser->in, &data) || !buffer_getuleb128(&ser->in, &delim)) {
         ser->err = TREE_SER_ERR_VARINT;
         return NULL;
@@ -381,9 +365,11 @@ read_node(serialization* ser) {
       n->nredir.flag = flag;
       n->nredir.fdes = fdes;
       n->nredir.fd = NULL;
-      n->nredir.word = deserialize(ser, word);
       n->nredir.data = deserialize(ser, data);
       n->nredir.delim = deserialize(ser, delim);
+
+      if(flags & FLAG_WORD)
+        n->nredir.word = read_branch(ser);
       break;
     }
     case N_ARGSTR: {
@@ -401,7 +387,7 @@ read_node(serialization* ser) {
       n->nargstr.flag = flag;
       n->nargstr.view = sv;
 
-      if(flags & NODE_F_HAS_LOC) {
+      if(flags & FLAG_LOC) {
         if(!buffer_getuleb128(&ser->in, &line) || !buffer_getuleb128(&ser->in, &col) || !buffer_getuleb128(&ser->in, &off_loc)) {
           ser->err = TREE_SER_ERR_VARINT;
           return NULL;
@@ -411,7 +397,7 @@ read_node(serialization* ser) {
       break;
     }
     case N_ARGPARAM: {
-      uint64 flag = 0, word = 0, line = 0, col = 0, off_loc = 0;
+      uint64 flag = 0, line = 0, col = 0, off_loc = 0;
       int64 numb = 0;
 
       if(!buffer_getuleb128(&ser->in, &flag)) {
@@ -421,7 +407,7 @@ read_node(serialization* ser) {
 
       n->nargparam.flag = flag;
 
-      if(flags & NODE_F_HAS_NAME) {
+      if(flags & FLAG_NAME) {
         strview sv;
 
         if(!string(ser, &sv))
@@ -430,15 +416,14 @@ read_node(serialization* ser) {
         n->nargparam.name = (char*)sv.str;
       }
 
-      if(!buffer_getuleb128(&ser->in, &word) || !buffer_getsleb128(&ser->in, &numb)) {
+      if(!buffer_getsleb128(&ser->in, &numb)) {
         ser->err = TREE_SER_ERR_VARINT;
         return NULL;
       }
 
-      n->nargparam.word = deserialize(ser, word);
       n->nargparam.numb = numb;
 
-      if(flags & NODE_F_HAS_LOC) {
+      if(flags & FLAG_LOC) {
         if(!buffer_getuleb128(&ser->in, &line) || !buffer_getuleb128(&ser->in, &col) || !buffer_getuleb128(&ser->in, &off_loc)) {
           ser->err = TREE_SER_ERR_VARINT;
           return NULL;
@@ -446,6 +431,9 @@ read_node(serialization* ser) {
 
         n->nargparam.loc = (struct location){line, col, off_loc};
       }
+
+      if(flags & FLAG_WORD)
+        n->nargparam.word = read_branch(ser);
       break;
     }
     case N_ARGCMD: {

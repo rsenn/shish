@@ -53,14 +53,19 @@ Modes (the last one given wins):
             offset of the list it points at. The "list", "cmds" or
             "body" of a node, and the vars, args and rdir of a simple
             command, follow their record directly, as do the two branches
-            of a binary node, the test of a loop, and the test, cmd0 and
+            of a binary node, the word of a parameter expansion or redirect, the pipeline of a not or time, the word of a case,
+            the pats of a case item, the test of a loop, and the test, cmd0 and
             cmd1 of an if (as a list). A list is shown as the
             union node member holding it, like .cmds[2]. Flag bits are
-            shown by name (those of the record as <name,loc>), strings bare,
+            shown by name. Offsets are decimal, bytes octal (those of a
+            string literal as yellow characters on grey, the length on purple), each LEB128 number
+            in a colour of its own. In the first number of a record the low two
+            digits are the kind, the rest the flags (red); the flag bits are (those of the record as name,loc), strings bare,
             positions as line:column @offset. Names
-            are indented by their nesting. In colour, the kind byte of
-            each command has a colour of its own, shared by the words that
-            belong to it
+            are indented by their nesting. In colour, the count byte of
+            the lists of each command has a colour of its own, shared by the words that
+            belong to it; flags are red, strings yellow,
+            numbers other than offsets cyan
             JSON input is converted to binary first
   -k        like -d, but every value as key=value:
               string  flags=8[has_loc] flag=0x2 stra=#0 "a" loc=1:6 offset=5

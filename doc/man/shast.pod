@@ -105,11 +105,17 @@ B<-d> prints one frame per line, with three columns:
 
 =item offset
 
-The position of the frame, in hexadecimal, from the start of the blob.
+The position of the frame, in decimal, from the start of the blob.
 
 =item bytes
 
-The bytes of the frame, eight to a row. A longer frame goes on in the next row,
+The bytes of the frame in octal, eight to a row. Where the blob holds a string
+(the atom table, and inline strings), its printable characters are shown as
+C<'c'> and, on a terminal, its length is black on purple
+and each character yellow on dark grey. They are the raw bytes, and on a
+terminal each LEB128 number has a colour of its own. In the first number of a
+node record, I<kind> + 64 * I<flags>, the low two digits of the first byte are
+the kind (dark grey, as the node name); its top digit and any further bytes are the flags (red). A longer frame goes on in the next row,
 at its own offset, without text.
 
 =item text
@@ -123,20 +129,25 @@ The frames are the magic, the root field, the atom count, one frame per atom
 (C<atom #I<n> len=I<l> "text">), and then the lists: a count, labelled with the
 C<union node> member that holds the list (C<.cmds[2]>, C<root[1]>), and one
 frame per node record. A record shows the node name, the flags of the record
-(C<E<lt>name,locE<gt>> for a name and a position, C<E<lt>E<gt>> for none), the names of
+(C<name,loc> for a name and a position, nothing for none), the names of
 its own flag bits (C<SQUOTED>, C<OUT|DUP>; see F<src/expand.h> and
 F<src/redir.h>), its strings, its other fields as C<key=value>, and its
-position as I<line>:I<column> @I<offset> in the script. B<-k> shows all of them
+position as I<line>:I<column> @I<offset> in the script, right-aligned in two
+columns of their own, the first at column 112. A string
+that would reach past it is shortened with C<...>. B<-k> shows all of them
 as C<key=value>, the record flags as C<flags=28[has_loc,has_name]>.
 
 Names are indented by nesting: a label starts in the column of the node that
-owns the list, the nodes of the list one column further.
+owns the list, the nodes of the list one column further, joined by the lines of
+a tree (C<E<0x251C>>, C<E<0x2514>>, C<E<0x2502>>).
 
 On a terminal every field is coloured: its bytes and the name of its key (not
-its value) get the same colour, taken from 12 rainbow hues of the xterm 256
-colour palette, every fifth one, so neighbours differ. The names are not
-coloured. The kind byte of each command has a colour of its own, shared by the
-words that belong to it.
+its value) get the same colour, taken from 12 saturated colours of the
+xterm 256 colour palette. The name of a node
+record is dark grey (239), the C<.member[n]> label of a list
+is almost black (234). The flags of a record are red (196) quoted strings yellow (220) and numbers other than offsets cyan (45). A line number, in the bytes and in
+I<line>:I<column>, is blue (39), a column light green (120). The count bytes of the lists of each command have a colour of their own, shared
+by the words that belong to it.
 
 =head1 BINARY FORMAT
 
@@ -167,17 +178,23 @@ A count, then that many records. A single node is a list of one.
 
 =item node records
 
-Each is I<kind>, I<flags>, the fields of that kind, and for the kinds that have
+Each is one number I<kind> + 64 * I<flags>, the fields of that kind, and for the kinds that have
 one a position (I<line>, I<column>, I<offset>). A C<union node> member named
 C<list>, C<cmds> or C<body> is not a reference: its list follows the record in
 place, as count and records. So do the vars, args and rdir of a simple command,
 as one list; the vars are tagged as C<assignment>. The C<left> and C<right> of a
 binary node (C<and>, C<or> and the arithmetic operators) follow it as two
-records without a count. So does the C<test> of a C<while> or C<until>, before
+records without a count. A parameter expansion or redirect flagged C<has_word>
+is followed by its C<word> record; for a redirect that record is flagged C<wrap>
+unless the tree holds a word node there. A C<case> holds its C<word> record and then its items; an
+item holds its C<pats> and then its C<cmds>, each as count and records. A pipeline
+holds C<ncmd> and then that many command
+records. So does the C<pipeline> of a C<!> or C<time>, and the C<test> of a C<while> or C<until>, before
 its C<cmds>; an C<if> is followed by a list of C<test>, C<cmd0> and, with an
 C<else>, C<cmd1>. A branch of no or several nodes is written as a C<list> record
-flagged C<wrap>, which the reader removes. The flag bits are C<bgnd>,
-C<posix>, C<has_in>, C<has_loc>, C<has_varn> and C<has_name>.
+flagged C<wrap>, which the reader removes. The flag bits, lowest first, are C<has_loc>, C<has_name>, C<has_word>, C<wrap>,
+C<has_varn>, C<has_in>, C<bgnd> and C<posix>, so that the most frequent one still
+fits in one byte.
 
 =back
 

@@ -1,4 +1,11 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * src/tree_ser.h, src/tree/tree_serialize.c, tree_deserialize.c, tools/shast-lib.js: in a binary AST kind and
+     flags of a record are one number, the flag bits ordered by frequency; the word of a parameter expansion or
+     redirect (flag has_word) and of a case, the pats of its items, the pipeline of a "!" or "time" and the
+     commands of a pipeline follow their record.
+   * tools/shast-lib.js, shast.js: -d shows raw bytes in octal (strings as characters), decimal offsets, the names
+     as a tree, positions in columns of their own and a new colour scheme.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * CMakeLists.txt, doc/building.md: option INSTALL_TOOLS (off) installs tools/shast.js and shast-lib.js to
      share/shish/tools.
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>

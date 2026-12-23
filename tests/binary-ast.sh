@@ -90,6 +90,15 @@ true
 then echo t; echo t2
 elif :; then :; else echo e; fi; if true; then fi; until true
 do :; done
+! false; ! true | false; echo $?; ! { echo n1; echo n2; }
+{ time -p true | true; time ! false; } 2>/dev/null; echo $?
+unset u; echo "${u:-d e}" ${u-} ${u:-$C${u:-f}} ${#C}
+v=r; echo one >"$v".o 2>&1; cat <"$v.o"; rm "$v".o; cat <<E; cat <<-'F'
+body $v
+E
+raw $v
+F
+case b in a|b) echo ab; echo ab2;; c) ;; *) echo no;; esac
 true && false || echo or; echo $(( (C + 2) * C - -C < 1 || C && 2 ))
 : $(( C += 2 << 1 )) $(( C ? C : 0 )); echo "$C"
 set -- "$x" "$x"y a"$x" ''$x a''$x; echo "n=$# [$1] [$2] [$3]"
@@ -122,15 +131,15 @@ __EOF__
   assert_match "$(cat "$W/qi.dump")" '*"never"*' "shast.js -d shows inline strings"
   "$SHPARSE" -S -o "$W/l.ast" -c "echo 'a b' \"\${x:-d}\" 2>&1"
   "$JS" "$SHAST" -d "$W/l.ast" >"$W/l.dump"
-  assert_match "$(cat "$W/l.dump")" '*string *SQUOTED "a*b" 1:6 @5*' "shast.js -d names the flag bits of a string"
-  assert_match "$(cat "$W/l.dump")" '*redirect *OUT|DUP fd=2 word=@*' "shast.js -d names the flag bits of a redirection"
+  assert_match "$(cat "$W/l.dump")" '*string *SQUOTED "a*b" *1:6 *@5*' "shast.js -d names the flag bits of a string"
+  assert_match "$(cat "$W/l.dump")" '*redirect *word OUT|DUP fd=2 *' "shast.js -d names the flag bits of a redirection"
   assert_match "$(cat "$W/l.dump")" '*.args[[]3[]] .rdir[[]1[]]*' "shast.js -d names the members of the lists"
   "$JS" "$SHAST" -k "$W/l.ast" >"$W/k.dump"
   assert_match "$(cat "$W/k.dump")" '*flag=0x2 stra=#*' "shast.js -k shows key=value"
   "$JS" "$SHAST" -d "$W/q.ast" >"$W/q.dump"
   ROOT=$(sed -n 's/.* root @\([0-9a-f]*\).*/\1/p' "$W/q.dump")
   LAST=$(sed -n "s/^\($ROOT\) .* root\\[[0-9]*\\]\$/\1/p" "$W/q.dump")
-  assert_match "$(head -1 "$W/q.dump")" '0000  00 41 53 54 02 *magic' "shast.js -d starts with the magic frame"
+  assert_match "$(head -1 "$W/q.dump")" '0000  000 101 123 124 002 *magic' "shast.js -d starts with the magic frame"
   assert_equal "$ROOT" "$LAST" "shast.js -d: the root field points at a list"
 else
   report "shast.js (no node, qjsm or bun to run it)" 0

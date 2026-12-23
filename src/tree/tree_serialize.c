@@ -80,6 +80,12 @@ put(stralloc* sa, uint64 v) {
 
 static uint64 emit(serialization* ser, const union node* n);
 
+/* the first number of a record */
+static int
+header(serialization* ser, int kind, unsigned int flags) {
+  return put(&ser->rec, (uint64)flags << TREE_SER_KIND_BITS | kind);
+}
+
 static void record(serialization* ser, const union node* n, int id);
 
 static size_t
@@ -117,7 +123,22 @@ branch(serialization* ser, const union node* n) {
   }
 
   /* kind, flags, rdir */
-  if(!put(&ser->rec, N_LIST) || !put(&ser->rec, NODE_F_WRAP) || !put(&ser->rec, 0))
+  if(!header(ser, N_LIST, FLAG_WRAP) || !put(&ser->rec, 0))
+    ser->err = TREE_SER_ERR_OOM;
+
+  in_place(ser, n);
+}
+
+/* a chain of word parts is written as a word node */
+static void
+word(serialization* ser, const union node* n) {
+  if(n->id == N_ARG && !n->next) {
+    record(ser, n, n->id);
+    return;
+  }
+
+  /* kind, flags, flag */
+  if(!header(ser, N_ARG, FLAG_WRAP) || !put(&ser->rec, 0))
     ser->err = TREE_SER_ERR_OOM;
 
   in_place(ser, n);
@@ -134,40 +155,34 @@ record(serialization* ser, const union node* n, int id) {
   const struct location* loc = NULL;
 
   if(n->id < N_ARG && n->ncmd.bgnd)
-    flags |= NODE_F_BGND;
+    flags |= FLAG_BGND;
 
 #define CHILD(c) (f[k++] = emit(ser, (c)))
 #define NUMBER(v) (f[k++] = (v))
-#define STRING(s, len) \
-  (ser->inline_strings ? (str = (s), slen = (len), at = k, f[k++] = slen) : (f[k++] = intern(ser, (s), (len))))
+#define STRING(s, len) (ser->inline_strings ? (str = (s), slen = (len), at = k, f[k++] = slen) : (f[k++] = intern(ser, (s), (len))))
 
   switch(n->id) {
     case N_SIMPLECMD: break;
-    case N_PIPELINE:
-      NUMBER(n->npipe.ncmd);
-      break;
-    case N_NOT: CHILD(n->nnot.pipeline); break;
+    case N_PIPELINE: break; /* the count of its list is ncmd */
+    case N_NOT: break;
     case N_TIME:
       if(n->ntime.posix)
-        flags |= NODE_F_POSIX;
+        flags |= FLAG_POSIX;
 
-      CHILD(n->ntime.pipeline);
       break;
     case N_AND:
     case N_OR: break;
     case N_SUBSHELL:
-    case N_BRACEGROUP:
-      CHILD(n->nlist.rdir);
-      break;
+    case N_BRACEGROUP: CHILD(n->nlist.rdir); break;
     case N_FOR:
       if(n->nfor.has_in)
-        flags |= NODE_F_HAS_IN;
+        flags |= FLAG_IN;
 
       CHILD(n->nfor.rdir);
       CHILD(n->nfor.args);
 
       if(n->nfor.varn) {
-        flags |= NODE_F_HAS_VARN;
+        flags |= FLAG_VARN;
         STRING(n->nfor.varn, str_len(n->nfor.varn));
       }
 
@@ -175,35 +190,29 @@ record(serialization* ser, const union node* n, int id) {
       break;
     case N_CASE:
       CHILD(n->ncase.rdir);
-      CHILD(n->ncase.word);
       break;
-    case N_CASENODE:
-      CHILD(n->ncasenode.pats);
-      break;
-    case N_IF:
-      CHILD(n->nif.rdir);
-      break;
+    case N_CASENODE: break;
+    case N_IF: CHILD(n->nif.rdir); break;
     case N_WHILE:
-    case N_UNTIL:
-      CHILD(n->nloop.rdir);
-      break;
+    case N_UNTIL: CHILD(n->nloop.rdir); break;
     case N_FUNCTION:
       if(n->nfunc.name) {
-        flags |= NODE_F_HAS_NAME;
+        flags |= FLAG_NAME;
         STRING(n->nfunc.name, str_len(n->nfunc.name));
       }
 
       loc = &n->nfunc.loc;
       break;
-    case N_LIST:
-      CHILD(n->nlist.rdir);
-      break;
+    case N_LIST: CHILD(n->nlist.rdir); break;
     case N_ARG:
     case N_ASSIGN: NUMBER(n->narg.flag); break;
     case N_REDIR:
       NUMBER(n->nredir.flag);
       NUMBER(ZIGZAG(n->nredir.fdes));
-      CHILD(n->nredir.word);
+
+      if(n->nredir.word)
+        flags |= FLAG_WORD;
+
       /* data only chains the parser's pending here-docs, it owns nothing */
       NUMBER(0);
       CHILD(n->nredir.delim);
@@ -217,11 +226,13 @@ record(serialization* ser, const union node* n, int id) {
       NUMBER(n->nargparam.flag);
 
       if(n->nargparam.name) {
-        flags |= NODE_F_HAS_NAME;
+        flags |= FLAG_NAME;
         STRING(n->nargparam.name, str_len(n->nargparam.name));
       }
 
-      CHILD(n->nargparam.word);
+      if(n->nargparam.word)
+        flags |= FLAG_WORD;
+
       NUMBER(ZIGZAG(n->nargparam.numb));
       loc = &n->nargparam.loc;
       break;
@@ -254,13 +265,13 @@ record(serialization* ser, const union node* n, int id) {
 #undef STRING
 
   if(loc && !ser->strip_loc) {
-    flags |= NODE_F_HAS_LOC;
+    flags |= FLAG_LOC;
     f[k++] = loc->line;
     f[k++] = loc->column;
     f[k++] = loc->offset;
   }
 
-  if(!put(&ser->rec, id) || !put(&ser->rec, flags))
+  if(!header(ser, id, flags))
     ser->err = TREE_SER_ERR_OOM;
 
   for(i = 0; i < k; i++)
@@ -271,18 +282,36 @@ record(serialization* ser, const union node* n, int id) {
   switch(n->id) {
     case N_ARG:
     case N_ASSIGN: in_place(ser, n->narg.list); break;
-    case N_CASE: in_place(ser, n->ncase.list); break;
+    case N_ARGPARAM:
+      if(n->nargparam.word)
+        branch(ser, n->nargparam.word);
+
+      break;
+    case N_REDIR:
+      if(n->nredir.word)
+        word(ser, n->nredir.word);
+
+      break;
+    case N_CASE:
+      branch(ser, n->ncase.word);
+      in_place(ser, n->ncase.list);
+      break;
     case N_ARGCMD: in_place(ser, n->nargcmd.list); break;
     case N_PIPELINE: in_place(ser, n->npipe.cmds); break;
     case N_SUBSHELL:
     case N_BRACEGROUP: in_place(ser, n->nlist.cmds); break;
     case N_FOR: in_place(ser, n->nfor.cmds); break;
-    case N_CASENODE: in_place(ser, n->ncasenode.cmds); break;
+    case N_CASENODE:
+      in_place(ser, n->ncasenode.pats);
+      in_place(ser, n->ncasenode.cmds);
+      break;
     case N_WHILE:
     case N_UNTIL:
       branch(ser, n->nloop.test);
       in_place(ser, n->nloop.cmds);
       break;
+    case N_NOT: branch(ser, n->nnot.pipeline); break;
+    case N_TIME: branch(ser, n->ntime.pipeline); break;
     case N_IF:
       if(!put(&ser->rec, n->nif.cmd1 ? 3 : 2))
         ser->err = TREE_SER_ERR_OOM;

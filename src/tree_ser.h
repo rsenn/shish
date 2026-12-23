@@ -5,16 +5,23 @@
 #include "../lib/arena.h"
 #include "tree.h"
 
-/* Node presence / bitfield flags packed into a ULEB128 */
+/* a record starts with one ULEB128, kind | flags << TREE_SER_KIND_BITS, so one
+ * flag fits in a single byte: the bits are ordered by how often they are set */
+#define TREE_SER_KIND_BITS 6
+
 enum {
-  NODE_F_BGND = 1u << 0,
-  NODE_F_POSIX = 1u << 1,
-  NODE_F_HAS_IN = 1u << 2,
-  NODE_F_HAS_LOC = 1u << 3,
-  NODE_F_HAS_VARN = 1u << 4,
-  NODE_F_HAS_NAME = 1u << 5,
-  NODE_F_WRAP = 1u << 6, /* a list node around a branch: not part of the tree */
+  FLAG_LOC = 1u << 0,
+  FLAG_NAME = 1u << 1,
+  FLAG_WORD = 1u << 2,
+  FLAG_WRAP = 1u << 3, /* a node around a branch: not part of the tree */
+  FLAG_VARN = 1u << 4,
+  FLAG_IN = 1u << 5,
+  FLAG_BGND = 1u << 6,
+  FLAG_POSIX = 1u << 7,
 };
+
+/* every kind has to fit */
+typedef char tree_ser_kinds_fit[A_VBITOR < (1 << TREE_SER_KIND_BITS) ? 1 : -1];
 
 enum tree_ser_flags {
   TREE_SER_STRIP_LOC = 1u << 0,
@@ -42,17 +49,26 @@ enum tree_ser_err {
 /* blob: magic, root_off, atom count, { len, bytes }..., lists; all ULEB128.
  *
  *   list: count, record...        (a single node is a list of one)
- *   record: kind, flags, fields
+ *   record: kind | flags << 6, fields
  *
  * a union node member named "list", "cmds" or "body" is no reference: its
  * list sits in place, after the record's other fields, as count, record...
  * Branches follow their record as records, not references:
  *
  *   binary node (and, or, arithmetic)  left, right
+ *   not, time                          pipeline
+ *
+ * A parameter_expansion or redirect with FLAG_WORD is followed by its word
+ * record. A redirect word that is a bare chain of parts gets a FLAG_WRAP word.
+ *
+ * A case_clause is kind, flags, rdir, word record, count, item...
+ * A case_item is kind, flags, count, pattern..., count, command...
+ *
+ * A pipeline is kind, flags, ncmd and then ncmd command records.
  *   while_clause, until_clause         test, then the cmds list
  *   if_clause                          a list: test, cmd0 and, with an else, cmd1
  *
- * A branch of no or several nodes is written as a list record with NODE_F_WRAP.
+ * A branch of no or several nodes is written as a list record with FLAG_WRAP.
  *
  * So do a simple command's lists, as one:
  *
