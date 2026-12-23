@@ -1,9 +1,11 @@
 /* shast.js - convert a shish AST between its JSON and binary forms
  *
- *   shast.js [-b | -j] [-P] [-m | -w N] [-o FILE] [FILE | -]
+ *   shast.js [-b | -j | -d] [-P] [-m | -w N] [-o FILE] [FILE | -]
  *
  *   -b      JSON -> binary AST        (default for JSON input)
  *   -j      binary AST -> JSON        (default for binary input)
+ *   -d      dump: offset, bytes and meaning of every frame of the binary AST,
+ *           like objdump -d (JSON input is converted first)
  *   -P      leave the positions out of the binary AST
  *   -m      minified JSON output      -w N   indent width (default 2)
  *   -o FILE write to FILE instead of stdout
@@ -18,7 +20,7 @@
 
 import { readFileSync, readSync, writeFileSync, writeSync } from 'fs';
 import process from 'process';
-import { MAGIC, toBinary, toJSON } from './shast-lib.js';
+import { MAGIC, toBinary, toJSON, dump } from './shast-lib.js';
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 
@@ -61,6 +63,7 @@ function main(args) {
     switch(args[i]) {
       case '-b': mode = 'b'; break;
       case '-j': mode = 'j'; break;
+      case '-d': mode = 'd'; break;
       case '-P': strip = true; break;
       case '-m': indent = 0; break;
       case '-w': indent = +args[++i]; break;
@@ -73,7 +76,11 @@ function main(args) {
 
   if(!mode) mode = isBin ? 'j' : 'b';
 
-  if(mode == 'j') {
+  if(mode == 'd') {
+    const bin = isBin ? data : toBinary(JSON.parse(dec.decode(data)), strip);
+
+    writeAll(outFile, enc.encode(dump(bin)));
+  } else if(mode == 'j') {
     if(!isBin) throw new Error('not a binary AST');
 
     const text = JSON.stringify(toJSON(data), null, indent || undefined);

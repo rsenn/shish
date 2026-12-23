@@ -361,4 +361,108 @@ function toJSON(bytes) {
   return chain(rootOff);
 }
 
-export { MAGIC, KINDS, toBinary, toJSON };
+/* ---- dump ------------------------------------------------------------- */
+
+const FLAG_NAMES = ['bgnd', 'posix', 'has_in', 'has_loc', 'has_varn', 'has_name'];
+
+const hex = (v, w = 1) => v.toString(16).padStart(w, '0');
+
+/* an objdump-like listing: offset from the start of the blob, the bytes of
+ * one frame (the magic, the root field, the atom table, then each node
+ * record), and what the frame means. A reference is shown as @offset, the
+ * offset of the record it points at */
+function dump(bytes) {
+  const lines = [];
+  const origin = MAGIC.length;
+  const width = Math.max(4, hex(bytes.length).length);
+  let p = 0;
+
+  /* a frame from `from` to p: its bytes, 8 to a row, the text on the first */
+  const frame = (from, text) => {
+    for(let o = from; o < p || o == from; o += 8) {
+      const row = [...bytes.subarray(o, Math.min(o + 8, p))].map(b => hex(b, 2)).join(' ');
+
+      lines.push(`${hex(o, width)}  ${row.padEnd(23)}  ${o == from ? text : ''}`.trimEnd());
+    }
+  };
+
+  const read = () => {
+    let v = 0, mul = 1, b;
+
+    do {
+      if(p >= bytes.length) throw new Error('truncated binary AST');
+
+      b = bytes[p++];
+      v += (b & 127) * mul;
+      mul *= 128;
+    } while(b & 128);
+
+    return v;
+  };
+
+  const ref = v => (v ? `@${hex(origin + v - 1, width)}` : '-');
+
+  if(!MAGIC.every((b, i) => bytes[i] == b)) throw new Error('not a binary AST');
+
+  p = origin;
+  frame(0, 'magic');
+
+  let from = p;
+  const rootOff = read();
+
+  frame(from, `root ${ref(rootOff)}`);
+
+  from = p;
+
+  const natoms = read();
+
+  frame(from, `atoms ${natoms}`);
+
+  const atoms = [];
+
+  for(let i = 0; i < natoms; i++) {
+    from = p;
+
+    const len = read();
+    const text = dec.decode(bytes.subarray(p, p + len));
+
+    p += len;
+    atoms.push(text);
+    frame(from, `atom #${i}  ${JSON.stringify(text.length > 40 ? text.slice(0, 40) + '...' : text)}`);
+  }
+
+  while(p < bytes.length) {
+    from = p;
+
+    const id = read(), flags = read(), next = read();
+    const kind = KINDS[id], sch = SCHEMA[kind];
+
+    if(!sch) throw new Error(`bad node kind ${id} at ${hex(from, width)}`);
+
+    const names = FLAG_NAMES.filter((n, i) => flags & (1 << i));
+    const out = [`${kind} flags=${hex(flags)}${names.length ? '[' + names.join(',') + ']' : ''}`, `next=${ref(next)}`];
+
+    for(const d of sch.f) {
+      if(d.bit && !(flags & d.bit)) continue;
+
+      const v = read();
+
+      switch(d.t) {
+        case 'L':
+        case 'N': out.push(`${d.k}=${ref(v)}`); break;
+        case 'u': out.push(`${d.k}=${d.hex ? '0x' + hex(v) : v}`); break;
+        case 'z': out.push(`${d.k}=${unzigzag(v)}`); break;
+        case 's': out.push(`${d.k}=#${v} ${JSON.stringify(atoms[v] ?? '?')}`); break;
+        case '0': break;
+      }
+    }
+
+    if(flags & F_HAS_LOC) out.push(`loc=${read()}:${read()} offset=${read()}`);
+
+    frame(from, out.join(' '));
+  }
+
+  return lines.join('\n') + '\n';
+}
+
+export { MAGIC, KINDS, toBinary, toJSON, dump };

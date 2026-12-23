@@ -1,4 +1,7 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/shast.js, tools/shast-lib.js: -d dumps a binary AST like objdump -d: offset from the blob start, the
+     bytes of each frame (magic, root, atoms, node records), and the frame decoded with @offset references.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * tools/shast.js, tools/shast-lib.js: JSON AST <-> binary AST in JS (qjsm, node, bun, deno; the library also in
      a browser). JSON -> binary is byte-identical to "shparse -S -P" over tests/*.sh and examples/*.
    * src/ast/ast_node.c, ast_list.c: the JSON now has what the binary AST needs: "bgnd" on subshell, brace_group,

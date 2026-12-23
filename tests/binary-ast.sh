@@ -86,6 +86,11 @@ __EOF__
   "$JS" "$SHAST" -j -m "$W/q.ast" | "$JS" "$SHAST" >"$W/q3.ast"
   cmp -s "$W/q.ast" "$W/q3.ast"
   assert_equal 0 "$?" "binary -> JSON -> binary gives the same bytes"
+  "$JS" "$SHAST" -d "$W/q.ast" >"$W/q.dump"
+  ROOT=$(sed -n 's/.* root @\([0-9a-f]*\).*/\1/p' "$W/q.dump")
+  LAST=$(grep 'flags=' "$W/q.dump" | tail -1 | awk '{print $1}')
+  assert_match "$(head -1 "$W/q.dump")" '0000  00 41 53 54 01 *magic' "shast.js -d starts with the magic frame"
+  assert_equal "$ROOT" "$LAST" "shast.js -d: the root field points at the last record"
 else
   report "shast.js (no node, qjsm or bun to run it)" 0
 fi
