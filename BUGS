@@ -197,3 +197,10 @@
   that lacks a required string or child (a for_clause without the has_varn flag), and
   shparse -D then segfaults in ast_node(). repro: clear the has_name/has_varn flag byte
   of a blob and run shparse -D on it
+- arithmetic postfix "++" and "--" do not work: the parser makes a post_increment or
+  post_decrement node without its operand, and shish reports "arithmetic syntax error"
+  (bash and ksh evaluate them; prefix "++x" not checked). repro:
+  x=5; echo $((x++)) $x                            # want "5 6"
+  shparse -P -m on the same line shows {"kind":"post_increment"} with no "node"
+- shast.js prints "shast: EPIPE: broken pipe, write" when the reader of its output quits early:
+  shast.js -d script.ast | head -1

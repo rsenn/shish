@@ -260,17 +260,17 @@ shparse -S script.sh | shast.js -d       # or: shast.js -d script.ast, or JSON f
 0014  004 'e' 'c' 'h' 'o'              atom #2 len=4 "echo"
 0019  001                              root[1]
 0020  000                              simple_command
-0021  003                              (3)
-0022  020                               ├word
-0023  001                               │(1)
-0024  023 000 002                       │ └string                  "echo"
-0027  020                               ├word
-0028  001                               │(1)
-0029  023 000 000                       │ └string                  "hi"
+      003                              (3)
+0022  020                               ├word                      echo
+      001                               │(1)
+0024  023 000 002                       │ └string                  echo
+0027  020                               ├word                      hi
+      001                               │(1)
+0029  023 000 000                       │ └string                  hi
 0032  222 002 006 002 000 000           └redirect                  OUT|OPEN fd=1 unused=0 delim=-
-0038  220 004                             └word
-0040  001                                  (1)
-0041  023 000 001                           └string                "out"
+0038  220 004                             └word                    out
+      001                                  (1)
+0041  023 000 001                           └string                out
 ```
 
 - The blob is a sequence of lists, each a count followed by its records. The count is shown
@@ -281,6 +281,7 @@ shparse -S script.sh | shast.js -d       # or: shast.js -d script.ast, or JSON f
 - A reference is the list's offset plus one, counted from the end of the magic; the dump shows
   it as the list's offset from the blob start. It always points up the listing.
 - The atoms are the strings, most used first. `shparse -I` puts them inline instead.
+- A word and its parts show the shell text they stand for; `-k` shows their fields.
 - `-k` shows every value as `key=value`. On a terminal each field has a colour of its own: its
   bytes and its key name match. It also colours into a pager (`shast.js -d | less -R`);
   `--no-color` or `NO_COLOR` turns it off.

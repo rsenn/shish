@@ -4,7 +4,7 @@ shast.js - convert a shish syntax tree between JSON and the binary AST form, or 
 
 =head1 SYNOPSIS
 
-B<shast.js> [B<-b> | B<-j> | B<-d> | B<-k> | B<-s>] [B<-f>] [B<--node-names>] [B<--number-branches>] [B<--source>] [B<-P>] [B<-I>] [B<-m> | B<-w> I<N>] [B<--color> | B<--no-color>] [B<-o> I<FILE>] [I<FILE> | B<->]
+B<shast.js> [B<-b> | B<-j> | B<-d> | B<-k> | B<-s>] [B<-f>] [B<--node-names>[B<=column>]] [B<--number-branches>] [B<-P>] [B<-I>] [B<-m> | B<-w> I<N>] [B<--color> | B<--no-color>] [B<-o> I<FILE>] [I<FILE> | B<->]
 
 B<shast.js> B<-h> | B<--help>
 
@@ -64,10 +64,13 @@ Like B<-d>, with every value as C<key=value>.
 
 Show the flags of each record in the dump of B<-d>, as C<name,loc>.
 
-=item B<--node-names>
+=item B<--node-names>[B<=column>]
 
 Name the nodes of the dump as C<enum kind> (F<src/tree.h>) does, C<N_SIMPLECMD>
-instead of C<simple_command>.
+instead of C<simple_command>. With B<=column> the names stay, and the
+C<enum kind> name of each node is added as a third column, after the bytes;
+the count of a list is shown in that column too, as C<3 records follow> in
+place of C<(3)>.
 
 =item B<--number-branches>
 
@@ -78,11 +81,6 @@ node: C<E<0x2500>1E<0x2500>>, C<E<0x2500>2E<0x2500>>. The tree below a numbered 
 
 Print the tree as shell source, one command a line. Comments and the layout of
 the script are not in the tree.
-
-=item B<--source>
-
-In the dump, show a parameter expansion as the shell text it stands for, such
-as C<"${builddir:=build}">, in place of its flags, name and number.
 
 =item B<-I>
 
@@ -130,7 +128,8 @@ B<-d> prints one frame per line, with three columns:
 =item offset
 
 The position of the frame, in decimal, from the start of the blob; blank on the
-rows a long frame goes on in.
+rows a long frame goes on in, and on the count of a list that no reference
+points to.
 
 =item bytes
 
@@ -150,6 +149,11 @@ offset of that record, so a child is found in the first column.
 
 =back
 
+A word and its parts (strings, parameter expansions, command and arithmetic
+substitutions) show the shell text they stand for, such as
+C<"${builddir:=build}">, shortened with C<...>; B<-k> shows their fields
+instead.
+
 A list shows only its count, C<(3)> for three records. B<-k> names the member too, C<.args[3]>.
 
 The frames are the magic, the root field, the atom count, one frame per atom
@@ -160,7 +164,8 @@ record (C<name,loc> for a name and a position), the names of
 its own flag bits (C<SQUOTED>, C<OUT|DUP>; see F<src/expand.h> and
 F<src/redir.h>), its strings, its other fields as C<key=value>, and its
 position as I<line>:I<column> @I<offset> in the script, right-aligned in two
-columns of their own, the first at column 112. A string
+columns of their own, the first at column 112, each on the row where its bytes
+start. A string
 that would reach past it is shortened with C<...>. B<-k> shows all of them
 as C<key=value>, the record flags as C<flags=28[has_loc,has_name]>.
 
@@ -173,7 +178,7 @@ palette, made for a dark background. Offsets and the tree are grey, the
 C<.member[n]> labels of lists deep blue (RGB 16 32 192). Command names are bold blue, the names of words and their parts light
 grey; strings are sand, flags rose and numbers teal; a line number is blue
 and a column light green. The bytes of a field and the name of its key get the same
-colour, the count byte of a list the one of its label.
+colour; the count of a list, C<(3)>, and its byte are purple.
 
 =head1 BINARY FORMAT
 
@@ -296,7 +301,8 @@ When set, the dump is not coloured unless B<--color> is given.
 
 B<shast.js> is an ES module that runs on QuickJS (B<qjsm>), Node.js, Bun and
 Deno. The conversion code is in F<tools/shast-lib.js>, which uses neither files
-nor processes, so a browser can import it.
+nor processes, so a browser can import it. So can F<tools/shast-printer.js>,
+which prints a tree as shell source.
 
 =head1 SEE ALSO
 

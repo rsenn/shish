@@ -22,7 +22,8 @@
 
 import { closeSync, fstatSync, openSync, readFileSync, readSync, writeFileSync, writeSync } from 'fs';
 import process from 'process';
-import { isBinary, toBinary, toJSON, dump, print } from './shast-lib.js';
+import { isBinary, toBinary, toJSON, dump } from './shast-lib.js';
+import { print } from './shast-printer.js';
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 
@@ -47,7 +48,8 @@ Modes (the last one given wins):
   -d          Dump a binary AST, like "objdump -d". Each line shows an offset,
               the bytes of one frame in octal and what they mean. Node names
               form a tree, a list is shown as its count, like (3), and "@N"
-              refers to the list at offset N.
+              refers to the list at offset N. A word or a part of one is shown as
+              shell text, such as "\${x:-y}".
               JSON input is converted to binary first.
   -s          Print the tree as shell source, from binary AST or JSON.
   -k          Like -d, but every value is shown as key=value and every list
@@ -56,12 +58,13 @@ Modes (the last one given wins):
 Dump options:
   -f, --show-flags
               Show the flags of each record, such as "name,loc".
-  --node-names
+  --node-names[=column]
               Name the nodes as "enum kind" does: N_SIMPLECMD, not
               simple_command.
+              With "=column" the names stay and the N_* or A_* name is added
+              as a column before them.
   --number-branches
               Number the items of a list with two or more, "\u2500\u0031\u2500", "\u2500\u0032\u2500".
-  --source    Show a parameter expansion as shell text, "\${x:-y}".
   --color     Colour every field, its bytes and its text alike. This is the
               default on a terminal and into a pager, but not with -o.
   --no-color  No colour. Setting NO_COLOR does the same.
@@ -147,7 +150,7 @@ function wantColor(outFile) {
 }
 
 function main(args) {
-  let mode = '', strip = false, inline = false, keys = false, flags = false, nodeNames = false, numberBranches = false, source = false, indent = 2, outFile = '', input = '-', color = null;
+  let mode = '', strip = false, inline = false, keys = false, flags = false, nodeNames = false, numberBranches = false, indent = 2, outFile = '', input = '-', color = null;
 
   for(let i = 0; i < args.length; i++)
     switch(args[i]) {
@@ -155,11 +158,11 @@ function main(args) {
       case '-j': mode = 'j'; break;
       case '-d': mode = 'd'; break;
       case '-s': mode = 's'; break;
-      case '--source': source = true; break;
       case '-k': mode = 'd', keys = true; break;
       case '-f':
       case '--show-flags': flags = true; break;
       case '--node-names': nodeNames = true; break;
+      case '--node-names=column': nodeNames = 'column'; break;
       case '--number-branches': numberBranches = true; break;
       case '-P': strip = true; break;
       case '-I': inline = true; break;
@@ -187,7 +190,7 @@ function main(args) {
   if(mode == 'd') {
     const bin = isBin ? data : toBinary(JSON.parse(dec.decode(data)), strip, inline);
 
-    writeAll(outFile, enc.encode(dump(bin, { keys, flags, nodeNames, numberBranches, source, color: color ?? wantColor(outFile) })));
+    writeAll(outFile, enc.encode(dump(bin, { keys, flags, nodeNames, numberBranches, color: color ?? wantColor(outFile) })));
   } else if(mode == 's') {
     const text = print(isBin ? toJSON(data) : JSON.parse(dec.decode(data)));
 

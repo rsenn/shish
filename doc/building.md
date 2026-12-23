@@ -84,7 +84,7 @@ to build it on. Every job runs synchronously in the foreground instead
 | `BUILD_SHFORMAT` | `ON` | build the pretty-printer |
 | `BUILD_SHPARSE` | `OFF` | build `shparse`, the AST dumper and binary-AST tool |
 | `BUILD_BINARY_AST` | `OFF` | binary AST: `shish` and `shformat` read a file or stdin that starts with the binary AST magic (no parsing), `shparse -S`/`-D` write and print one; about 8.5 KB more in `shish` |
-| `INSTALL_TOOLS` | `OFF` | also install `tools/shast.js` and `tools/shast-lib.js` to `share/shish/tools` (run with `qjsm`, `node`, `bun` or `deno`) |
+| `INSTALL_TOOLS` | `OFF` | also install `tools/shast.js`, `tools/shast-lib.js` and `tools/shast-printer.js` to `share/shish/tools` (run with `qjsm`, `node`, `bun` or `deno`) |
 | `DO_CONFORMANCE_TESTS` | `ON` | register `tests/posix/*.tst` with CTest |
 | `DO_YASH_TESTS` | `OFF` | register `tests/yash/*.tst` too |
 | `ENABLE_TRACE` | `OFF` | the `SHISH_TRACE` evaluator trace, in any build type (see [Tracing](debug-output.md)) |

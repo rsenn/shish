@@ -1,4 +1,10 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/shast-printer.js: the shell printer, moved out of shast-lib.js, a method per node kind.
+   * tools/shast-lib.js, shast.js: -d shows a word and its parts as shell text (option --source is gone);
+     --node-names=column adds the enum kind names as a column, which also holds the list counts; a position
+     is on the row where its bytes start; counts are purple and have no offset unless referred to. The
+     missing A_VBITOR is added to NODE_NAMES.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * tools/shast-lib.js, shast.js: print() writes a tree as shell source, with hooks (shast.js -s); in the
      dump, --source shows parameter expansions that way, --number-branches numbers sibling nodes,
      --node-names shows the enum kind names and --show-flags is the long name of -f. -d has a softer colour
