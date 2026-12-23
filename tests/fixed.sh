@@ -7537,4 +7537,19 @@ g q
 G" "$AF" "an alias may supply the parentheses of a function definition"
 fi
 
+## a script or "." file without a size (fifo) is read(2), not mapped as empty
+SF=${TMPDIR:-/tmp}/fixed-script.$$
+if [ -n "$SHISH_SELF" ] && mkfifo "$SF" 2>/dev/null; then
+  (printf 'echo one\nexec 3>/dev/null\necho two\n' >"$SF" &)
+  assert_equal "one two" "$("$SHISH_SELF" "$SF" | tr '\n' ' ' | sed 's/ $//')" "a script that is a fifo runs"
+  (echo 'echo dot' >"$SF" &)
+  assert_equal "dot after" "$("$SHISH_SELF" -c '. "$0"; echo after' "$SF" | tr '\n' ' ' | sed 's/ $//')" '". fifo" runs the commands in it'
+  rm -f "$SF"
+fi
+
+## a script that cannot be mapped (a directory) must not run leftover memory
+if [ -n "$SHISH_SELF" ]; then
+  assert_equal "1" "$("$SHISH_SELF" . 2>&1 | wc -l | tr -d ' ')" "a directory given as script reports one error only"
+fi
+
 summary

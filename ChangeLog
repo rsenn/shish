@@ -1,4 +1,7 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * src/fd/fd_mmap.c, tests/fixed.sh: a script or "." file that is a fifo or has no size runs, instead of
+     being mapped as empty; a directory given as script no longer executes leftover memory.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * src/filter/filter_open_file.c, src/builtin/extra/builtin_xargs.c: open a file once; "cat fifo" lost what
      a waiting writer sent (grouping-p.tst hung or failed), "xargs -a fifo" read nothing.
    * src/builtin/core/builtin_ls.c, tests/builtin-ls.sh: "ls -R" adds no second blank line for an unreadable

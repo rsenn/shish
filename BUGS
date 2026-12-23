@@ -185,11 +185,3 @@
   . ./cfg-cmake.sh; cfg-wasi -DENABLE_TRACE=ON; cmake --build build/wasi      # src/sh/sh_main.c:177
 - autotools: a parallel "make -j8" sometimes fails on src/libshell.a ("ar: bad value", ".libdep Error 1"):
   ./configure && make -j8                          # about 1 in 3 clean builds; plain "make" works
-
-- script-from-fifo-reads-nothing: `fd_mmap()` maps a fifo as an empty file, so a script or a
-  "." file that is a fifo runs nothing and returns 0 (bash and dash run it).
-
-  **Repro:**
-  ```sh
-  mkfifo f; (echo 'echo hi' >f &); shish f    # no output; also: shish -c '. ./f'
-  ```
