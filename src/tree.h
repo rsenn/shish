@@ -275,8 +275,7 @@ struct nargstr {
 } TREE_ATTR;
 
 /* nargstr overlays strview on the first two members of stralloc */
-typedef char nargstr_view_overlays_stra
-    [(sizeof(strview) < sizeof(stralloc) && offsetof(strview, len) == offsetof(stralloc, len)) ? 1 : -1];
+typedef char nargstr_view_overlays_stra[(sizeof(strview) < sizeof(stralloc) && offsetof(strview, len) == offsetof(stralloc, len)) ? 1 : -1];
 
 struct nargparam {
   enum kind id;
@@ -365,6 +364,8 @@ union node {
   struct narithbinary narithbinary;
   struct narithternary narithternary;
 };
+
+typedef union node node_t;
 
 /*typedef union node node;*/
 
