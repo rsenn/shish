@@ -9,8 +9,35 @@
 const MAGIC = [0, 0x41, 0x53, 0x54, 2];
 /* last magic byte of a blob with inline strings, which has no atom table */
 const INLINE_VERSION = 3;
+/* last magic byte of a stream (shparse -T): chunks, each a length and an inline
+ * blob of one command, ended by a length of 0 */
+const STREAM_VERSION = 4;
 
-const isBinary = b => MAGIC.slice(0, -1).every((v, i) => b[i] == v) && (b[4] == MAGIC[4] || b[4] == INLINE_VERSION);
+const isBinary = b => MAGIC.slice(0, -1).every((v, i) => b[i] == v) && (b[4] == MAGIC[4] || b[4] == INLINE_VERSION || b[4] == STREAM_VERSION);
+
+/* the chunks of a stream, as [from, to) in bytes: each an inline blob */
+function chunks(bytes) {
+  const found = [];
+  let p = MAGIC.length;
+
+  for(;;) {
+    let len = 0, mul = 1, b;
+
+    do {
+      if(p >= bytes.length) throw new Error('truncated binary AST');
+
+      b = bytes[p++];
+      len += (b & 127) * mul;
+      mul *= 128;
+    } while(b & 128);
+
+    if(!len) return found;
+    if(p + len > bytes.length || bytes[p + MAGIC.length - 1] != INLINE_VERSION) throw new Error('bad chunk in the binary AST stream');
+
+    found.push([p, p + len]);
+    p += len;
+  }
+}
 
 /* node kinds, in the order of enum kind (src/tree.h) and ast_names[] */
 const KINDS = `simple_command pipeline and or not time list subshell brace_group for_clause
@@ -343,6 +370,8 @@ const BGND = new Set(['simple_command', 'pipeline', 'and', 'or', 'case_clause', 
 const atomTables = new WeakMap();
 
 function toJSON(bytes, at) {
+  if(bytes[MAGIC.length - 1] == STREAM_VERSION) return chunks(bytes).flatMap(([from, to]) => toJSON(bytes.subarray(from, to)));
+
   const origin = MAGIC.length;
   let p = origin;
 
@@ -504,4 +533,4 @@ function toJSON(bytes, at) {
   return chain(list(rootOff));
 }
 
-export { MAGIC, INLINE_VERSION, isBinary, KINDS, NODE_NAMES, F_HAS_LOC, KINDS_SPAN, SCHEMA, unzigzag, dec, COMMENT, toJSON, toBinary };
+export { MAGIC, INLINE_VERSION, STREAM_VERSION, chunks, isBinary, KINDS, NODE_NAMES, F_HAS_LOC, KINDS_SPAN, SCHEMA, unzigzag, dec, COMMENT, toJSON, toBinary };

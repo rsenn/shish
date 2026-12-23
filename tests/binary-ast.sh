@@ -247,6 +247,16 @@ __EOF__
   assert_match "$(cat "$W/stats.js")" '{"info":{"bytes":*"nodes":*"kinds":[[][[]"*' "shast.js --stats=json writes JSON"
   "$JS" "$SHAST" --stats --top 0 "$W/s.ast" >/dev/null 2>&1
   assert_equal 2 "$?" "shast.js --top 0 is a usage error"
+
+  ## a stream ("shparse -T") is read like a blob
+  assert_equal "$("$JS" "$SHAST" -j "$W/s.ast")" "$("$JS" "$SHAST" -j "$W/t.ast")" "shast.js -j gives the same tree for a stream and for a blob"
+  assert_equal "$("$JS" "$SHAST" -s "$W/s.ast")" "$("$JS" "$SHAST" -s "$W/t.ast")" "shast.js -s prints a stream like a blob"
+  "$JS" "$SHAST" -d "$W/t.ast" >"$W/t.dump"
+  assert_match "$(cat "$W/t.dump")" '*stream magic*chunk #0 *chunk #1 *' "shast.js -d lists the chunks of a stream"
+  assert_match "$("$JS" "$SHAST" --stats "$W/t.ast")" '*binary AST version 4 (a stream of * chunks)*' "shast.js --stats names a stream"
+  head -c 30 "$W/t.ast" >"$W/cut.ast"
+  "$JS" "$SHAST" -j "$W/cut.ast" >/dev/null 2>&1
+  assert_equal 1 "$?" "shast.js -j rejects a stream cut short"
 else
   report "shast.js (no node, qjsm or bun to run it)" 0
 fi

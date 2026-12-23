@@ -23,7 +23,9 @@ tools such as B<jq>.
 
 What B<shparse -S> writes. B<shish> I<FILE> runs it without parsing it and
 B<shformat> I<FILE> prints it as script text. It is only available in a build
-with C<BUILD_BINARY_AST=ON>.
+with C<BUILD_BINARY_AST=ON>. B<shparse -T> writes a stream, one blob per command;
+B<shast.js> reads it like a blob (B<-d> lists each chunk on its own, with offsets
+from the chunk's start), but does not write one.
 
 =back
 

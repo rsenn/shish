@@ -64,6 +64,21 @@ function blobInfo(bytes) {
     info.atoms = uleb(bytes, at)[0];
   }
 
+  /* a stream: chunks of a length and that many bytes, ended by a length of 0 */
+  if(version == 4) {
+    let p = 5, len, n = 0;
+
+    for(; ; n++) {
+      [len, p] = uleb(bytes, p);
+
+      if(!len || p + len > bytes.length) break;
+
+      p += len;
+    }
+
+    info.chunks = n;
+  }
+
   return info;
 }
 
@@ -296,7 +311,7 @@ function format(s, { top = 10 } = {}) {
 
   sect('overview');
 
-  if(info.version) out.push(`  input        binary AST version ${info.version}, ${info.bytes} bytes${info.atoms !== undefined ? `, ${info.atoms} atoms in its table` : ''}`);
+  if(info.version) out.push(`  input        binary AST version ${info.version}${info.chunks !== undefined ? ` (a stream of ${info.chunks} chunks)` : ''}, ${info.bytes} bytes${info.atoms !== undefined ? `, ${info.atoms} atoms in its table` : ''}`);
   else out.push('  input        JSON');
 
   out.push(`  nodes        ${s.nodes} in ${s.kinds.length} kinds, depth ${s.maxDepth}, ${s.roots} commands at the top`);

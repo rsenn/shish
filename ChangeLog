@@ -1,4 +1,7 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/shast-binary.js, shast-lib.js, shast-stats.js, tests/binary-ast.sh: shast.js reads a binary AST stream
+     ("\0AST\4"): -j, -s and --stats join the chunks, -d lists each chunk as a blob. TODO.md: Binary AST stream, open item 1.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * src/builtin/builtin_source.c, tests/fixed.sh, fixes/498: "." goes on to a readable file down PATH when an
      earlier entry holds a directory of that name. TODO.md: no match (BUGS entry removed).
    * cfg-autotools.sh: a comment in front of every function (target, toolchain, layout, quirks) and the targets
