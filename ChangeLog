@@ -1,4 +1,18 @@
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * src/tree/tree_serialize.c: rewritten to write children before their parent, so it needs no pointer
+     fix-ups; write errors were inverted, pointers were corrupt, A_PAREN and N_ASSIGN were misread.
+   * src/tree/tree_deserialize.c, src/tree_ser.h: A_PAREN, N_ASSIGN, strings NUL-terminated in the arena,
+     bad kinds rejected.
+   * tests/lib/tree_serialize_test.c, CMakeLists.txt: round-trip test.
+   * src/harness, src/interrupt, src/program.h, src/ast/Makefile.in, cmake/WasiSdk.cmake,
+     tests/harness-reactor.js: add the files the changes below need, left out of the last commit.
+   * lib/buffer.h and users: buffer_SKIP() advances the cursor, buffer_SEEK() the filled size;
+     the pointer accessor buffer_SKIP() is gone.
+   * src/source.h: struct location is no longer packed.
+   * .clang-format, src/: column limit 160, reformatted.
+   * BUGS: a flaky wait/trap test.
 2026-12-22  Roman Senn  <roman.l.senn@gmail.com>
+   * src/tree/tree_deserialize.c, src/tree_ser.h: allocate from lib/arena instead of src/tree_arena.h.
    * CMakeLists.txt: the reactor is built without LTO, which broke its setjmp.
    * src/sh, src/interrupt, src/harness: the AST harness is harness_run.c, sh_interrupt_* is the interrupt_*
      module, and the reactor interface is the generic harness_* (-DBUILD_HARNESS_REACTOR, entry harness_eval).

@@ -47,6 +47,5 @@ char* shutil_format_n(const char* src, size_t len);
 char* shutil_parse_ast_n(const char* src, size_t len, int loc_mode);
 char* shutil_check_n(const char* src, size_t len, const char* policy, size_t policy_len);
 
-
 #endif
 #endif

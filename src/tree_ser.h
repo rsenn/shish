@@ -1,8 +1,9 @@
 #ifndef TREE_SER_H
 #define TREE_SER_H
 
-#include "tree.h"
+#include "../lib/buffer.h"
 #include "../lib/arena.h"
+#include "tree.h"
 
 /* Node presence / bitfield flags packed into a ULEB128 */
 enum {
@@ -28,11 +29,15 @@ enum tree_ser_err {
   TREE_SER_ERR_IO,
 };
 
+/* blob: root_off, atom count, { len, bytes }..., node records; all ULEB128.
+ * node: kind, flags, next, fields. a node reference is blob offset + 1, 0 = NULL */
+
 /* Serialize AST rooted at root into out using uleb128 primitives.
  * Returns 1 on success, 0 on error. */
 int tree_serialize(buffer*, const union node* root, unsigned int flags, int* err);
 
-/* Deserialize from (buf, len) into arena.
+/* Deserialize into the arena; the blob is not referenced afterwards. The tree is
+ * freed with the arena, never with tree_free().
  * Returns root node (or NULL on empty/error; check *err if provided). */
 union node* tree_deserialize(arena*, strview, int* err);
 

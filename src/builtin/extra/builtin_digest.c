@@ -134,7 +134,7 @@ digest_read(const char* path, uint8_t** data, size_t* len) {
     }
 
     byte_copy(x + n, r, buffer_PEEK(in));
-    buffer_SEEK(in, r);
+    buffer_SKIP(in, r);
     n += r;
   }
 

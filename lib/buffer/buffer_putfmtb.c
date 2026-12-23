@@ -18,7 +18,7 @@ buffer_putfmtb(buffer* b, size_t cap, void* fmt_fn, intptr_t val) {
   ret = !inb && b && buffer_put(b, x, r) < 0 ? -1 : (ssize_t)r;
 
   if(inb)
-    buffer_SEEK(b, r);
+    buffer_SKIP(b, r);
 
 fail:
   if(x && x != tmp && !inb)

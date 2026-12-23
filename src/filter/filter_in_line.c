@@ -34,7 +34,7 @@ filter_in_line(struct filter_in* in, const char** p, int* had_nl) {
 
     if(i < n) {
       *had_nl = 1;
-      buffer_SEEK(in->cur, i + 1);
+      buffer_SKIP(in->cur, i + 1);
 
       if(!in->spill_len) {
         *p = w;
@@ -55,7 +55,7 @@ filter_in_line(struct filter_in* in, const char** p, int* had_nl) {
       return -1;
     }
 
-    buffer_SEEK(in->cur, n);
+    buffer_SKIP(in->cur, n);
   }
 
   *had_nl = 0;

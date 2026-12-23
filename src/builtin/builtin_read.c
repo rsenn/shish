@@ -196,7 +196,10 @@ builtin_read(int argc, char* argv[]) {
         break;
 
       case 'N': p.delim = 0; p.ndelim = 0;
-      case 'n': nodata = 1; scan_int(shell_optarg, &p.nchars); break;
+      case 'n':
+        nodata = 1;
+        scan_int(shell_optarg, &p.nchars);
+        break;
       case 'T': tellvar = shell_optarg; break;
       case 'S': {
         const char* q = shell_optarg;
@@ -255,7 +258,7 @@ builtin_read(int argc, char* argv[]) {
     size_t len;
     struct termios attrs;
     buffer* input = fdtable[fd]->r;
-    
+
     stralloc_init(&data);
 
     /* -T: the logical offset, where the next read starts: the kernel
@@ -306,7 +309,7 @@ builtin_read(int argc, char* argv[]) {
         stralloc_trimr(&data, "\r\n", 2);
       else if(p.delim && p.ndelim > 0)
         stralloc_trimr(&data, p.delim, p.ndelim);
-    } else 
+    } else
       status = 1;
 
     if(silent)
@@ -347,8 +350,7 @@ builtin_read(int argc, char* argv[]) {
        (this shell's parser, a child) continues right after the line.
        Only a buffer backed by a real descriptor: a here-document's buffer
        says fd 0 but is in memory, and fd 0 itself is then the script. */
-    if(fdtable[fd]->e >= 0 && input->fd == fdtable[fd]->e && input->p < input->n &&
-       lseek(input->fd, -(off_t)(input->n - input->p), SEEK_CUR) != (off_t)-1)
+    if(fdtable[fd]->e >= 0 && input->fd == fdtable[fd]->e && input->p < input->n && lseek(input->fd, -(off_t)(input->n - input->p), SEEK_CUR) != (off_t)-1)
       input->p = input->n = 0;
 
     if(!read_assign(&data, ifs, raw, argp, num_args))

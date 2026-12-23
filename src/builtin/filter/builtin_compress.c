@@ -361,7 +361,7 @@ compress_file(struct compress_ctx* c, const char* src) {
       if(archive_write_data(a, buffer_PEEK(&sb), n) < 0)
         err = 1;
 
-      buffer_SEEK(&sb, n);
+      buffer_SKIP(&sb, n);
     }
 
     if(n < 0)

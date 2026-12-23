@@ -151,7 +151,7 @@ builtin_split(int argc, char* argv[]) {
         n = (ssize_t)sizeof(buf);
 
       byte_copy(buf, (size_t)n, buffer_PEEK(b));
-      buffer_SEEK(b, (size_t)n);
+      buffer_SKIP(b, (size_t)n);
     } else if((n = read(in, buf, sizeof(buf))) < 0) {
       if(errno == EINTR)
         continue;

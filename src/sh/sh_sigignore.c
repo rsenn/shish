@@ -40,8 +40,7 @@ sh_sigignore(void) {
     struct sigaction cur;
 
     /* a trap's handler or an ignore already in place is left alone */
-    if(sig_was_ignored(sh_sigignore_list[i]) ||
-       (sigaction(sh_sigignore_list[i], NULL, &cur) == 0 && cur.sa_handler != SIG_DFL))
+    if(sig_was_ignored(sh_sigignore_list[i]) || (sigaction(sh_sigignore_list[i], NULL, &cur) == 0 && cur.sa_handler != SIG_DFL))
       continue;
 
     sh_sigset(sh_sigignore_list[i], sh_sigignore_list[i] == SIGINT ? interrupt_catch : SIG_IGN);

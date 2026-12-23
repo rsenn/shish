@@ -15,7 +15,7 @@ filter_copy(const char* path, filter_sink_fn* sink, void* ctx) {
 
   while((n = buffer_feed(&b)) > 0) {
     sink(ctx, buffer_PEEK(&b), (size_t)n);
-    buffer_SEEK(&b, (size_t)n);
+    buffer_SKIP(&b, (size_t)n);
   }
 
   buffer_close(&b);

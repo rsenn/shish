@@ -435,6 +435,9 @@ if(DO_TESTS)
     add_test(NAME ${NAME} COMMAND ${NAME})
   endforeach()
 
+  # this one tests code in src/, on trees built by the parser
+  target_link_libraries(tree_serialize_test PRIVATE libshell ${LIBOWFAT_LIBRARY})
+
   # tests/posix/*.tst and tests/yash/*.tst: yash's own POSIX/self conformance suite 
   # yash's run-test.sh harness interprets each *.tst file's test_oE/ test_x/... cases). 
   # 

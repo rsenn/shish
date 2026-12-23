@@ -73,12 +73,6 @@ buffer_PEEK(const buffer* b) {
   return b->x + b->p;
 }
 
-/* Return pointer at byte offset pos past b's cursor. */
-static inline char*
-buffer_SKIP(const buffer* b, size_t pos) {
-  return b->x + b->p + pos;
-}
-
 /* Return remaining bytes from b's cursor to end. */
 static inline size_t
 buffer_LEN(const buffer* b) {
@@ -112,11 +106,14 @@ buffer_HEADROOM(const buffer* b) {
 /* Expand to (peek, len) cursor slice pair for b */
 #define buffer_PAIR(b) buffer_PEEK(b), buffer_LEN(b)
 
-/* Expand to (skip, left) cursor slice pair at offset pos */
-#define buffer_WINDOW(b, pos) buffer_SKIP((b), (pos)), buffer_LEFT((b), (pos))
+/* Expand to (peek + pos, left) cursor slice pair at offset pos */
+#define buffer_WINDOW(b, pos) (buffer_PEEK(b) + (pos)), buffer_LEFT((b), (pos))
+
+/* Extend the filled size n by len bytes */
+#define buffer_SEEK(b, len) ((b)->n += (len))
 
 /* Advance cursor p by len bytes (statement macro; b and len evaluated once). */
-#define buffer_SEEK(b, len) \
+#define buffer_SKIP(b, len) \
   do { \
     buffer* _b = (b); \
     size_t _len = (len); \
@@ -301,13 +298,13 @@ int buffer_putuleb128(buffer*, uint64);
 /* Unbounded scan from buffer b's current cursor using scan_fn(ptr, out),
  * advancing b's cursor by the consumed byte count n and returning n (0 on no
  * match). Note: casts void* scan_fn to a function pointer and dereferences b
- * in buffer_SEEK without a NULL check. */
+ * in buffer_SKIP without a NULL check. */
 size_t buffer_scan(buffer* b, void* scan_fn, void* out);
 
 /* Bounded scan from buffer b's current cursor using scan_fn(ptr, remaining, out),
  * advancing b's cursor by the consumed byte count n and returning n (0 on no
  * match). Note: casts void* scan_fn to a function pointer and dereferences b
- * in buffer_SEEK without a NULL check. */
+ * in buffer_SKIP without a NULL check. */
 size_t buffer_scan_n(buffer* b, void* scan_fn, void* out);
 
 /* Format and emit val into buffer b using a caller-supplied formatter callback
@@ -321,12 +318,12 @@ size_t buffer_scan_n(buffer* b, void* scan_fn, void* out);
  *
  *   - putfmtn: bounded/windowed formatting via fn(ptr, cap, val) using
  *              b's current window when r <= n (advancing via
- *              buffer_SEEK), or retrying into a heap buffer of size r and
+ *              buffer_SKIP), or retrying into a heap buffer of size r and
  *              appending via buffer_put on overflow.
  *
  *   - putfmtb: explicit-capacity variant using at least cap bytes via
  *              fn(x, val) across b's window, a 64-byte stack buffer, or
- *              alloc(); advances via buffer_SEEK if formatted in place,
+ *              alloc(); advances via buffer_SKIP if formatted in place,
  *              otherwise appends via buffer_put and frees heap scratch.
  */
 ssize_t buffer_putfmt(buffer* b, void* fmt_fn, intptr_t val);

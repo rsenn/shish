@@ -214,3 +214,8 @@
   . ./cfg-cmake.sh; cfg-wasi -DENABLE_TRACE=ON; cmake --build build/wasi      # src/sh/sh_main.c:177
 - autotools: a parallel "make -j8" sometimes fails on src/libshell.a ("ar: bad value", ".libdep Error 1"):
   ./configure && make -j8                          # about 1 in 3 clean builds; plain "make" works
+
+- wait-trap-test-flaky: the `tests/fixed.sh` case "wait returns as soon as a trap has run" fails in
+  some runs (2 of 3 on 2026-12-23, x86_64 MinSizeRel). Cause not investigated.
+
+  **Repro:** `build/x86_64-linux-gnu/shish tests/fixed.sh 2>&1 | grep 'trap has run'`

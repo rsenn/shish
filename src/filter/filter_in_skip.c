@@ -5,5 +5,5 @@
 void
 filter_in_skip(struct filter_in* in, size_t n) {
   if(in->cur)
-    buffer_SEEK(in->cur, n);
+    buffer_SKIP(in->cur, n);
 }

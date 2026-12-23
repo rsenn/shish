@@ -21,9 +21,9 @@ extern interrupt_fn* interrupt_handler;
 extern void* interrupt_opaque;
 
 void interrupt_set(interrupt_fn* fn, void* opaque);
-int interrupt_slow(void);        /* runs the handler, resets the counter */
-int interrupt_take(void);        /* returns and clears the flag */
-void interrupt_catch(int sig);   /* SIGINT handler: sets the flag, forces the next poll */
+int interrupt_slow(void);      /* runs the handler, resets the counter */
+int interrupt_take(void);      /* returns and clears the flag */
+void interrupt_catch(int sig); /* SIGINT handler: sets the flag, forces the next poll */
 
 /* 0 to go on, nonzero to stop */
 #define interrupt_poll() (--interrupt_counter <= 0 ? interrupt_slow() : 0)

@@ -7,7 +7,7 @@
 
 struct fd;
 
-struct __attribute__((__packed__)) location {
+struct location {
   unsigned int line, column;
   size_t offset;
 };

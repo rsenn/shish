@@ -7,22 +7,26 @@
 #include "../../lib/scan.h"
 #include "../../lib/strview.h"
 
+/* Memoization entry for offset-addressed AST nodes (supports DAG sharing and
+ * rejects cyclic graphs during recursive deserialization). */
 typedef struct {
-  size_t blob_off; /* un-biased offset (off - 1) */
+  size_t blob_off; /* un-biased offset (biased_off - 1) */
   node_t* node;
-  unsigned state : 2; /* 1 = visiting, 2 = done */
+  unsigned state : 2; /* 1 = visiting (on call stack), 2 = done */
 } entry;
 
 typedef struct {
   strview in;
   arena* ar;
-  strview* atoms;
+  strview* atoms; /* NUL-terminated copies in ar */
   size_t atom_count;
   entry* entries;
   size_t entry_count, entry_cap;
   enum tree_ser_err err;
 } serialization;
 
+/* Linear scan over seen offsets; fine for typical ASTs, swap for a hash table
+ * if serialized graphs grow very large. */
 static entry*
 lookup(serialization* ser, size_t off) {
   for(size_t i = 0; i < ser->entry_count; i++)
@@ -34,21 +38,25 @@ lookup(serialization* ser, size_t off) {
 
 static union node*
 deserialize(serialization* ser, uint64 biased_off) {
-  size_t ei, pos, off = biased_off - 1;
+  size_t ei, pos, off;
   uint64 kind_u, flags_u, next_off;
   enum kind kind;
   unsigned int flags;
   entry* ex;
   union node *n, *next_node;
 
-  if(off == -1)
+  /* 0 is the sentinel for a NULL node pointer. */
+  if(biased_off == 0 || ser->err)
     return NULL;
+
+  off = (size_t)(biased_off - 1);
 
   if(off >= strview_SIZE(&ser->in)) {
     ser->err = TREE_SER_ERR_BOUNDS;
     return NULL;
   }
 
+  /* reuse already-materialized DAG nodes; flag back-edges as cycles. */
   if((ex = lookup(ser, off))) {
     if(ex->state == 1) {
       ser->err = TREE_SER_ERR_CYCLE;
@@ -61,6 +69,11 @@ deserialize(serialization* ser, uint64 biased_off) {
   if(ser->entry_count == ser->entry_cap) {
     size_t ncap = ser->entry_cap ? ser->entry_cap * 2 : 64;
     entry* ne;
+
+    if(ncap < ser->entry_cap || ncap > (size_t)-1 / sizeof(*ne)) {
+      ser->err = TREE_SER_ERR_OOM;
+      return NULL;
+    }
 
     if(!(ne = alloc_re(ser->entries, ncap * sizeof(*ne)))) {
       ser->err = TREE_SER_ERR_OOM;
@@ -76,6 +89,7 @@ deserialize(serialization* ser, uint64 biased_off) {
     return NULL;
   }
 
+  /* register before recursing so self/mutual cycles are caught immediately. */
   ei = ser->entry_count++;
   pos = off;
   kind_u = flags_u = next_off = 0;
@@ -84,13 +98,19 @@ deserialize(serialization* ser, uint64 biased_off) {
   ser->entries[ei].node = n;
   ser->entries[ei].state = 1;
 
+  /* common node header: kind, flags, and intrusive next pointer. */
   if(!strview_uleb128(&ser->in, &pos, &kind_u) || !strview_uleb128(&ser->in, &pos, &flags_u) || !strview_uleb128(&ser->in, &pos, &next_off)) {
     ser->err = TREE_SER_ERR_VARINT;
     return NULL;
   }
 
-  flags = flags_u;
-  n->id = kind = kind_u;
+  if(kind_u > A_VBITOR) {
+    ser->err = TREE_SER_ERR_KIND;
+    return NULL;
+  }
+
+  flags = (unsigned int)flags_u;
+  n->id = kind = (enum kind)kind_u;
   next_node = deserialize(ser, next_off);
 
   if(ser->err)
@@ -198,12 +218,7 @@ deserialize(serialization* ser, uint64 biased_off) {
           return NULL;
         }
 
-        n->nfor.varn = arena_strndup(ser->ar, ser->atoms[aid].str, ser->atoms[aid].len);
-
-        if(!n->nfor.varn) {
-          ser->err = TREE_SER_ERR_OOM;
-          return NULL;
-        }
+        n->nfor.varn = (char*)ser->atoms[aid].str;
       }
 
       if(flags & NODE_F_HAS_LOC) {
@@ -214,7 +229,6 @@ deserialize(serialization* ser, uint64 biased_off) {
 
         n->nfor.loc = (struct location){line, col, off_loc};
       }
-
       break;
     }
     case N_CASE: {
@@ -280,11 +294,7 @@ deserialize(serialization* ser, uint64 biased_off) {
           return NULL;
         }
 
-        n->nfunc.name = arena_strndup(ser->ar, ser->atoms[aid].str, ser->atoms[aid].len);
-        if(!n->nfunc.name) {
-          ser->err = TREE_SER_ERR_OOM;
-          return NULL;
-        }
+        n->nfunc.name = (char*)ser->atoms[aid].str;
       }
 
       if(!strview_uleb128(&ser->in, &pos, &body)) {
@@ -302,7 +312,6 @@ deserialize(serialization* ser, uint64 biased_off) {
 
         n->nfunc.loc = (struct location){line, col, off_loc};
       }
-
       break;
     }
     case N_LIST: {
@@ -317,7 +326,8 @@ deserialize(serialization* ser, uint64 biased_off) {
       n->nlist.cmds = deserialize(ser, cmds);
       break;
     }
-    case N_ARG: {
+    case N_ARG:
+    case N_ASSIGN: {
       uint64 flag = 0, list = 0;
 
       if(!strview_uleb128(&ser->in, &pos, &flag) || !strview_uleb128(&ser->in, &pos, &list)) {
@@ -370,7 +380,6 @@ deserialize(serialization* ser, uint64 biased_off) {
         }
         n->nargstr.loc = (struct location){line, col, off_loc};
       }
-
       break;
     }
     case N_ARGPARAM: {
@@ -390,12 +399,7 @@ deserialize(serialization* ser, uint64 biased_off) {
           return NULL;
         }
 
-        n->nargparam.name = arena_strndup(ser->ar, ser->atoms[aid].str, ser->atoms[aid].len);
-
-        if(!n->nargparam.name) {
-          ser->err = TREE_SER_ERR_OOM;
-          return NULL;
-        }
+        n->nargparam.name = (char*)ser->atoms[aid].str;
       }
 
       if(!strview_uleb128(&ser->in, &pos, &word) || !strview_sleb128(&ser->in, &pos, &numb)) {
@@ -414,7 +418,6 @@ deserialize(serialization* ser, uint64 biased_off) {
 
         n->nargparam.loc = (struct location){line, col, off_loc};
       }
-
       break;
     }
     case N_ARGCMD: {
@@ -468,7 +471,7 @@ deserialize(serialization* ser, uint64 biased_off) {
       break;
     }
     default:
-      if(kind >= A_UNARYMINUS && kind <= A_POSTINCR) {
+      if(kind == A_PAREN || (kind >= A_UNARYMINUS && kind <= A_POSTINCR)) {
         uint64 sub = 0;
 
         if(!strview_uleb128(&ser->in, &pos, &sub)) {
@@ -491,7 +494,6 @@ deserialize(serialization* ser, uint64 biased_off) {
         ser->err = TREE_SER_ERR_KIND;
         return NULL;
       }
-
       break;
   }
 
@@ -502,17 +504,17 @@ deserialize(serialization* ser, uint64 biased_off) {
   return n;
 }
 
+/* entry point: parses header + atom table, then materializes AST in arena a. */
 union node*
-tree_deserialize(arena* a,  strview v, int* err) {
-  serialization ser = { v, a, NULL, 0, NULL, 0, 0, -1};
+tree_deserialize(arena* a, strview v, int* err) {
+  serialization ser = {v, a, NULL, 0, NULL, 0, 0, TREE_SER_OK};
   uint64 root_off = 0, atom_count = 0;
   union node* root = NULL;
-  size_t pos = 0;
+  size_t pos = 0, blob_len = strview_SIZE(&ser.in);
 
-  if(strview_SIZE(&ser.in) == 0) {
+  if(blob_len == 0) {
     if(err)
       *err = TREE_SER_OK;
-
     return NULL;
   }
 
@@ -522,7 +524,7 @@ tree_deserialize(arena* a,  strview v, int* err) {
   }
 
   if(atom_count > 0) {
-    if(atom_count > strview_SIZE(&ser.in)) {
+    if(atom_count > blob_len || atom_count > (size_t)-1 / sizeof(strview)) {
       ser.err = TREE_SER_ERR_BOUNDS;
       goto done;
     }
@@ -532,7 +534,7 @@ tree_deserialize(arena* a,  strview v, int* err) {
       goto done;
     }
 
-    ser.atom_count = atom_count;
+    ser.atom_count = (size_t)atom_count;
 
     for(size_t i = 0; i < ser.atom_count; i++) {
       uint64 alen = 0;
@@ -542,14 +544,19 @@ tree_deserialize(arena* a,  strview v, int* err) {
         goto done;
       }
 
-      if(alen > strview_SIZE(&ser.in)) {
+      /* guard against overflow before checking remaining blob bytes */
+      if(alen > blob_len - pos) {
         ser.err = TREE_SER_ERR_BOUNDS;
         goto done;
       }
 
-      ser.atoms[i].str = strview_BEGIN(&ser.in);
-      ser.atoms[i].len = alen;
-      pos += alen;
+      if(!(ser.atoms[i].str = arena_strndup(a, ser.in.str + pos, (size_t)alen))) {
+        ser.err = TREE_SER_ERR_OOM;
+        goto done;
+      }
+
+      ser.atoms[i].len = (size_t)alen;
+      pos += (size_t)alen;
     }
   }
 

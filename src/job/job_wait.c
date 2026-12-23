@@ -194,7 +194,7 @@ job_wait(struct job* j, pid_t pid, int* status) {
           continue;
       } else
 #endif
-      ret = (job_monitor() ? wait_pid_untraced : wait_pid)(j->pgrp ? -j->pgrp : -1, &s);
+        ret = (job_monitor() ? wait_pid_untraced : wait_pid)(j->pgrp ? -j->pgrp : -1, &s);
 
       if(ret > 0) {
         job_signal(ret, s);

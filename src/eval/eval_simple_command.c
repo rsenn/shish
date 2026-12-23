@@ -247,11 +247,7 @@ eval_simple_command(struct eval* e, struct ncmd* ncmd) {
          or E_EXIT), there's nothing to shadow into -- fall back to
          ordinary assignment semantics, which already correctly finds
          and updates whatever scope the variable actually lives in. */
-      TRACE(TRACE_EVAL,
-            "assign",
-            trace_strn("var", sa.s, sa.len),
-            trace_int("export", cmd.ptr != 0),
-            trace_int("temp", temp_scope));
+      TRACE(TRACE_EVAL, "assign", trace_strn("var", sa.s, sa.len), trace_int("export", cmd.ptr != 0), trace_int("temp", temp_scope));
 
       if(!var_setsa(&sa, (cmd.ptr ? V_EXPORT : V_DEFAULT) | (temp_scope ? V_LOCAL : 0))) {
         status = 1;

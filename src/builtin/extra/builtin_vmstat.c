@@ -24,7 +24,17 @@ const char help_vmstat[] = "    Report virtual memory statistics.\n"
                            "    delay           seconds between reports; the first covers the time since boot\n"
                            "    count           number of reports (default: 1 without delay, else endless)\n";
 
-enum { CPU_USER, CPU_NICE, CPU_SYS, CPU_IDLE, CPU_WAIT, CPU_IRQ, CPU_SOFTIRQ, CPU_STEAL, CPU_N, };
+enum {
+  CPU_USER,
+  CPU_NICE,
+  CPU_SYS,
+  CPU_IDLE,
+  CPU_WAIT,
+  CPU_IRQ,
+  CPU_SOFTIRQ,
+  CPU_STEAL,
+  CPU_N,
+};
 
 /* counters that grow; a report line shows their change over the interval */
 struct vm_sample {
