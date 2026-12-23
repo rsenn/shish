@@ -222,3 +222,15 @@ fi
 
 rm -rf "$W"
 summary
+  ## --stats: a summary of the tree, the same for the binary AST and for its JSON
+  "$JS" "$SHAST" --stats "$W/s.ast" >"$W/stats.bin"
+  "$SHPARSE" "$W/s.sh" | "$JS" "$SHAST" --stats >"$W/stats.json"
+  assert_match "$(cat "$W/stats.bin")" '*binary AST version 2*' "shast.js --stats says what the binary AST is"
+  assert_match "$(cat "$W/stats.bin")" '*== nodes ==*simple_command*== commands ==*== atoms ==*== parameter expansions ==*== assignments ==*' "shast.js --stats has its sections"
+  assert_equal "$(sed -n '/^== nodes ==/,$p' "$W/stats.bin")" "$(sed -n '/^== nodes ==/,$p' "$W/stats.json")" "shast.js --stats counts the same from the binary AST and from its JSON"
+  assert_match "$(cat "$W/stats.bin")" '*  exit * 1 *' "shast.js --stats counts the commands by name"
+  assert_match "$(cat "$W/stats.bin")" '*$x *$0-9 *' "shast.js --stats names the form of a parameter expansion"
+  "$JS" "$SHAST" --stats=json -m "$W/s.ast" >"$W/stats.js"
+  assert_match "$(cat "$W/stats.js")" '{"info":{"bytes":*"nodes":*"kinds":[[][[]"*' "shast.js --stats=json writes JSON"
+  "$JS" "$SHAST" --stats --top 0 "$W/s.ast" >/dev/null 2>&1
+  assert_equal 2 "$?" "shast.js --top 0 is a usage error"

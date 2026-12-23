@@ -1,4 +1,8 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/shast-stats.js, shast.js, doc/man/shast.pod, CMakeLists.txt, tests/binary-ast.sh: shast.js --stats
+     summarises a tree: node histogram, commands, redirections, atoms by use and quoting, parameter expansions,
+     assignments, arithmetic; --stats=json for the numbers, --top N for the length of the lists.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * src/tree/tree_chunk.c, tree_stream.c, tree_serialize.c, tree_deserialize.c, tree_load.c, src/tree_ser.h,
      src/sh/sh_binary.c, sh_shparse.c, doc/binary-ast.md, tests/binary-ast.sh: a binary AST stream, "\0AST\4",
      one inline blob per command (shparse -T); shish runs each as it arrives in a reused arena, shformat and

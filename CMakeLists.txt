@@ -427,7 +427,7 @@ endif()
 option(INSTALL_TOOLS "Install tools/shast*.js to share/shish/tools" OFF)
 
 if(INSTALL_TOOLS)
-  install(FILES tools/shast.js tools/shast-lib.js tools/shast-binary.js tools/shast-json.js tools/shast-printer.js
+  install(FILES tools/shast.js tools/shast-lib.js tools/shast-binary.js tools/shast-json.js tools/shast-printer.js tools/shast-stats.js
           DESTINATION share/shish/tools)
 endif()
 

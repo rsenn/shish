@@ -4,7 +4,7 @@ shast.js - convert a shish syntax tree between JSON and the binary AST form, or 
 
 =head1 SYNOPSIS
 
-B<shast.js> [B<-b> | B<-j> | B<-d> | B<-k> | B<-s>] [B<-f>] [B<--node-names>[B<=column>]] [B<--number-branches>] [B<-P>] [B<-I>] [B<-m> | B<-w> I<N>] [B<--color> | B<--no-color>] [B<-o> I<FILE>] [I<FILE> | B<->]
+B<shast.js> [B<-b> | B<-j> | B<-d> | B<-k> | B<-s> | B<--stats>] [B<-f>] [B<--node-names>[B<=column>]] [B<--number-branches>] [B<-P>] [B<-I>] [B<-m> | B<-w> I<N>] [B<--color> | B<--no-color>] [B<-o> I<FILE>] [I<FILE> | B<->]
 
 B<shast.js> B<-h> | B<--help>
 
@@ -61,6 +61,36 @@ binary first.
 =item B<-k>
 
 Like B<-d>, with every value as C<key=value>.
+
+=item B<--stats>[B<=json>]
+
+Summarise the tree instead of printing it, for a binary AST or for JSON. The
+text has one section each for: the nodes (a histogram by kind, sorted, with
+percentages), the commands (by name, words per command, pipelines by length,
+functions), the redirections (by form and by file descriptor, here-documents),
+the atoms, the parameter expansions, the assignments and the arithmetic
+operators.
+
+The atoms are the strings of the tree, which a binary AST keeps in its atom
+table: how many are distinct, how often each is used, how many bytes the table
+saves over writing every string in its record, the lengths, the most used ones,
+and a table of the uses by place (command name, argument, assignment, redirect
+target, here-document text, case pattern, for list, parameter name, function
+name, location file) against the quoting: none, single, double, expr
+(arithmetic) or name (not a literal). Command substitutions are counted as
+C<$( )> and as backquotes, with their nesting.
+
+The parameter expansions are told apart by form: C<$x>, C<$@> and the other
+special parameters, C<${#x}>, C<${x:-w}>, C<${x%w}> and so on, with the names
+used most. The assignments are those in front of a command, those after
+B<export>, B<readonly> or B<local>, and the variables of B<for>, by the kind of
+value (empty, literal, expansion, mixed, command substitution).
+
+With B<=json> the same numbers are written as JSON (see B<-m> and B<-w>).
+
+=item B<--top> I<N>
+
+With B<--stats>: how many rows each list shows. The default is 10.
 
 =item B<-f>, B<--show-flags>
 
@@ -312,7 +342,8 @@ When set, the dump is not coloured unless B<--color> is given.
 
 B<shast.js> is an ES module that runs on QuickJS (B<qjsm>), Node.js, Bun and
 Deno. F<tools/shast-binary.js> reads and writes the binary AST,
-F<tools/shast-json.js> the JSON, F<tools/shast-printer.js> prints a tree as shell
+F<tools/shast-json.js> the JSON, F<tools/shast-stats.js> counts what a tree is
+made of, F<tools/shast-printer.js> prints a tree as shell
 source and F<tools/shast-lib.js> dumps a blob. None of them uses files or
 processes, so a browser can import them.
 

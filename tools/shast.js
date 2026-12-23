@@ -1,6 +1,6 @@
 /* shast.js - convert a shish AST between its JSON and binary forms
  *
- *   shast.js [-b | -j | -d | -k | -s] [-f] [-P] [-I] [-m | -w N] [-o FILE] [FILE | -]
+ *   shast.js [-b | -j | -d | -k | -s | --stats] [-f] [-P] [-I] [-m | -w N] [-o FILE] [FILE | -]
  *
  *   -b      JSON -> binary AST
  *   -j      binary AST -> JSON        (default for binary input)
@@ -8,6 +8,7 @@
  *           like objdump -d (JSON input is converted first)
  *   -k      like -d, every value as key=value
  *   -s      shell source               (default for JSON input)
+ *   --stats what the tree is made of: nodes, commands, atoms, expansions, ...
  *   -P      leave the positions out of the binary AST
  *   -I      strings inline in the binary AST, no atom table
  *   -m      minified JSON output      -w N   indent width (default 2)
@@ -26,6 +27,7 @@ import process from 'process';
 import { isBinary, toBinary, toJSON } from './shast-binary.js';
 import { parseText, stringify } from './shast-json.js';
 import { dump } from './shast-lib.js';
+import { blobInfo, format as formatStats, stats } from './shast-stats.js';
 import { print } from './shast-printer.js';
 
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -72,6 +74,14 @@ Modes (the last one given wins):
               the default for JSON input.
   -k          Like -d, but every value is shown as key=value and every list
               with its member, like .args[3].
+  --stats     Summarise the tree: a sorted histogram of its nodes, then
+              commands (names, arguments, pipelines), redirections, the
+              strings (the atoms of the binary form: how often each is used,
+              where, and how it is quoted), parameter expansions, assignments
+              and arithmetic. Works on a binary AST or on JSON.
+  --top N     With --stats: the length of each list (default 10).
+  --stats=json
+              The same numbers as JSON.
 
 Dump options:
   -f, --show-flags
@@ -168,7 +178,7 @@ function wantColor(outFile) {
 }
 
 function main(args) {
-  let mode = '', strip = false, inline = false, keys = false, flags = false, nodeNames = false, numberBranches = false, indent = 2, outFile = '', input = '-', color = null;
+  let mode = '', top = 10, strip = false, inline = false, keys = false, flags = false, nodeNames = false, numberBranches = false, indent = 2, outFile = '', input = '-', color = null;
 
   for(let i = 0; i < args.length; i++)
     switch(args[i]) {
@@ -177,6 +187,9 @@ function main(args) {
       case '-d': mode = 'd'; break;
       case '-s': mode = 's'; break;
       case '-k': mode = 'd', keys = true; break;
+      case '--stats': mode = 'stats'; break;
+      case '--stats=json': mode = 'stats-json'; break;
+      case '--top': top = +args[++i]; break;
       case '-f':
       case '--show-flags': flags = true; break;
       case '--node-names': nodeNames = true; break;
@@ -199,13 +212,18 @@ function main(args) {
 
   if(!outFile && args.includes('-o')) throw new UsageError('-o needs a file name');
   if(Number.isNaN(indent)) throw new UsageError('-w needs a number');
+  if(!(top > 0)) throw new UsageError('--top needs a number above 0');
 
   const data = readAll(input);
   const isBin = isBinary(data);
 
   if(!mode) mode = isBin ? 'j' : 's';
 
-  if(mode == 'd') {
+  if(mode == 'stats' || mode == 'stats-json') {
+    const s = stats(isBin ? toJSON(data) : read(data), isBin ? blobInfo(data) : {});
+
+    writeAll(outFile, enc.encode(mode == 'stats' ? formatStats(s, { top }) : stringify(s, indent) + '\n'));
+  } else if(mode == 'd') {
     const bin = isBin ? data : toBinary(read(data), strip, inline);
 
     writeAll(outFile, enc.encode(dump(bin, { keys, flags, nodeNames, numberBranches, color: color ?? wantColor(outFile) })));
