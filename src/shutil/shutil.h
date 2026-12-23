@@ -40,8 +40,6 @@ extern stralloc shutil_err;
 /* record {"message":msg[0..len),"line":line,"column":column} in shutil_err */
 void shutil_fail_at(const char* msg, size_t len, unsigned line, unsigned column);
 
-extern int sh_no_position;
-
 /* the _n exports: src[0..len) of shell text, embedded NULs kept */
 char* shutil_format_n(const char* src, size_t len);
 char* shutil_parse_ast_n(const char* src, size_t len, int loc_mode);

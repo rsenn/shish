@@ -15,4 +15,8 @@
  * no time of day means `now`. Dates and times without an offset are local time. */
 int date_parse(const char* s, time_t now, time_t* out);
 
+/* set TZ in the environment (NULL removes it) until date_tz_leave(), which takes the value returned */
+char* date_tz_enter(const char* tz);
+void date_tz_leave(char* old);
+
 #endif

@@ -50,7 +50,7 @@ createShutil({ print() {}, printErr() {} }).then(M => {
   eq('check on a syntax error returns 0 and sets the error', [w.check('fi', 0), error().line], [0, 1]);
 
   // 2. parse_ast without a temp file
-  for (const mode of [0, 1, 2]) {
+  for (const mode of [0, 1, 2, 3]) {
     for (const src of ['echo a | tr a b; ls && pwd', 'cat <<EOF\nhi $x\nEOF\n', 'case $x in a) echo 1;; *) echo 2;; esac', 'echo $(date +%s) `id`']) {
       const out = take(w.ast(src, mode));
       let ok = false;
@@ -58,10 +58,13 @@ createShutil({ print() {}, printErr() {} }).then(M => {
       check(`ast loc_mode ${mode}: ${JSON.stringify(src).slice(0, 40)}`, ok, out);
     }
   }
-  check('two ast calls in a row are identical', take(w.ast('echo a', 2)) === take(w.ast('echo a', 2)));
+  check('two ast calls in a row are identical', take(w.ast('echo a', 3)) === take(w.ast('echo a', 3)));
   eq('empty script: no output, no error', [take(w.ast('', 0)), error()], ['', null]);
-  eq('loc_mode 1 has range, no loc', (j => [j.includes('"range"'), j.includes('"loc"')])(take(w.ast('echo a', 1))), [true, false]);
-  eq('loc_mode 0 has loc, no range', (j => [j.includes('"range"'), j.includes('"loc"')])(take(w.ast('echo a', 0))), [false, true]);
+  const fields = mode => (j => [j.includes('"loc"'), j.includes('"range"')])(take(w.ast('echo a', mode)));
+  eq('loc_mode 0 has neither loc nor range', fields(0), [false, false]);
+  eq('loc_mode 1 has loc, no range', fields(1), [true, false]);
+  eq('loc_mode 2 has range, no loc', fields(2), [false, true]);
+  eq('loc_mode 3 has both', fields(3), [true, true]);
 
   // 3. shutil_check
   const v = JSON.parse(take(w.check('echo hi; rm -rf /', 0)));
@@ -94,7 +97,7 @@ createShutil({ print() {}, printErr() {} }).then(M => {
   eq('NUL version stops at the NUL', take(w.format(src)), 'echo a\n');
   eq('format_n keeps the bytes after an embedded NUL', withBytes(enc('echo a;echo b'), (p, l) => take(n.format(p, l))), 'echo a; echo b\n');
   eq('format_n on a prefix only reads len bytes', withBytes(enc('echo a; fi'), (p, l) => take(n.format(p, 6))), 'echo a\n');
-  eq('parse_ast_n equals parse_ast', withBytes(enc('echo $x'), (p, l) => take(n.ast(p, l, 2))), take(w.ast('echo $x', 2)));
+  eq('parse_ast_n equals parse_ast', withBytes(enc('echo $x'), (p, l) => take(n.ast(p, l, 3))), take(w.ast('echo $x', 3)));
   eq('check_n equals check', withBytes(enc('echo hi; rm -rf /'), (p, l) => take(n.check(p, l, 0, 0))), take(w.check('echo hi; rm -rf /', 0)));
   eq('format_n syntax error reports position', withBytes(enc('fi'), (p, l) => [n.format(p, l), error().column]), [0, 3]);
   eq('check_n with the NUL in a string argument', withBytes(enc('echo "a\0b"'), (p, l) => JSON.parse(take(n.check(p, l, 0, 0))).harness), 'ok');

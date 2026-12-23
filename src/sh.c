@@ -4,27 +4,27 @@
 #ifdef HAVE_ALLOCA_H
 #include <alloca.h>
 #endif
-#include "../expand.h"
-#include "../fd.h"
-#include "../fdtable.h"
-#include "../parse.h"
-#include "../sh.h"
+#include "expand.h"
+#include "fd.h"
+#include "fdtable.h"
+#include "parse.h"
+#include "sh.h"
 #include <sys/stat.h>
-#include "../source.h"
-#include "../var.h"
-#include "../../lib/path.h"
-#include "../../lib/sig.h"
-#include "../../lib/str.h"
-#include "../../lib/uint32.h"
-#include "../term.h"
-#include "../trace.h"
-#include "../prompt.h"
-#include "../history.h"
-#include "../job.h"
-#include "../../lib/wait.h"
-#include "../../lib/windoze.h"
+#include "source.h"
+#include "var.h"
+#include "../lib/path.h"
+#include "../lib/sig.h"
+#include "../lib/str.h"
+#include "../lib/uint32.h"
+#include "term.h"
+#include "trace.h"
+#include "prompt.h"
+#include "history.h"
+#include "job.h"
+#include "../lib/wait.h"
+#include "../lib/windoze.h"
 #ifdef AST_HARNESS
-#include "../harness.h"
+#include "harness.h"
 
 extern int ast_json_mode;
 #endif
@@ -55,7 +55,6 @@ int sh_argc;
 char** sh_argv;
 const char* sh_name;
 int sh_login = 0;
-int sh_no_position = 0;
 int sh_interactive = 0;
 
 /* SIGCHLD handler -- kept to only async-signal-safe work: plain memory
@@ -176,9 +175,11 @@ main(int argc, char** argv) {
         trace_argv("argv", argv),
 #if WINDOWS_NATIVE
         trace_int("pid", 0)
-#else
+#elif defined(HAVE_GETPPID)
         trace_int("pid", getpid()),
         trace_int("ppid", getppid())
+#else
+        trace_int("pid", getpid())
 #endif
   );
 
@@ -380,6 +381,7 @@ main(int argc, char** argv) {
   else if(!read_stdin && argv[shell_optind]) {
     input_kind = "file";
     script = argv[shell_optind];
+
     /* POSIX: 127 for a script that is not there, 126 for one that cannot be read */
     if(fd_mmap(fd_src, argv[shell_optind])) {
       struct stat st;
@@ -391,8 +393,9 @@ main(int argc, char** argv) {
   }
 
   /* input is read from stdin, maybe interactively */
-  else if(fd_in)
+  else if(fd_in){
     fd_dup(fd_src, STDIN_FILENO);
+  }
 
   if(fd_needbuf(fd_src))
     fd_setbuf(fd_src, &fd_src[1], FD_BUFSIZE);
@@ -525,8 +528,7 @@ main(int argc, char** argv) {
     TRACE(TRACE_SIG, "action", trace_int("sig", SIGCHLD), trace_str("handler", "sh_onsig"), trace_hex("flags", sa.sa_flags));
   }
 
-  /*  if(fd_expected != fd_top && (flags = fdtable_check(e)))
-    {
+  /*if(fd_expected != fd_top && (flags = fdtable_check(e))) {
       fd = fd_allocb();
       fd_push(fd, e, flags);
       fd_setfd(fd, e);

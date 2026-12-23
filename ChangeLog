@@ -1,4 +1,33 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * src/sh/sh_splice.c, tests/lib/splice_test.c removed, with struct sh_edit in harness.h and the build lines that
+     named them: nothing called sh_splice().
+   * src/sh.c: the "start" trace event reads getppid() only under HAVE_GETPPID, so a WASI build with ENABLE_TRACE=ON
+     compiles (BUGS wasi-trace entry removed; mingw date_test entry removed, it builds since a267da27).
+   * src/builtin/core/builtin_mkfifo.c, tests/builtin-mkfifo.sh: new opt-in builtin mkfifo (BUILTIN_MKFIFO, -m mode).
+   * tools/shast-binary.js, tests/binary-ast.sh: shast.js -b and -T no longer overflow the call stack on a
+     string or blob over 64 KB.
+   * src/sh/sh_shparse.c, json.h, ast.h, ast/ast_wrap.c, Makefile.in (ast_comments
+     was missing from the autotools shparse): shparse -l COLS wraps: an object or array that ends
+     by that column stays on one line, and -w NUM|STR takes an indent string too.
+   * src/shutil/shutil_parse_ast_n.c, shutil-repl.js, tests/shutil.js, doc/wasm.md: shutil_parse_ast's loc_mode
+     is 0 none, 1 loc, 2 range, 3 both (was 0 loc, 1 range, 2 both), as in shparse.
+   * src/sh/sh_format.c removed: its callers use tree_cat(), which now does nothing for a NULL node.
+   * src/sh/sh_fmt.c renamed to sh_format.c (main() of shformat), with the build files and docs that name it.
+   * src/sh/sh_parse.c moved to src/parse/parse_program.c as parse_program(), built in every configuration;
+     shutil_parse_ast_n() uses it too.
+   * src/sh/sh_unescape.c moved to lib/scan/scan_unescape.c as scan_unescape().
+   * src/sh/sh_main.c, sh_format.c, sh_shparse.c, the three main()s, moved to src/sh.c, shformat.c, shparse.c.
+   * src/sh/sh_tz_enter.c moved to lib/date/date_tz_set.c, date_tz_enter.c, date_tz_leave.c; date and touch pass
+     the shell's TZ themselves.
+   * INDEX.md, lib/INDEX.md, src/INDEX.md, text/INDEX.md: new, task -> files and key files. CLAUDE.md points at them.
+   * reformatting and unused declarations removed (sh_no_position, inplace) in files around these changes.
+   * TODO.md: the stream costs 819 bytes of text in shish (MinSizeRel, BUILD_BINARY_AST: 192642 -> 193461).
+   * TODO.md, BUGS: autotools verified (default, no line editing, all three subsystems off, AST harness with
+     --program-name), each from an empty build directory; BUGS: distclean leaves objects behind.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/shast-binary.js, shast.js, doc/man/shast.pod, tests/binary-ast.sh: shast.js -T writes a binary AST
+     stream, byte for byte what "shparse -T -P" writes; comments between commands are dropped. TODO.md: Binary AST stream, open item 1.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * tools/shast-binary.js, shast-lib.js, shast-stats.js, tests/binary-ast.sh: shast.js reads a binary AST stream
      ("\0AST\4"): -j, -s and --stats join the chunks, -d lists each chunk as a blob. TODO.md: Binary AST stream, open item 1.
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>

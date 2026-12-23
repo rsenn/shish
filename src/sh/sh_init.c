@@ -31,7 +31,7 @@ void
 sh_init(void) {
   /* must run before anything else touches a signal's disposition
      (job_init() doesn't, but sig_catch(SIGCHLD, ...)/term_init() do,
-     later in sh_main.c) -- see sig_snapshot()'s own comment. */
+     later in sh.c) -- see sig_snapshot()'s own comment. */
   sig_snapshot();
 
   job_init();

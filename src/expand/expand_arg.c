@@ -8,7 +8,6 @@
 
 #define max(a, b) ((a) >= (b) ? (a) : (b))
 #define min(a, b) ((a) <= (b) ? (a) : (b))
-extern int sh_no_position;
 
 /* may the unquoted expansion results of this word be pathname-expanded as they are? Not when
    the word also holds quoted text that could carry a pattern character ("*"$x, "$a"$b), or a

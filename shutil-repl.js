@@ -122,9 +122,9 @@ const shutil = {
     return { ok: true, text };
   },
   parse(source, locMode = 'both') {
-    const LOC_MODE = { loc: 0, range: 1, both: 2 };
+    const LOC_MODE = { none: 0, loc: 1, range: 2, both: 3 };
     const ptr = putString(source);
-    const outPtr = ex[SHUTIL_EXPORTS.parse](ptr, LOC_MODE[locMode] ?? 2);
+    const outPtr = ex[SHUTIL_EXPORTS.parse](ptr, LOC_MODE[locMode] ?? 3);
     ex[SHUTIL_EXPORTS.free](ptr);
     if (!outPtr) return { ok: false };
     const text = readString(outPtr);

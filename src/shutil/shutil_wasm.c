@@ -13,7 +13,6 @@
 int sh_argc;
 char** sh_argv;
 const char* sh_name = "shutil";
-int sh_no_position = 0;
 int sh_interactive = 0;
 
 jmp_buf shutil_syntax_error;

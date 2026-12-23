@@ -275,7 +275,7 @@ extern unsigned int parse_lineno;
 extern struct token parse_tokens[];
 
 /* PS2 continuation-prompt callback, or 0 for none.
- * Set by an interactive shell entry point (sh_main.c) to prompt_show();
+ * Set by an interactive shell entry point (sh.c) to prompt_show();
  * left unset by parser-only tools (shformat, shparse) so the parser
  * carries no link-time dependency on the terminal/prompt subsystem. */
 extern void (*parse_prompt_hook)(void);
@@ -291,7 +291,7 @@ extern size_t (*parse_list_begin_hook)(void);
 extern void (*parse_list_item_hook)(const union node*, size_t offset);
 extern void (*parse_list_end_hook)(const union node*, size_t mark);
 
-/* syntax-error exit callback, or 0 for a plain exit(1). sh_main.c sets it to sh_raise_exit() (ends
+/* syntax-error exit callback, or 0 for a plain exit(1). sh.c sets it to sh_raise_exit() (ends
  * subshell/source frames); shformat/shparse leave it unset so they link no eval/exec code. */
 extern void (*parse_exit_hook)(int);
 
@@ -350,6 +350,9 @@ union node* parse_getarg(struct parser* p);
 union node* parse_grouping(struct parser* p, int tempflags);
 union node* parse_if(struct parser* p);
 union node* parse_list(struct parser* p);
+/* parse the current source to EOF, every top-level list appended to one chain.
+ * NULL for an empty script, a syntax error leaves through parse_exit_hook */
+union node* parse_program(void);
 union node* parse_loop(struct parser* p);
 union node* parse_pipeline(struct parser* p);
 union node* parse_simple_command(struct parser* p);

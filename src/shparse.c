@@ -7,25 +7,25 @@
 #ifdef HAVE_ALLOCA_H
 #include <alloca.h>
 #endif
-#include "../fd.h"
-#include "../fdtable.h"
-#include "../sh.h"
-#include "../source.h"
-#include "../parse.h"
-#include "../ast.h"
-#include "../../lib/stralloc.h"
+#include "fd.h"
+#include "fdtable.h"
+#include "sh.h"
+#include "source.h"
+#include "parse.h"
+#include "ast.h"
+#include "../lib/stralloc.h"
 #ifdef BINARY_AST
-#include "../tree_ser.h"
-#include "../../lib/arena.h"
+#include "tree_ser.h"
+#include "../lib/arena.h"
 #endif
-#include "../../lib/alloc.h"
-#include "../../lib/byte.h"
-#include "../../lib/path.h"
-#include "../../lib/str.h"
-#include "../../lib/uint32.h"
-#include "../../lib/scan.h"
-#include "../../lib/open.h"
-#include "../../lib/buffer.h"
+#include "../lib/alloc.h"
+#include "../lib/byte.h"
+#include "../lib/path.h"
+#include "../lib/str.h"
+#include "../lib/uint32.h"
+#include "../lib/scan.h"
+#include "../lib/open.h"
+#include "../lib/buffer.h"
 
 #include <stdlib.h>
 #include <stdio.h>
@@ -52,7 +52,7 @@ ast_usage(buffer* out) {
 #ifdef BINARY_AST
               " [-S | -I | -T | -D]"
 #endif
-              " [-c command_string] [-C] [-P] [-o FILE] [-w NUM] [-r MODE] [-nm5bsx] [script]\n"
+              " [-c command_string] [-C] [-P] [-o FILE] [-w NUM|STR] [-l COLS] [-r MODE] [-nm5bsx] [script]\n"
               "\n"
 #ifdef BINARY_AST
               "    -S                  save: write the binary AST instead of JSON\n"
@@ -64,10 +64,11 @@ ast_usage(buffer* out) {
               "    -C                  keep the comments (in the JSON, and with -S)\n"
               "    -P                  suppress position information (with -S: not stored)\n"
               "    -o FILE             write output to FILE instead of stdout\n"
-              "    -w NUM              indent width, in spaces\n"
+              "    -w NUM|STR          indent: a number of spaces (default 2), or the string itself\n"
+              "    -l COLS             keep an object or array on one line if it ends by column COLS\n"
               "    -r MODE             position field(s): loc, range, or both (default loc)\n"
               "    -n                  NDJSON: one single-line JSON object per top-level command\n"
-              "    -m                  minify: no whitespace at all (overrides -w)\n"
+              "    -m                  minify: no whitespace at all (overrides -w and -l)\n"
               "    -5                  JSON5 output: same as -b -s -x\n"
               "    -b                  keys without quotes\n"
               "    -s                  strings in single quotes\n"
@@ -81,15 +82,13 @@ char** sh_argv;
 const char* sh_name;
 unsigned int indent_width = 2;
 const char* tmpl = 0;
-int inplace = 0;
 
 const char* in_file = 0;
 stralloc out_file;
 int out_fd = 1;
 buffer out_buf;
 
-int sh_no_position = 0;
-int sh_interactive = 0;
+int  sh_interactive = 0;
 
 /* -C: the comments, placed into the command lists as the parser finishes them */
 static struct tree_comments comments;
@@ -117,7 +116,8 @@ flush_comment(void) {
 static struct item {
   const union node* node;
   size_t offset;
-} * items;
+}* items;
+
 static size_t nitems, aitems;
 
 static size_t
@@ -158,8 +158,7 @@ list_end(const union node* list, size_t mark) {
       continue;
 
     for(node = list, index = 0; node; node = node->next, index++) {
-      for(k = nitems; k && items[k - 1].node != node; k--) {
-      }
+      for(k = nitems; k && items[k - 1].node != node; k--) {}
 
       /* a later part of a "a; b" line has no start of its own */
       if(k && items[k - 1].offset > c->loc.offset)
@@ -262,7 +261,7 @@ load_tree(arena* ar, const char* file) {
  *   shparse -C f.sh -r both -n   ->   shparse -C -r both -n f.sh
  *
  * what comes after "--" stays an operand. The options with a value are
- * c, o, w and r, as in the shell_getopt() string of main().
+ * c, l, o, w and r, as in the shell_getopt() string of main().
  * ----------------------------------------------------------------------- */
 static void
 options_first(int argc, char** argv) {
@@ -280,7 +279,7 @@ options_first(int argc, char** argv) {
     argv[o++] = argv[i];
 
     for(p = argv[i] + 1; *p; p++)
-      if("cowr"[str_chr("cowr", *p)]) {
+      if("clowr"[str_chr("clowr", *p)]) {
         if(!p[1] && i + 1 < argc)
           argv[o++] = argv[++i];
 
@@ -300,8 +299,10 @@ options_first(int argc, char** argv) {
 int
 main(int argc, char** argv, char** envp) {
   unsigned int i;
-  int c, e, v;
-  int indent = 2, loc = 1, range = 0;
+  int c, e, v, indent = 2;
+  int loc_mode = 1; /* position fields per node: 0 none, 1 loc, 2 range, 3 both */
+  const char* tab = 0;
+  unsigned int width = 0;
   int save = 0, load = 0, ndjson = 0, minify = 0, bare_keys = 0, single_quotes = 0, hex_numbers = 0;
 #ifdef BINARY_AST
   int inline_strings = 0;
@@ -344,8 +345,6 @@ main(int argc, char** argv, char** envp) {
 
   shell_init(buffer_2, sh_name);
 
-  sh_no_position = 0;
-
   /* wherever it is, and before any -o has touched its file */
   for(v = 1; v < argc && str_diff(argv[v], "--"); v++)
     if(!str_diff(argv[v], "--help")) {
@@ -356,11 +355,13 @@ main(int argc, char** argv, char** envp) {
   options_first(argc, argv);
 
   /* parse command line arguments */
-  while((c = shell_getopt(argc, argv, "c:Co:w:Pr:nm5bsx"
+  while((c = shell_getopt(argc,
+                          argv,
+                          "c:Cl:o:w:Pr:nm5bsx"
 #ifdef BINARY_AST
-                           "SIDT"
+                          "SIDT"
 #endif
-                           )) > 0)
+                          )) > 0)
     switch(c) {
       case 'c': cmds = shell_optarg; break;
       case 'C':
@@ -369,7 +370,7 @@ main(int argc, char** argv, char** envp) {
         parse_list_item_hook = list_item;
         parse_list_end_hook = list_end;
         break;
-      case 'P': sh_no_position = 1; break;
+      case 'P': loc_mode = 0; break;
 #ifdef BINARY_AST
       case 'S': save = 1; break;
       case 'D': load = 1; break;
@@ -389,7 +390,13 @@ main(int argc, char** argv, char** envp) {
         fd_setbuf(o, &o[1], FD_BUFSIZE);
         break;
       }
-      case 'w': scan_int(shell_optarg, &indent); break;
+      case 'w':
+        /* all digits: that many spaces, anything else: the indent string */
+        if(shell_optarg[scan_int(shell_optarg, &indent)])
+          tab = shell_optarg;
+
+        break;
+      case 'l': scan_uint(shell_optarg, &width); break;
       case 'n': ndjson = 1; break;
       case 'm': minify = 1; break;
       case '5': bare_keys = single_quotes = hex_numbers = 1; break;
@@ -399,8 +406,9 @@ main(int argc, char** argv, char** envp) {
       case 'r':
         /* -r loc|range|both: which position field(s) to emit per node
          * (default: loc only). -P still overrides both to none. */
-        loc = str_diff(shell_optarg, "range") != 0;
-        range = str_diff(shell_optarg, "loc") != 0;
+        if(loc_mode)
+          loc_mode = (str_diff(shell_optarg, "range") != 0) | (str_diff(shell_optarg, "loc") != 0) << 1;
+
         break;
       default: ast_usage(fd_err->w); return 1;
     }
@@ -500,7 +508,7 @@ main(int argc, char** argv, char** envp) {
 
       stralloc_init(&blob);
 
-      if(!tree_serialize(&b, script, (sh_no_position ? TREE_SER_STRIP_LOC : 0) | inline_strings, fd_src->name, &comments, &err) || err != TREE_SER_OK) {
+      if(!tree_serialize(&b, script, (loc_mode ? 0 : TREE_SER_STRIP_LOC) | inline_strings, fd_src->name, &comments, &err) || err != TREE_SER_OK) {
         buffer_puts(fd_err->w, "shparse: cannot serialize the tree\n");
         buffer_flush(fd_err->w);
         return 1;
@@ -510,13 +518,13 @@ main(int argc, char** argv, char** envp) {
       buffer_flush(fd_out->w);
     } else
 #endif
+ 
     if(script || comments.n) {
       struct ast a;
 
       ast_init(&a, fd_out->w, indent);
-      a.loc = loc;
-      a.range = range;
-      a.no_position = sh_no_position;
+      a.loc = loc_mode & 1;
+      a.range = loc_mode >> 1;
       a.j.bare_keys = bare_keys;
       a.j.single_quotes = single_quotes;
       a.j.hex_numbers = hex_numbers;
@@ -524,8 +532,30 @@ main(int argc, char** argv, char** envp) {
 
       a.comments = &comments;
 
+      a.j.tab = tab;
+
       if(ndjson) {
+        a.j.tab = 0;
         ast_ndjson(&a, script);
+      } else if(width && !minify) {
+        stralloc line;
+        buffer b = BUFFER_INIT_SA(&line);
+
+        /* written on one line first: a container's length has to be known before it */
+        stralloc_init(&line);
+        a.j.b = &b;
+        a.j.indent = 0;
+        a.j.tab = 0;
+        ast_list(&a, script);
+        buffer_flush(&b);
+
+        a.j.b = fd_out->w;
+        a.j.indent = indent;
+        a.j.tab = tab;
+        ast_wrap(&a.j, line.s, line.len, width);
+        stralloc_free(&line);
+        buffer_putc(fd_out->w, '\n');
+        buffer_flush(fd_out->w);
       } else {
         ast_list(&a, script);
         buffer_putc(fd_out->w, '\n');

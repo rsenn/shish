@@ -15,7 +15,7 @@ int job_sigfd[2] = {-1, -1};
 #ifndef NO_JOB_CONTROL
 /* sets up job_terminal/job_pgrp once it's known whether stderr is
  * really a terminal -- split out of job_init() (see its call site in
- * sh_main.c) because that flag (FD_TERM) isn't set until term_init()
+ * sh.c) because that flag (FD_TERM) isn't set until term_init()
  * runs, which happens *after* job_init() does; calling this from
  * job_init() itself always saw a not-yet-updated fd_err->mode and left
  * job_terminal permanently at -1, silently disabling every

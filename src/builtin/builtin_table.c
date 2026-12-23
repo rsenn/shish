@@ -119,6 +119,9 @@
 #ifndef BUILTIN_LINK
 #define BUILTIN_LINK 0
 #endif
+#ifndef BUILTIN_MKFIFO
+#define BUILTIN_MKFIFO 0
+#endif
 #ifndef BUILTIN_UNLINK
 #define BUILTIN_UNLINK 0
 #endif
@@ -420,6 +423,9 @@ struct builtin_cmd builtin_table[] = {
 #endif
 #if BUILTIN_KILL
     {"kill", &builtin_kill, B_DEFAULT, "[-signal|-number] pid|%job ...", help_kill},
+#endif
+#if BUILTIN_MKFIFO
+    {"mkfifo", &builtin_mkfifo, B_DEFAULT, "[-m mode] file...", help_mkfifo},
 #endif
 #if BUILTIN_UNLINK
     {"unlink", &builtin_unlink, B_DEFAULT, "file", help_unlink},

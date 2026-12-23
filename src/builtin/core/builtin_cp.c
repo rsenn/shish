@@ -640,8 +640,14 @@ builtin_cpmv(int argc, char* argv[]) {
       case 'H': o.follow = 1; break;
       case 'L': o.follow = 2; break;
       case 'P': o.follow = 0; break;
-      case 'f': o.force = 1; o.interactive = 0; break;
-      case 'i': o.interactive = 1; o.force = o.mv ? 0 : o.force; break;
+      case 'f':
+        o.force = 1;
+        o.interactive = 0;
+        break;
+      case 'i':
+        o.interactive = 1;
+        o.force = o.mv ? 0 : o.force;
+        break;
       case 'n': o.noclobber = 1; break;
       case 'p': o.preserve = 1; break;
       case 'v': o.verbose = 1; break;

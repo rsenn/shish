@@ -158,6 +158,9 @@ beyond what POSIX specifies for the shell language and the utilities it calls. C
 
 ## Project
 
+Read `INDEX.md` first to find files (it links `src/INDEX.md`, `lib/INDEX.md`, `text/INDEX.md`); update the
+indexes when you add, move or remove a file they name.
+
 `shish` is a small POSIX-ish shell written in C. It targets the IEEE P1003.2
 draft. It deliberately avoids `stdio` and printf-style formatting by linking
 against an in-tree copy of Felix von Leitner's `libowfat` (under `lib/`) and
@@ -166,8 +169,8 @@ codebase is "proof-of-concept" quality per the project's own README and is
 **not** a drop-in replacement for `sh`/`bash`.
 
 Two build executables are produced:
-- `shish` — the shell (`src/sh/sh_main.c`)
-- `shformat` — pretty-printer that reuses the parser (`src/sh/sh_fmt.c`)
+- `shish` — the shell (`src/sh.c`)
+- `shformat` — pretty-printer that reuses the parser (`src/shformat.c`)
 - `shparse` — optional parser tool: script to JSON AST, `-S` script to binary AST, `-D` binary AST to JSON (off by default; `BUILD_SHPARSE=ON`; formerly `shparse2ast`)
 
 `text/` holds larger, self-contained text-processing engines (`text/dfa` is

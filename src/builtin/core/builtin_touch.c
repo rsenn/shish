@@ -5,6 +5,7 @@
 
 #include "../../builtin.h"
 #include "../../sh.h"
+#include "../../var.h"
 #include "../../../lib/date.h"
 #include "../../fdtable.h"
 #include "../../../lib/shell.h"
@@ -94,6 +95,7 @@ touch_parse_stamp(const char* s, struct tm* tm) {
 
 int
 builtin_touch(int argc, char* argv[]) {
+  const char* tz;
   int c, opt_a = 0, opt_m = 0, ret = 0, i, both, nocreate = 0;
   char *date_arg, *ref_arg, *time_arg, *stamp_arg = NULL;
   time_t requested = 0;
@@ -132,11 +134,18 @@ builtin_touch(int argc, char* argv[]) {
     return 1;
   }
 
+  /* the shell's TZ, which the environment need not have */
+  {
+    struct var* v = var_search("TZ", 0);
+
+    tz = v && !(v->flags & V_UNSET) ? &v->sa.s[v->offset] : 0;
+  }
+
   if(date_arg) {
-    char* oldtz = sh_tz_enter(0);
+    char* oldtz = date_tz_enter(tz);
     int bad = date_parse(date_arg, time(NULL), &requested) == -1;
 
-    sh_tz_leave(oldtz);
+    date_tz_leave(oldtz);
 
     if(bad) {
       builtin_errmsg(argv, date_arg, "invalid date");
@@ -146,10 +155,10 @@ builtin_touch(int argc, char* argv[]) {
     have_requested = 1;
   } else if(stamp_arg) {
     struct tm tm;
-    char* oldtz = sh_tz_enter(0);
+    char* oldtz = date_tz_enter(tz);
     int bad = touch_parse_stamp(stamp_arg, &tm) == -1 || (requested = mktime(&tm)) == (time_t)-1;
 
-    sh_tz_leave(oldtz);
+    date_tz_leave(oldtz);
 
     if(bad) {
       builtin_errmsg(argv, stamp_arg, "invalid date format");

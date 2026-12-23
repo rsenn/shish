@@ -1,20 +1,18 @@
-#include "../sh.h"
-#include "../../lib/scan.h"
+#include "../scan.h"
 
-/* decode backslash escapes (as understood by `echo -e` and ANSI-C
- * ($'...') quoting) from src[0..len) into dst, returning the decoded
- * length. dst must be at least len bytes; decoding never grows the
- * string. src[len] must be readable (a NUL terminator satisfies
- * this) since a trailing '\' peeks one byte past len to decide it
- * has no escape to complete.
+/* decode the backslash escapes of `echo` and $'...' from src[0..len) into
+ * dst. returns the decoded length, not the bytes consumed like other scan_*:
  *
  *   \n \r \t \v \b \f \e \\   single-char escapes
- *   \0NNN                     octal (scan_8int)
- *   \xHH                      hex (scan_xchar)
- *   anything else             '\' kept literal, next byte untouched
+ *   \0NNN                     octal
+ *   \xHH                      hex
+ *   anything else             '\' and the next byte stay as they are
+ *
+ * dst holds len bytes, decoding never grows. src[len] must be readable, a
+ * trailing '\' looks one byte past len.
  * ----------------------------------------------------------------------- */
 size_t
-sh_unescape(const char* src, size_t len, char* dst) {
+scan_unescape(const char* src, size_t len, char* dst) {
   size_t k = 0, j;
 
   for(j = 0; j < len; j++) {

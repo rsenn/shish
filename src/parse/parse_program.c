@@ -1,14 +1,11 @@
-#include "../harness.h"
-
-#ifdef AST_HARNESS
 #include "../parse.h"
-#include "../sh.h"
 #include "../source.h"
+#include "../tree.h"
 
 /* parse the current source to EOF into one chain of lists
  * ----------------------------------------------------------------------- */
 union node*
-sh_parse(void) {
+parse_program(void) {
   struct parser p;
   union node *script = 0, **nptr = &script;
 
@@ -31,4 +28,3 @@ sh_parse(void) {
 
   return script;
 }
-#endif

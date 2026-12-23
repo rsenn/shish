@@ -35,15 +35,6 @@ not a target. Do not add `+=`, not even as an opt-in flag, unless that changes.
 
 ---
 
-## In progress: branding, subsystem switches, file moves (2026-12-22)
-
-All done and uncommitted: `PROGRAM_NAME` / `--program-name`; `ENABLE_JOB_CONTROL`, `ENABLE_LINE_EDITING`,
-`ENABLE_HISTORY`; `src/interrupt/`; the generic AI harness in `src/harness/` (`harness_run` is the AST harness,
-`harness_eval` the reactor's entry). `ChangeLog` and `fixes/` history stays as written.
-
-Open: verify autotools after `./autogen.sh` (default, `--disable-line-editing`, all three subsystems off,
-`--enable-ast-harness --program-name=wtfsh`). CMake builds are verified.
-
 ## Work queue (session 2026-12-09)
 
 Taken in this order; each ends with BUGS entry removed, `fixes/NN`, a `tests/fixed.sh` case, ChangeLog.
@@ -51,9 +42,8 @@ Taken in this order; each ends with BUGS entry removed, `fixes/NN`, a `tests/fix
 1. DONE `BUGS: term-complete-quoted-word` - code in `src/term/term_complete.c`
    (`term_complete_word`, `term_complete_put`) and pty tests in `tests/term-complete.sh` are done and
    green; `fixes/429`, ChangeLog written.
-2. IN PROGRESS `BUGS: alias-substitution-remaining-cases`: :548 done (`fixes/430`); open: :430 `()` from an
-   alias after a function name (needs alias lookahead in `parse_command.c`'s `name (` test),
-   :576 `$(...)` parsed at definition time (needs a parse-time command substitution).
+2. PARTLY DONE: `:548` (`fixes/430`) and `:430` are fixed; open is `BUGS:
+   alias-substitution-in-command-substitution` (`:576`), which needs `$(...)` parsed when expanded.
 3. DONE `BUGS: unset-invalid-name-accepted` (`fixes/431`).
 4. NEW, not started: **web demo** (interactive shish on a page with xterm.js): section 22, "Web demo"; design in `doc/wasm.md`.
 
@@ -105,7 +95,7 @@ Checked 2026-10-17 against `v0.10.0` (36 commits, 531 files); the procedure is t
 2. **Windows:** `shish.exe` links since `fixes/409` and runs under wine (`WINEPATH=/usr/x86_64-w64-mingw32/lib`;
    `echo`, `$((...))`, the wide `glob()` on `/usr/*`). 0.10 shipped no Windows artifact (no toolchain); one is possible
    now. Still untested: the `;`-separated `PATH` and the `lib/path` changes, and the test suite on wine
-   (`BUGS: mingw-date-test-setenv-undefined` breaks a whole-tree `cmake --build`).
+   (the whole-tree mingw `cmake --build` builds `date_test` now).
 3. **Version and notes:** `PACKAGE_VERSION 0.10` (`CMakeLists.txt:8`), `AC_INIT` (`configure.ac:8`), a `ChangeLog` entry.
    The working tree is dirty (uncommitted `src/filter/filter_*.c` and untracked build litter): commit first, because
    `sync.sh` publishes the working tree.
@@ -1884,7 +1874,7 @@ the builtin alone, calibrated on what exists (`tee` 95, `mkdir` 105, `wc` 165, `
 
 | # | utility | cx | lines | total | what it takes |
 |---|---|---|---|---|---|
-| 1 | `mkfifo` | 1 | ~45 | ~45 | `mkfifo(3)` plus the mode parser (`-m`) that `mkdir` already has; move the parser to `lib/` first |
+| 1 | `mkfifo` | 1 | ~45 | ~45 | DONE 2026-12-23 (`core/builtin_mkfifo.c`, `-m` uses `chmod_symbolic`); the mode parser is not yet in `lib/` |
 | 2 | `nice` | 1 | ~55 | ~100 | `nice(2)`, then `exec_command()`; only the increment parsing (`-n`, and the obsolescent `-10`) |
 | 3 | `nohup` | 2 | ~70 | ~170 | ignore `SIGHUP`, redirect stdout/stderr to `nohup.out` if they are terminals, `exec_command()`; exit 126/127 |
 | 4 | `renice` | 2 | ~80 | ~250 | `setpriority(2)` over `-p`/`-g`/`-u` ID lists; no exec; `-n` is required in POSIX.1-2024 |
@@ -2469,9 +2459,7 @@ Done: the command resolution hook, `--harness SETUP` and `--control SOCKET` (`do
 - Run the definition-of-done form by hand (`printf 'n\n' | shish --ast-harness -c 'echo hello; rm -rf /'`); only the
   uncalled-function variant is in `tests/ast_harness.sh`.
 - More visitors (`$(...)` bodies, `eval`, `dd of=/dev/...`, `mkfs`); a way to load them.
-- The transform edits the tree, not the text; `sh_splice()` is exposed but unused by the mode (a command node has
-  no byte range of its own).
-- No autotools wiring (`configure.ac`, `src/Makefile.in`).
+- The transform edits the tree, not the text.
 
 ## Interrupt handler for builtins (Ctrl-C, SIGINT emulation)
 
@@ -2492,5 +2480,4 @@ iteration and unwinds to the prompt (native and WASI), a foreground child killed
 Done (see `doc/binary-ast.md`, "Stream"): `shparse -T` writes a stream, `shish` runs it a chunk at a time in a reused
 arena, `shformat` and `shparse -D` read it, `tests/binary-ast.sh` covers it. Open:
 
-1. A stream is not written by `shparse -C`: comments are dropped. `shast.js -b` does not write one either.
-2. Measure the size of `sh_binary` against the old version (`size` on a `MinSizeRel` build).
+1. A stream is not written by `shparse -C`: comments are dropped (`shast.js -T` drops those between commands).

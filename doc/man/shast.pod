@@ -4,7 +4,7 @@ shast.js - convert a shish syntax tree between JSON and the binary AST form, or 
 
 =head1 SYNOPSIS
 
-B<shast.js> [B<-b> | B<-j> | B<-d> | B<-k> | B<-s> | B<-t> | B<--stats>] [B<-f>] [B<--node-names>[B<=column>]] [B<--number-branches>] [B<--layout>] [B<-P>] [B<-I>] [B<-m> | B<-w> I<N>] [B<--color> | B<--no-color>] [B<-o> I<FILE>] [I<FILE> | B<->]
+B<shast.js> [B<-b> | B<-j> | B<-d> | B<-k> | B<-s> | B<-t> | B<--stats>] [B<-f>] [B<--node-names>[B<=column>]] [B<--number-branches>] [B<--layout>] [B<-P>] [B<-I>] [B<-T>] [B<-m> | B<-w> I<N>] [B<--color> | B<--no-color>] [B<-o> I<FILE>] [I<FILE> | B<->]
 
 B<shast.js> B<-h> | B<--help>
 
@@ -25,7 +25,7 @@ What B<shparse -S> writes. B<shish> I<FILE> runs it without parsing it and
 B<shformat> I<FILE> prints it as script text. It is only available in a build
 with C<BUILD_BINARY_AST=ON>. B<shparse -T> writes a stream, one blob per command;
 B<shast.js> reads it like a blob (B<-d> lists each chunk on its own, with offsets
-from the chunk's start), but does not write one.
+from the chunk's start); B<-T> writes one.
 
 =back
 
@@ -137,6 +137,14 @@ printed script is the same.
 
 Write the strings inside their records instead of an atom table, as
 B<shparse -I> does. Reading needs no option.
+
+=item B<-T>
+
+Write a stream, as B<shparse -T> does: one blob per command, each behind its
+length, so that B<shish> runs a command as soon as its blob has arrived. It
+implies B<-b>, and B<-P> works with it. Comments between commands are not written. Without
+B<-P> the positions in the stream are those of the JSON, which has no byte
+offsets: use B<-P> where the bytes must equal those of B<shparse -T>.
 
 =item B<-P>
 

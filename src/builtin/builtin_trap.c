@@ -721,8 +721,7 @@ trap_install(int sig, union node* tree) {
   tr->sh = sh;
   traps = tr;
 
-  TRACE(
-      TRACE_SIG, "trap.install", trace_int("sig", sig), trace_str("name", trap_name(sig)), trace_int("ignore", !tree));
+  TRACE(TRACE_SIG, "trap.install", trace_int("sig", sig), trace_str("name", trap_name(sig)), trace_int("ignore", !tree));
 
   if((char)sig > 0) {
 
@@ -1055,8 +1054,7 @@ builtin_trap(int argc, char* argv[]) {
 
   /* "trap 2 QUIT": a first operand that is an unsigned integer is a condition,
      and every operand is reset to its default */
-  if(argv[shell_optind] && parse_isdigit(argv[shell_optind][0]) &&
-     scan_uint(argv[shell_optind], &(unsigned int){0}) == str_len(argv[shell_optind])) {
+  if(argv[shell_optind] && parse_isdigit(argv[shell_optind][0]) && scan_uint(argv[shell_optind], &(unsigned int){0}) == str_len(argv[shell_optind])) {
     code = "-";
   } else {
     if(argc - shell_optind < 2) {

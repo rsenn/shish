@@ -2,15 +2,16 @@
 #include "../sh.h"
 #include "../source.h"
 #include "../tree.h"
+#include "../../lib/scan.h"
 #include "../../lib/alloc.h"
 
 /* $'...' (ANSI-C quoting): decode the same backslash escapes as
- * `echo -e` (sh_unescape()) and splice the result in as literal,
+ * `echo -e` (scan_unescape()) and splice the result in as literal,
  * single-quoted text. parse_subst() only calls this outside of
  * double quotes -- "$'...'" is plain literal text there, not this
  * syntax (bash and ksh agree on this).
  *
- * \' is handled here rather than in sh_unescape(), since it must
+ * \' is handled here rather than in scan_unescape(), since it must
  * close the quote everywhere else but here, and `echo -e` has no
  * such rule to share.
  * ----------------------------------------------------------------------- */
@@ -55,7 +56,7 @@ parse_ansiquoted(struct parser* p) {
 
   stralloc_nul(&raw);
   dec = alloc(raw.len ? raw.len : 1);
-  declen = sh_unescape(raw.s, raw.len, dec);
+  declen = scan_unescape(raw.s, raw.len, dec);
 
   parse_string(p, 0);
   p->quot = Q_SQUOTED;

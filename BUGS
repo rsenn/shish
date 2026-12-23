@@ -1,3 +1,13 @@
+- autotools-distclean-leaves-objects: `make distclean` in an out-of-tree build keeps
+  `src/sh_main.o`, `src/libshell.a`, `src/sh/*.o` and others, so a reconfigure with other
+  switches reuses stale objects and fails to link, or silently lacks the new mode.
+
+  **Repro:**
+  ```sh
+  cd build/autotools && ../../configure && make && make distclean && find . -name '*.o'
+  ../../configure --disable-job-control && make   # undefined reference to job_terminal_init
+  ```
+
 - unterminated-quote-is-not-a-syntax-error: a script that ends inside a quote or a `$(`
   parses without error, so `shutil_format`/`shutil_parse_ast`/`shutil_check` and `harness_eval`
   accept it and `shutil_error()` stays 0. POSIX: end of input inside a quoted string or a
@@ -138,15 +148,6 @@
   diff <(echo a) <(echo b)     # unexpected token (
   ```
 
-- mingw-date-test-setenv-undefined: `tests/lib/date_test.c` calls `setenv()`, which mingw does not have, so the
-  `date_test` target fails to link and a plain `cmake --build` of the mingw tree ends in an error (`shish.exe` itself links).
-
-  **Repro:**
-  ```sh
-  cmake --build build/x86_64-w64-mingw32     # date_test.c:26: undefined reference to `setenv'
-  ```
-
-
 - wasi: `exec N<file` and `exec N>file` fail with "Not supported" unless N is the lowest free fd (4). fdtable
   places the descriptor with dup2(), wasi-libc has none and preview1 has no dup (only fd_renumber, which
   moves). fd 3 is the preopen. Repro (web host or wasmtime): shish.wasm -c 'exec 9</etc/passwd'.
@@ -181,8 +182,6 @@
   f() { [ $1 -gt 0 ] && { (f $(($1-1))); return; }; }; f 8
 - cosmopolitan: "cp -R" cannot copy a fifo, its mknod() fails:
   mkfifo a/p; shish -c 'cp -R a b'                 # cp: b/p: Function not implemented
-- wasi: a build with -DENABLE_TRACE=ON does not compile, wasi-libc has no getppid():
-  . ./cfg-cmake.sh; cfg-wasi -DENABLE_TRACE=ON; cmake --build build/wasi      # src/sh/sh_main.c:177
 - autotools: a parallel "make -j8" sometimes fails on src/libshell.a ("ar: bad value", ".libdep Error 1"):
   ./configure && make -j8                          # about 1 in 3 clean builds; plain "make" works
 - a corrupt binary AST can crash the reader's consumers: tree_deserialize() accepts a node

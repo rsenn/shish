@@ -50,7 +50,7 @@ harness_eval(const char* script, size_t script_len, const char* policy, size_t p
   }
 
   sh_errloc_set = 0; /* the diagnostic reports the parser's position, not a stale command's */
-  list = sh_parse();
+  list = parse_program();
   source_popfd(&fd);
 
   stralloc_init(&reasons);
@@ -63,7 +63,7 @@ harness_eval(const char* script, size_t script_len, const char* policy, size_t p
       return HARNESS_REJECTED;
     }
 
-    sh_format(list, &text);
+    tree_cat(list, &text);
     script = text.s;
     script_len = text.len;
   }

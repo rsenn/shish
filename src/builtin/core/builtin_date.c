@@ -5,6 +5,7 @@
 #include "../../builtin.h"
 #include "../../fdtable.h"
 #include "../../sh.h"
+#include "../../var.h"
 #include "../../../lib/shell.h"
 #include "../../../lib/stralloc.h"
 #include "../../../lib/alloc.h"
@@ -119,11 +120,15 @@ builtin_date(int argc, char* argv[]) {
   }
 
   /* -u is "as if TZ=UTC0" */
-  oldtz = sh_tz_enter(utc ? "UTC0" : 0);
+  {
+    struct var* v = var_search("TZ", 0);
+
+    oldtz = date_tz_enter(utc ? "UTC0" : v && !(v->flags & V_UNSET) ? &v->sa.s[v->offset] : 0);
+  }
 
   if(date_arg && date_parse(date_arg, now, &now) == -1) {
     builtin_errmsg(argv, (char*)date_arg, "invalid date");
-    sh_tz_leave(oldtz);
+    date_tz_leave(oldtz);
     return 1;
   }
 
@@ -150,7 +155,7 @@ builtin_date(int argc, char* argv[]) {
   buffer_flush(fd_out->w);
   stralloc_free(&out);
 
-  sh_tz_leave(oldtz);
+  date_tz_leave(oldtz);
   return 0;
 }
 #endif /* BUILTIN_DATE */

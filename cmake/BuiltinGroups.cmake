@@ -13,7 +13,7 @@
 # text/awk, text/sed, uncompress -> compress) need nothing here: builtins.map names them per line.
 
 set(BUILTIN_GROUP_COREUTILS
-    basename cat chgrp chmod chown cp cut date dirname env find head hostname id link ln ls mkdir mktemp mv nl
+    basename cat chgrp chmod chown cp cut date dirname env find head hostname id link ln ls mkdir mkfifo mktemp mv nl
     paste readlink realpath rm rmdir seq sleep sort split stat tail tee timeout touch tr uname uniq unlink wc
     which xargs)
 set(BUILTIN_GROUP_TEXTUTILS awk grep sed)

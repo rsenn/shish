@@ -52,9 +52,8 @@ sh_loop(void) {
 
   /* if we're in interactive mode some
      additional stuff is to be initialized */
-  if(is_interactive) {
+  if(is_interactive) 
     history_init();
-  }
 
   stralloc_init(&cmd);
 

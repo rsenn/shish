@@ -46,7 +46,7 @@ const char help_set[] = "    Set shell options and/or positional parameters.\n"
  * address). Declared alphabetically so "set -o"'s listing comes out
  * sorted for free.
  *
- * Not static: sh_main.c reuses this table (and set_apply()/
+ * Not static: sh.c reuses this table (and set_apply()/
  * set_get() below) to give the shell's own startup options the same
  * letter/name set "set" supports. */
 const struct set_longopt set_longopts[] = {

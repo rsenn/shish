@@ -5,6 +5,7 @@
 #include "../../builtin.h"
 #include "../../fdtable.h"
 #include "../../sh.h"
+#include "../../../lib/scan.h"
 #include "../../../lib/str.h"
 #include "../../../lib/alloc.h"
 
@@ -58,7 +59,7 @@ builtin_echo(int argc, char* argv[]) {
     char* s = eval ? alloc(len) : str_dup(arg);
 
     if(eval)
-      len = sh_unescape(arg, len, s);
+      len = scan_unescape(arg, len, s);
 
     buffer_put(fd_out->w, s, len);
 

@@ -83,6 +83,19 @@ assert_equal 2 "$?" "a stream cut inside a chunk is an error"
 ## options may follow the script name
 assert_equal "$("$SHPARSE" -C -P -m "$W/s.sh")" "$("$SHPARSE" "$W/s.sh" -C -P -m)" "shparse takes options after the script name"
 assert_equal "$("$SHPARSE" -n -m -w 4 "$W/s.sh")" "$("$SHPARSE" "$W/s.sh" -nm -w 4)" "shparse takes a cluster and an option with a value after the script name"
+
+## -w NUM|STR is the indent, -l COLS keeps what fits on one line
+printf 'echo a\n' >"$W/w.sh"
+TAB=$(printf '\t')
+assert_equal "$("$SHPARSE" -P "$W/w.sh" | sed "s/  /$TAB/g")" "$("$SHPARSE" -P -w "$TAB" "$W/w.sh")" "shparse -w takes a string"
+assert_equal "$("$SHPARSE" -P -w 0 "$W/w.sh")" "$("$SHPARSE" -P -l 100000 "$W/w.sh")" "shparse -l wider than the document gives one line"
+printf 'echo a b\nc | d\n' >"$W/f.sh"
+assert_equal "$("$SHPARSE" -P "$W/f.sh")" "$("$SHPARSE" -P -l 1 "$W/f.sh")" "shparse -l 1 is the indented form"
+assert_equal "$("$SHPARSE" -r both "$W/f.sh" | tail -n 3)" "$("$SHPARSE" -r both -l 1 "$W/f.sh" | tail -n 3)" "shparse -l keeps the depth across ranges"
+printf 'case x in a) ;; esac\necho z\n' >"$W/e.sh"
+assert_equal ']' "$("$SHPARSE" -P -l 1 "$W/e.sh" | tail -n 1)" "shparse -l keeps the depth across empty containers"
+assert_equal "$("$SHPARSE" -m "$W/s.sh")" "$("$SHPARSE" -l 40 "$W/s.sh" | sed 's/^ *//; s/\([:,]\) /\1/g; s/\([{[]\) /\1/g; s/ \([]}]\)/\1/g' | tr -d '\n')" "shparse -l only changes the layout"
+assert_equal 0 "$("$SHPARSE" -l 60 "$W/s.sh" | awk 'length($0) > 60 && /[{[]/ && /[]}],?$/ { n++ } END { print n + 0 }')" "shparse -l 60 leaves no container that runs past the width"
 assert_match "$("$SHPARSE" -m -- -n 2>&1 </dev/null)" '*-n*No such file*' "shparse keeps what follows -- an operand"
 
 ## inline strings: no atom table, told apart by the magic
@@ -257,6 +270,23 @@ __EOF__
   head -c 30 "$W/t.ast" >"$W/cut.ast"
   "$JS" "$SHAST" -j "$W/cut.ast" >/dev/null 2>&1
   assert_equal 1 "$?" "shast.js -j rejects a stream cut short"
+
+  ## -T writes the stream "shparse -T" writes (without positions, which the JSON does not carry whole)
+  "$SHPARSE" -T -P -o "$W/tp.ast" "$W/s.sh"
+  "$SHPARSE" -P -m "$W/s.sh" | "$JS" "$SHAST" -T -P -o "$W/tj.ast"
+  cmp -s "$W/tp.ast" "$W/tj.ast"
+  assert_equal 0 "$?" "shast.js -T -P writes the bytes of shparse -T -P"
+  assert_equal "$want" "$("$SH" "$W/tj.ast" 2>&1)" "shish runs the stream shast.js wrote"
+  "$SHPARSE" -m "$W/s.sh" | "$JS" "$SHAST" -T -o "$W/tl.ast"
+  assert_equal "$want" "$("$SH" "$W/tl.ast" 2>&1)" "shish runs a stream shast.js wrote with positions"
+  assert_equal "$("$JS" "$SHAST" -j -m "$W/t.ast")" "$("$JS" "$SHAST" -j -m "$W/tl.ast")" "shast.js -T then -j gives the tree back"
+
+  ## a string and a blob longer than a JavaScript call takes arguments
+  awk 'BEGIN { printf "x=\047"; for(i = 0; i < 200000; i++) printf "a"; print "\047; echo ${#x}" }' >"$W/long.sh"
+  for o in -b -T; do
+    "$SHPARSE" -m "$W/long.sh" | "$JS" "$SHAST" $o -o "$W/long.ast"
+    assert_equal 200000 "$("$SH" "$W/long.ast" 2>&1)" "shast.js $o writes a 200000 byte string"
+  done
 else
   report "shast.js (no node, qjsm or bun to run it)" 0
 fi

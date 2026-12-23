@@ -1,6 +1,6 @@
 #ifdef HAVE_CONFIG_H
 #include "config.h"
-#include "../trace.h"
+#include "trace.h"
 #endif
 
 #ifdef SHFORMAT
@@ -8,21 +8,21 @@
 #ifdef HAVE_ALLOCA_H
 #include <alloca.h>
 #endif
-#include "../fd.h"
-#include "../fdtable.h"
-#include "../sh.h"
-#include "../source.h"
-#include "../parse.h"
-#include "../../lib/path.h"
-#include "../../lib/str.h"
-#include "../../lib/uint32.h"
-#include "../../lib/scan.h"
-#include "../../lib/open.h"
-#include "../../lib/buffer.h"
+#include "fd.h"
+#include "fdtable.h"
+#include "sh.h"
+#include "source.h"
+#include "parse.h"
+#include "../lib/path.h"
+#include "../lib/str.h"
+#include "../lib/uint32.h"
+#include "../lib/scan.h"
+#include "../lib/open.h"
+#include "../lib/buffer.h"
 
 #ifdef BINARY_AST
-#include "../tree_ser.h"
-#include "../../lib/arena.h"
+#include "tree_ser.h"
+#include "../lib/arena.h"
 #endif
 #include <stdlib.h>
 #include <stdio.h>
@@ -64,7 +64,6 @@ stralloc out_file;
 int out_fd = 1;
 buffer out_buf;
 
-int sh_no_position = 0;
 int sh_interactive = 0;
 
 /* main routine
@@ -130,10 +129,9 @@ main(int argc, char** argv, char** envp) {
   /* set up the source fd (where the shell reads from) */
   fd = fd_push_alloc(STDSRC_FILENO, FD_READ);
 
-  if(cmds)
+  if(cmds) {
     fd_string(fd_src, cmds, str_len(cmds));
-
-  else if(argv[shell_optind]) {
+  } else if(argv[shell_optind]) {
     in_file = argv[shell_optind];
     fd_mmap(fd_src, argv[shell_optind]);
 
@@ -141,10 +139,9 @@ main(int argc, char** argv, char** envp) {
 
     if(inplace)
       out_fd = open_temp(&tmpl);
-  }
-
-  else if(fd_in)
+  } else if(fd_in) {
     fd_dup(fd_src, STDIN_FILENO);
+  }
 
   if(fd_needbuf(fd_src))
     fd_setbuf(fd_src, &fd_src[1], FD_BUFSIZE);
@@ -190,43 +187,43 @@ main(int argc, char** argv, char** envp) {
     }
   } else
 #endif
-  while(!(((tok = parse_gettok(&p, P_DEFAULT)) & T_EOF))) {
-    union node* list;
-    stralloc* sa = tok == -2 ? &p.sa : &cmd;
+    while(!(((tok = parse_gettok(&p, P_DEFAULT)) & T_EOF))) {
+      union node* list;
+      stralloc* sa = tok == -2 ? &p.sa : &cmd;
 
-    if(tok >= 0) {
-      p.pushback++;
-      parse_lineno = source->position.line;
+      if(tok >= 0) {
+        p.pushback++;
+        parse_lineno = source->position.line;
 
-      /* launch the parser to get a complete command */
-      list = parse_list(&p);
-      stralloc_zero(&cmd);
+        /* launch the parser to get a complete command */
+        list = parse_list(&p);
+        stralloc_zero(&cmd);
 
-      if(list)
-        tree_cat(list, &cmd);
+        if(list)
+          tree_cat(list, &cmd);
 
-      if(!(p.tok & (T_NL | T_SEMI | T_BGND)) && p.tok != T_EOF) {
-        /* a genuine syntax error -- a clean T_EOF right after the
-           last command (no trailing separator) is not one, and
-           falls through to be formatted like any other line. */
-        parse_error(&p, 0);
+        if(!(p.tok & (T_NL | T_SEMI | T_BGND)) && p.tok != T_EOF) {
+          /* a genuine syntax error -- a clean T_EOF right after the
+             last command (no trailing separator) is not one, and
+             falls through to be formatted like any other line. */
+          parse_error(&p, 0);
 
-        /* exit if not interactive */
-        if(!sh_interactive)
-          exit(1);
+          /* exit if not interactive */
+          if(!sh_interactive)
+            exit(1);
 
-        /* ..otherwise discard the input buffer */
-        source_flush();
-        p.pushback = 0;
+          /* ..otherwise discard the input buffer */
+          source_flush();
+          p.pushback = 0;
+        }
+
+        if(p.tok & (T_NL | T_SEMI | T_BGND))
+          p.pushback = 0;
       }
 
-      if(p.tok & (T_NL | T_SEMI | T_BGND))
-        p.pushback = 0;
+      buffer_putsa(&out_buf, sa);
+      buffer_putnlflush(&out_buf);
     }
-
-    buffer_putsa(&out_buf, sa);
-    buffer_putnlflush(&out_buf);
-  }
 
   if(inplace) {
     stralloc_copys(&out_file, in_file);

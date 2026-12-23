@@ -1,4 +1,5 @@
 #include "../harness.h"
+#include "../parse.h"
 
 #ifdef AST_HARNESS
 #include "../eval.h"
@@ -64,7 +65,7 @@ block(union node* c, stralloc* reasons) {
   union node* next = c->next;
 
   c->next = NULL;
-  sh_format(c, reasons);
+  tree_cat(c, reasons);
   c->next = next;
   stralloc_0(reasons);
   stralloc_cats(reasons, "recursive flag on root");
@@ -117,7 +118,7 @@ harness_scan(union node* list, stralloc* reasons) {
  *   buffer*           b        destination
  *   union node*       list     the tree after harness_scan()
  *   const stralloc*   reasons  "command\0reason\0" pairs from harness_scan(); empty = nothing blocked
- *   const stralloc*   text     sh_format() of list, the script that runs on approval (unused when nothing blocked)
+ *   const stralloc*   text     tree_cat() of list, the script that runs on approval (unused when nothing blocked)
  *
  * blocked:  {"harness":"confirm","ast":[..],"blocked":[{"command":"..","reason":".."}],"script":".."}
  * nothing:  {"harness":"ok","ast":[..]}
@@ -190,7 +191,7 @@ approved(void) {
  * ----------------------------------------------------------------------- */
 void
 harness_run(void) {
-  union node* list = sh_parse();
+  union node* list = parse_program();
   stralloc reasons, text;
   int blocked;
 
@@ -199,7 +200,7 @@ harness_run(void) {
   blocked = harness_scan(list, &reasons);
 
   if(blocked) {
-    sh_format(list, &text);
+    tree_cat(list, &text);
 
     buffer_putc(fd_out->w, 0x1e);
     harness_json(fd_out->w, list, &reasons, &text);

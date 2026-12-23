@@ -94,7 +94,7 @@ job_fork(struct job* j, union node* node, int bgnd) {
       /* the dup2() above only affects *future* read(2) syscalls --
          fd_in's own read buffer (shared, via fd_dup(), with fd_src,
          the running script's own source when read from stdin -- see
-         sh_main.c) can already hold bytes read ahead of whatever
+         sh.c) can already hold bytes read ahead of whatever
          point the parser had actually reached lexing this command,
          which fork() just gave this child its own copy of. Left
          alone, an unredirected background command reading via

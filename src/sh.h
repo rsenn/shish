@@ -59,7 +59,7 @@ struct shopt {
 };
 
 /* name->letter table of every "set" option (owned by builtin_set.c), shared so that
- * sh_main.c's startup options use the identical letter/name set */
+ * sh.c's startup options use the identical letter/name set */
 struct set_longopt {
   const char* name;
   char letter;
@@ -139,8 +139,6 @@ int sh_error(const char* s);
 int sh_errorn(const char* s, unsigned int len);
 int sh_error_errno(const char* s);
 int sh_errorn_errno(const char* s, unsigned int len);
-char* sh_tz_enter(const char* tz);
-void sh_tz_leave(char* old);
 void sh_raise_exit(int retcode);
 void sh_exit(int retcode);
 int sh_child_exit(int status); /* run the EXIT trap a forked child set, then pass status on */
@@ -167,7 +165,6 @@ void sh_pushargs(struct arg* arg);
 void sh_setargs(char** argv, int dup);
 void sh_source(const char* path);
 int sh_binary(void); /* BINARY_AST: run a binary AST source without parsing; 1 if it was one */
-size_t sh_unescape(const char* src, size_t len, char* dst);
 void sh_usage(void);
 
 #endif /* SH_H */

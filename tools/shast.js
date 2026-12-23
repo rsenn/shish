@@ -1,6 +1,6 @@
 /* shast.js - convert a shish AST between its JSON and binary forms
  *
- *   shast.js [-b | -j | -d | -k | -s | -t | --stats] [-f] [-P] [-I] [-m | -w N] [-o FILE] [FILE | -]
+ *   shast.js [-b | -j | -d | -k | -s | -t | --stats] [-f] [-P] [-I] [-T] [-m | -w N] [-o FILE] [FILE | -]
  *
  *   -b      JSON -> binary AST
  *   -j      binary AST -> JSON        (default for binary input)
@@ -12,6 +12,7 @@
  *   --stats what the tree is made of: nodes, commands, atoms, expansions, ...
  *   -P      leave the positions out of the binary AST
  *   -I      strings inline in the binary AST, no atom table
+ *   -T      write a stream: one blob per command, run as it arrives (implies -b)
  *   -m      minified JSON output      -w N   indent width (default 2)
  *   -o FILE write to FILE instead of stdout
  *
@@ -26,7 +27,7 @@
 import { spawnSync } from 'child_process';
 import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, writeFileSync, writeSync } from 'fs';
 import process from 'process';
-import { isBinary, toBinary, toJSON } from './shast-binary.js';
+import { isBinary, toBinary, toJSON, toStream } from './shast-binary.js';
 import { parseText, stringify } from './shast-json.js';
 import { dump } from './shast-lib.js';
 import { blobInfo, format as formatStats, stats } from './shast-stats.js';
@@ -110,6 +111,9 @@ Binary output:
   -P          Leave out the script positions, as "shparse -S -P" does.
   -I          Write strings inside their records instead of an atom table,
               as "shparse -I" does. Reading needs no option.
+  -T          Write a stream, as "shparse -T" does: one blob per command, each
+              behind its length, so that "shish" can run a command as soon as
+              its blob has arrived. Implies -b. Comments between commands are not written.
 
 JSON output:
   -m          Minified, on one line.
@@ -213,7 +217,7 @@ function wantColor(outFile) {
 }
 
 function main(args) {
-  let mode = '', top = 10, strip = false, inline = false, keys = false, flags = false, nodeNames = false, numberBranches = false, keepLayout = false, indent = 2, outFile = '', input = '-', color = null;
+  let mode = '', top = 10, strip = false, inline = false, stream = false, keys = false, flags = false, nodeNames = false, numberBranches = false, keepLayout = false, indent = 2, outFile = '', input = '-', color = null;
 
   for(let i = 0; i < args.length; i++)
     switch(args[i]) {
@@ -234,6 +238,7 @@ function main(args) {
       case '--number-branches': numberBranches = true; break;
       case '-P': strip = true; break;
       case '-I': inline = true; break;
+      case '-T': mode = 'b', stream = true; break;
       case '-m': indent = 0; break;
       case '-w': indent = +args[++i]; break;
       case '-o': outFile = args[++i]; break;
@@ -264,7 +269,7 @@ function main(args) {
 
     writeAll(outFile, enc.encode(mode == 'stats' ? formatStats(s, { top }) : stringify(s, indent) + '\n'));
   } else if(mode == 'd') {
-    const bin = isBin ? data : toBinary(read(data), strip, inline);
+    const bin = isBin ? data : stream ? toStream(read(data), strip) : toBinary(read(data), strip, inline);
 
     writeAll(outFile, enc.encode(dump(bin, { keys, flags, nodeNames, numberBranches, color: color ?? wantColor(outFile) })));
   } else if(mode == 's') {
@@ -280,7 +285,7 @@ function main(args) {
   } else {
     if(isBin) throw new Error('input is a binary AST already');
 
-    writeAll(outFile, toBinary(read(data), strip, inline));
+    writeAll(outFile, stream ? toStream(read(data), strip) : toBinary(read(data), strip, inline));
   }
 }
 

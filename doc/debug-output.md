@@ -481,18 +481,18 @@ Add a row when you add a trace point
 | `sh.args` | argc, argv | `sh_setargs.c` |
 | `sh.cwd` | new, old | `builtin_cd.c` |
 | `sh.exit` | child, code | `sh_exit.c` |
-| `sh.fmt.config` | columnwrap, indent_width | `sh_fmt.c` |
+| `sh.fmt.config` | columnwrap, indent_width | `shformat.c` |
 | `sh.forked` | new, old | `sh_forked.c` |
 | `sh.getcwd` | cwd | `sh_getcwd.c` |
-| `sh.input` | args, argv0, command, kind, script | `sh_main.c` |
+| `sh.input` | args, argv0, command, kind, script | `sh.c` |
 | `sh.loop.list` | cmds, n | `sh_loop.c` |
-| `sh.mode` | forced, interactive, monitor, no_interactive, term | `sh_main.c` |
+| `sh.mode` | forced, interactive, monitor, no_interactive, term | `sh.c` |
 | `sh.opt` | letter, on | `builtin_set.c` |
 | `sh.pop` | cwd, exitcode | `sh_pop.c` |
 | `sh.popargs` | argc | `sh_popargs.c` |
 | `sh.push` | argc, cwd, monitor | `sh_push.c` |
 | `sh.pushargs` | argc | `sh_pushargs.c` |
-| `sh.start` | argc, argv, pid, ppid | `sh_main.c` |
+| `sh.start` | argc, argv, pid, ppid | `sh.c` |
 
 **`job`**
 
@@ -513,10 +513,10 @@ Add a row when you add a trace point
 
 | event | payload | file |
 |---|---|---|
-| `sig.action` | flags, handler, sig | `sh_main.c` |
+| `sig.action` | flags, handler, sig | `sh.c` |
 | `sig.block` | sig | `exec_program.c, job_foreground.c, job_fork.c, job_update.c` |
 | `sig.blocknone` | – | `exec_program.c` |
-| `sig.handler` | sig | `sh_main.c` |
+| `sig.handler` | sig | `sh.c` |
 | `sig.push` | handler, sig | `builtin_trap.c` |
 | `sig.trap.deferred` | sig | `builtin_trap.c` |
 | `sig.trap.handler` | sig | `builtin_trap.c` |

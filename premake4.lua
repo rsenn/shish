@@ -8,7 +8,7 @@ project "shish"
     files { "lib/**.h", "lib/**.c",
             "src/**.h", "src/**.c" }
 
-    excludes { "src/sh/sh_fmt.c" }
+    excludes { "src/shformat.c" }
 
     configuration "Debug"
       targetdir   "bin/debug"

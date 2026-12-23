@@ -19,7 +19,7 @@ include $(top_builddir)/config.mk
 # ---------------------------------------------------------------------------
 TL_ARCHIVE = src/libshell.a
 ARCHIVE = sh.a
-MODULES = $(filter-out sh_fmt sh_shparse sh_main @HARNESS_OFF@,\
+MODULES = $(filter-out @HARNESS_OFF@,\
   $(patsubst $(srcdir)/%.c,%,$(wildcard $(srcdir)/sh_*.c)))
 
 

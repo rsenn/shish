@@ -25,7 +25,7 @@ times trap type ulimit umask unset wait
 
 ```
 awk basename cat chgrp chmod chown compress cp cut date digest dirname dirs dump
-env find free grep head hostname id link ln ls mkdir mktemp mv nl paste pgrep
+env find free grep head hostname id link ln ls mkdir mkfifo mktemp mv nl paste pgrep
 pkill popd ps pushd readlink realpath rm rmdir sed seq skill sleep snice sort
 split stat tail tee timeout touch tr uname uncompress uniq unlink uptime vmstat
 wc which xargs
@@ -135,7 +135,7 @@ Package-shaped sets of the extra builtins (`cmake/BuiltinGroups.cmake`, mirrored
 
 | CMake switch | configure switch | builtins |
 |---|---|---|
-| `ENABLE_COREUTILS_BUILTINS` | `--enable-coreutils-builtins` | `basename cat chgrp chmod chown cp cut date dirname env find head hostname id link ln ls mkdir mktemp mv nl paste readlink realpath rm rmdir seq sleep sort split stat tail tee timeout touch tr uname uniq unlink wc which xargs` |
+| `ENABLE_COREUTILS_BUILTINS` | `--enable-coreutils-builtins` | `basename cat chgrp chmod chown cp cut date dirname env find head hostname id link ln ls mkdir mkfifo mktemp mv nl paste readlink realpath rm rmdir seq sleep sort split stat tail tee timeout touch tr uname uniq unlink wc which xargs` |
 | `ENABLE_TEXTUTILS_BUILTINS` | `--enable-textutils-builtins` | `awk grep sed` |
 | `ENABLE_PROCPS_BUILTINS` | `--enable-procps-builtins` | `free pgrep pkill ps skill snice uptime vmstat` |
 | `ENABLE_HARNESS_BUILTINS` | `--enable-harness-builtins` | the three groups above |

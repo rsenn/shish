@@ -171,7 +171,7 @@ endif()
 
 # sources named in src/builtin/builtins.map are compiled only while their builtin is on
 list(REMOVE_ITEM LIBSHELL_SOURCES ${BUILTIN_MANAGED})
-list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(sh_fmt\\.c|sh_shparse\\.c|sh_init\\.c|sh_main\\.c|phalanx_[a-z_]*\\.c)")
+list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(sh_init\\.c|phalanx_[a-z_]*\\.c)")
 
 option(BUILD_AST_HARNESS "Build the shish --ast-harness mode (parse, block, confirm on stdin, run; see doc/ast-harness.md)" OFF)
 
@@ -187,7 +187,7 @@ if(NOT BUILD_BINARY_AST)
 endif()
 
 if(NOT BUILD_AST_HARNESS)
-  list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(harness_run|sh_splice|sh_format|sh_parse)\\.c")
+  list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "harness_run\\.c")
 endif()
 
 if(ENABLE_TRACE)
@@ -220,16 +220,16 @@ add_library(libshell STATIC ${LIBSHELL_SOURCES})
 set_target_properties(libshell PROPERTIES OUTPUT_NAME shell)
 
 if(BUILD_AST_HARNESS)
-  # PUBLIC: sh_main.c and sh_usage.c are compiled into shish, the rest into libshell
+  # PUBLIC: sh.c and sh_usage.c are compiled into shish, the rest into libshell
   target_compile_definitions(libshell PUBLIC AST_HARNESS=1)
 endif()
 
 if(BUILD_BINARY_AST)
-  # PUBLIC: sh_main.c, sh_fmt.c and sh_shparse.c are compiled outside libshell
+  # PUBLIC: sh.c, shformat.c and shparse.c are compiled outside libshell
   target_compile_definitions(libshell PUBLIC BINARY_AST=1)
 endif()
 
-set_add(SHISH_SOURCES src/sh/sh_init.c src/sh/sh_main.c)
+set_add(SHISH_SOURCES src/sh/sh_init.c src/sh.c)
  
 set_init(ALL_SOURCES ${SHISH_SOURCES} ${LIBSHELL_SOURCES})
 
@@ -293,7 +293,7 @@ strip_minsize(shish)
 option(BUILD_SHFORMAT "Build shformat program" ON)
 
 if(BUILD_SHFORMAT)
-  file(GLOB SHFORMAT_SOURCES src/*.h src/debug/*.c src/sh/sh_fmt.c)
+  file(GLOB SHFORMAT_SOURCES src/*.h src/debug/*.c src/shformat.c)
 
   list(FILTER SHFORMAT_SOURCES EXCLUDE REGEX "dump")
   set_add(ALL_SOURCES ${SHFORMAT_SOURCES})
@@ -310,7 +310,7 @@ endif()
 option(BUILD_SHPARSE "Build shparse program" OFF)
 
 if(BUILD_SHPARSE)
-  file(GLOB SHPARSE_SOURCES src/*.h src/debug/*.c src/ast/*.c src/sh/sh_shparse.c)
+  file(GLOB SHPARSE_SOURCES src/*.h src/debug/*.c src/ast/*.c src/shparse.c)
 
   list(FILTER SHPARSE_SOURCES EXCLUDE REGEX "dump")
   set_add(ALL_SOURCES ${SHPARSE_SOURCES})
@@ -471,10 +471,6 @@ if(DO_TESTS)
   endif()
 
   file(GLOB LIB_TESTS tests/lib/*.c)
-
-  if(NOT BUILD_AST_HARNESS)
-    list(FILTER LIB_TESTS EXCLUDE REGEX "splice_test\\.c")
-  endif()
 
   if(NOT BUILD_BINARY_AST)
     list(FILTER LIB_TESTS EXCLUDE REGEX "tree_serialize_test\\.c")

@@ -1,0 +1,13 @@
+--- a/src/sh.c
++++ b/src/sh.c
+@@ -174,9 +174,12 @@
+ #if WINDOWS_NATIVE
+         trace_int("pid", 0)
+-#else
++#elif defined(HAVE_GETPPID)
+         trace_int("pid", getpid()),
+         trace_int("ppid", getppid())
++#else
++        trace_int("pid", getpid())
+ #endif
+   );

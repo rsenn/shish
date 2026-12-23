@@ -1,5 +1,6 @@
 /* shast-binary.js - reader and writer of the shish binary AST (src/tree_ser.h)
  *
+ * toStream(json, strip) writes a stream, one blob a command.
  * toBinary(json, strip, inline) turns the tree that "shparse" prints into the
  * bytes "shparse -S" writes, toJSON(bytes) does the reverse. Pure functions on
  * JSON values and Uint8Array: no fs, no process, so it runs on qjsm, node, bun,
@@ -334,7 +335,8 @@ function toBinary(roots, strip, inline) {
     table = uleb(sorted.length);
     sorted.forEach((a, i) => {
       a.index = i;
-      table.push(...uleb(a.bytes.length), ...a.bytes);
+      table.push(...uleb(a.bytes.length));
+      for(const b of a.bytes) table.push(b);
     });
   }
 
@@ -354,6 +356,21 @@ function toBinary(roots, strip, inline) {
   }
 
   return Uint8Array.from([...MAGIC.slice(0, -1), inline ? INLINE_VERSION : MAGIC[4], ...uleb(rootOff), ...table, ...out]);
+}
+
+/* the stream "shparse -T" writes: the magic, then each top-level command as an inline blob
+ * behind its length, then a length of 0. Comments between commands are not written. */
+function toStream(roots, strip) {
+  const out = [...MAGIC.slice(0, -1), STREAM_VERSION];
+
+  for(const root of roots.filter(r => r.kind != 'comment')) {
+    const blob = toBinary([root], strip, true);
+
+    out.push(...uleb(blob.length));
+    for(const b of blob) out.push(b);
+  }
+
+  return Uint8Array.from([...out, 0]);
 }
 
 const cmp = (a, b) => {
@@ -533,4 +550,4 @@ function toJSON(bytes, at) {
   return chain(list(rootOff));
 }
 
-export { MAGIC, INLINE_VERSION, STREAM_VERSION, chunks, isBinary, KINDS, NODE_NAMES, F_HAS_LOC, KINDS_SPAN, SCHEMA, unzigzag, dec, COMMENT, toJSON, toBinary };
+export { MAGIC, INLINE_VERSION, STREAM_VERSION, chunks, toStream, isBinary, KINDS, NODE_NAMES, F_HAS_LOC, KINDS_SPAN, SCHEMA, unzigzag, dec, COMMENT, toJSON, toBinary };

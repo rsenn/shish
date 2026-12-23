@@ -2,6 +2,7 @@
 
 #ifdef SHUTIL_EXPORT
 #include "../harness.h"
+#include "../parse.h"
 #include "../fd.h"
 #include "../fdtable.h"
 #include "../source.h"
@@ -47,7 +48,7 @@ shutil_check_n(const char* src, size_t len, const char* policy, size_t policy_le
     return 0;
   }
 
-  list = sh_parse();
+  list = parse_program();
   source_popfd(&fd);
 
   stralloc_init(&reasons);
@@ -55,7 +56,7 @@ shutil_check_n(const char* src, size_t len, const char* policy, size_t policy_le
   stralloc_init(&out);
 
   if(harness_scan(list, &reasons))
-    sh_format(list, &text);
+    tree_cat(list, &text);
 
   buffer_tosa(&b, &out);
   harness_json(&b, list, &reasons, &text);

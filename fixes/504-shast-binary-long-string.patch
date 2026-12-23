@@ -1,0 +1,12 @@
+--- a/tools/shast-binary.js
++++ b/tools/shast-binary.js
+@@ -334,7 +334,8 @@
+     table = uleb(sorted.length);
+     sorted.forEach((a, i) => {
+       a.index = i;
+-      table.push(...uleb(a.bytes.length), ...a.bytes);
++      table.push(...uleb(a.bytes.length));
++      for(const b of a.bytes) table.push(b);
+     });
+   }
+ 

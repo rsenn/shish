@@ -7,7 +7,7 @@
 #   needs  comma-separated further sources compiled only while this switch is on
 #          (helpers it cannot link without, code of the subsystem it carries); - = none
 #   keep   optional: the file is called from outside src/builtin/, so it is always compiled and
-#          the switch only removes the builtin's table row (only set: sh_main.c parses its options)
+#          the switch only removes the builtin's table row (only set: sh.c parses its options)
 #   macro=NAME  optional: the switch is BUILTIN_<NAME> where the builtin's name is not an
 #          identifier ("[" -> macro=LBRACKET); `name` stays what the shell calls the builtin
 #
@@ -61,6 +61,7 @@ ln          core/builtin_ln.c               x   -
 local       builtin_local.c                 m   -
 ls          core/builtin_ls.c               x   -
 mkdir       core/builtin_mkdir.c            x   core/builtin_chmod.c
+mkfifo      core/builtin_mkfifo.c           x   core/builtin_chmod.c
 mktemp      core/builtin_mktemp.c           x   -
 mv          core/builtin_cp.c               x   core/builtin_rm.c
 nl          filter/builtin_nl.c             x   ../../text/dfa/

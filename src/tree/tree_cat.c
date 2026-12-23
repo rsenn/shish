@@ -35,11 +35,14 @@ tree_here_leave(stralloc* sa) {
 
 void
 tree_cat(union node* node, stralloc* sa) {
+  if(!node)
+    return;
+
   tree_here_enter();
   tree_cat_n(node, sa, 0);
 
   /* a lone statement is not wrapped in a list, so its "&" is added here */
-  if(node && tree_isbgnd(node))
+  if(tree_isbgnd(node))
     stralloc_cats(sa, " &");
 
   tree_here_leave(sa);

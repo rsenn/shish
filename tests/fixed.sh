@@ -930,7 +930,7 @@ rm -f "$TMPFILE"
 ## fixes/57 (last-command-status-not-propagated): a script's/"-c"
 ## string's own process exit status didn't reflect its last command's
 ## natural (non-"exit") failure -- only an explicit "exit N" ever
-## changed it. Two separate spots hardcoded a 0: sh_main.c called
+## changed it. Two separate spots hardcoded a 0: sh.c called
 ## "sh_exit(0)" unconditionally after sh_loop() returned (the path a
 ## script file with a trailing newline after its last command takes),
 ## and sh_loop.c itself called "sh_exit(p.tok != T_EOF)" when the last
@@ -2060,7 +2060,7 @@ assert_equal "$X103_SHISH_PGID" "$X103_BG_PGID" "a backgrounded external command
 ## fixes/104 (job-terminal-never-initialized): job_init() decided
 ## whether to enable terminal handoff (job_terminal, used by every
 ## tcsetpgrp() call) by checking fd_err->mode & FD_TERM -- but that
-## flag is only ever set by term_init(), which sh_main.c always calls
+## flag is only ever set by term_init(), which sh.c always calls
 ## *after* job_init() (via sh_init()). job_terminal was therefore
 ## always -1, for every session, interactive or not. Fixed by moving
 ## the job_terminal/job_pgrp setup into a new job_terminal_init(),
@@ -2628,7 +2628,7 @@ rm -rf "$F121"
 ## option working identically as a shish command-line startup flag
 ## (only -c/-x/-e/-n existed there before).
 ##
-## Wiring the new startup option loop through sh_main.c's *existing*
+## Wiring the new startup option loop through sh.c's *existing*
 ## shell_getopt() -- the process-global, non-reentrant one -- with a
 ## leading '+' in its optstring (needed for "+p" etc.) turned out to
 ## leak: nothing in this codebase ever resets shell_optind to 0
@@ -2637,7 +2637,7 @@ rm -rf "$F121"
 ## silently persisted for the rest of the process, making
 ## "chmod +x file" (builtin_chmod.c's own, completely unrelated,
 ## shell_getopt() call) misparse "+x" as an invalid *option* instead
-## of chmod's own mode-string operand. Fixed by giving sh_main.c's own
+## of chmod's own mode-string operand. Fixed by giving sh.c's own
 ## parsing loop a *local* struct optstate + shell_getopt_r(), exactly
 ## matching how builtin_set.c's identical loop already avoided this
 ## same trap.
@@ -2876,7 +2876,7 @@ three" "$X130" "ordinary simple commands (parse_simple_command's alias-lookup pa
 ## neutralize the exact condition Bionic creates, not just observed to
 ## "currently" not crash.
 
-## fixes/132 (src/sh/sh_main.c): $SHELL was left untouched at startup,
+## fixes/132 (src/sh.c): $SHELL was left untouched at startup,
 ## so it still held whatever shell the environment inherited it from
 ## (e.g. "/bin/bash" from a login shell) even while running under
 ## shish -- any script or program that consults $SHELL to find "the
@@ -3602,7 +3602,7 @@ assert_equal "2:3" "$GETOPTS102_OPTIND_ADV" "OPTIND must already point past a fu
 ##   command with no redirection of its own read whatever fd 0
 ##   happened to mean in the shell (e.g. the running script itself).
 ## - fd_in and fd_src share the same underlying buffer object (see
-##   sh_main.c) -- fork() copies that buffer's already-read-ahead
+##   sh.c) -- fork() copies that buffer's already-read-ahead
 ##   bytes into the child, so even after adding the /dev/null default
 ##   above, a backgrounded command reading via fd_in->r could still
 ##   see stale, already-buffered script bytes before its first real
@@ -3812,7 +3812,7 @@ fi
 ## mismatch" in-browser.
 
 ## fixes/183 (wasm-mmap-memory-access-out-of-bounds, misdiagnosed --
-## turned out to have nothing to do with mmap): sh_main.c's main()
+## turned out to have nothing to do with mmap): sh.c's main()
 ## took a non-portable 3rd "envp" parameter and walked it to import
 ## the environment. Emscripten's callMain() only ever calls
 ## _main(argc, argv) -- envp arrives as 0, and envp[c] traps with
@@ -4366,14 +4366,14 @@ fi
 ## nothing) build clean and glibc's full `ctest` run is unchanged (same
 ## 79 pre-existing failures before and after).
 
-## fixes/209 (src/sh/sh_main.c, src/builtin/builtin_set.c,
+## fixes/209 (src/sh.c, src/builtin/builtin_set.c,
 ## src/job/job_foreground.c): mingw's `tcsetpgrp'/`tcgetpgrp'/
 ## `setpgid' (`mingw-missing-tcsetpgrp`). `tcgetpgrp'/`setpgid' were
 ## already `#if !WINDOWS_NATIVE`-gated from earlier, untracked work;
 ## `job_foreground.c`'s `tcsetpgrp` gains the same guard here -- no
 ## longer an actual link failure once all three are gated. What was
 ## still live: `sh->opts.monitor` got set to 1 for any interactive session
-## (`sh_main.c`) and was settable via `set -m` (`builtin_set.c`) on
+## (`sh.c`) and was settable via `set -m` (`builtin_set.c`) on
 ## every platform including `WINDOWS_NATIVE`, so job-control
 ## bookkeeping gated on it (stop/resume announcements,
 ## `wait_pid_untraced` selection, ...) kept running even though the
@@ -4520,7 +4520,7 @@ fi
 ## exactly when parent_action=ignored and the shell is
 ## non-interactive). Also fixed in the same pass, since it was
 ## silently defeating the "-i"/"+i" distinction the *-p.tst files
-## depend on to select interactive vs. non-interactive: sh_main.c's
+## depend on to select interactive vs. non-interactive: sh.c's
 ## own "-i"/"+i" option parsing ignored the +/- prefix entirely
 ## ("case 'i': force_interactive = 1"), so both forced interactive
 ## regardless of which was given.
@@ -4573,7 +4573,7 @@ fi
 ## without it, and 10 of the 44 files now pass cleanly end to end where
 ## every one of them previously reported 0 cases run.
 
-## fixes/215: "-l" (sh_main.c, added alongside sh_login's existing
+## fixes/215: "-l" (sh.c, added alongside sh_login's existing
 ## argv[0][0]=='-' detection) now actually does something -- a login
 ## shell unconditionally reads /etc/profile then $HOME/.profile
 ## (sh_source_file(), silently skipping either that doesn't exist or
@@ -4606,7 +4606,7 @@ fi
 ## fixes/216: unquoted $'...' (ANSI-C quoting) was accepted by the
 ## parser but never evaluated -- "echo $'\x41'" printed the literal
 ## text instead of decoding the same backslash escapes echo -e does
-## (sh_unescape(), shared with builtin_echo.c). "$'...'" inside double
+## (scan_unescape(), shared with builtin_echo.c). "$'...'" inside double
 ## quotes must stay literal -- it's just "$" followed by a normal
 ## double-quoted string there, not this syntax.
 RESULT=$(echo $'A\x42\n\t')
@@ -4671,7 +4671,7 @@ fi
 ## sh_exit() directly (pulling in the same chain via trap_exit/eval_exit).
 ## Both are now indirect calls through parse_prompt_hook/parse_exit_hook
 ## function pointers (src/parse/parse_hooks.c, src/parse.h), left unset by
-## shformat/shparse and set by sh_main.c for the real shell -- so the
+## shformat/shparse and set by sh.c for the real shell -- so the
 ## linker no longer has a reason to pull the interpreter into either tool.
 ## This has no user-visible effect on `shish` itself (already covered by
 ## the interactive PS2-prompt path and by fixes/217/218's own assertions
@@ -4689,7 +4689,7 @@ fi
 ## worked -- the same "genuine syntax error" vs. "clean EOF right
 ## after the last command" conflation fixes/218 fixed in sh_loop.c
 ## (both leave p.tok == T_EOF) was still present, unfixed, in
-## sh_fmt.c's own copy of this check. A "-c" string with no trailing
+## shformat.c's own copy of this check. A "-c" string with no trailing
 ## newline/semicolon always ends this way, so it always hit the
 ## non-interactive exit(1) path before ever reaching the
 ## buffer_putsa() that would have printed the formatted output. Now
@@ -7577,6 +7577,11 @@ rm -f "$HC"
 ## fixes/499 (a multi-line if/while test lost all but its first command in the JSON) needs shparse:
 ## tests/binary-ast.sh
 ## fixes/502 ("shish -n" ran a binary AST) needs shparse too: tests/binary-ast.sh
+## fixes/504 (shast.js -b overflowed the call stack on a long string) needs shparse and a JS runtime:
+## tests/binary-ast.sh
+
+## fixes/505 (wasi trace build: getppid() in the start event) has no assertion, only a WASI
+## build with ENABLE_TRACE=ON compiles that branch.
 
 ## fixes/503 (scan-ulongn-32bit-uint64): no assertion, only a 32-bit build compiles
 ## that branch; check with an Emscripten (cfg-emscripten) build.

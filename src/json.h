@@ -17,6 +17,7 @@
 struct json {
   buffer* b;
   int indent;                 /* spaces per level; 0 = one line, items separated by ", " */
+  const char* tab;            /* indent string per level, instead of the spaces */
   int depth;                  /* open containers */
   unsigned comma : 1;         /* the next item needs a leading "," */
   unsigned key : 1;           /* a key was just written: its value follows without a separator */
@@ -30,6 +31,7 @@ static inline void
 json_init(struct json* j, buffer* b, int indent) {
   j->b = b;
   j->indent = indent;
+  j->tab = 0;
   j->depth = 0;
   j->comma = 0;
   j->key = 0;
@@ -39,18 +41,32 @@ json_init(struct json* j, buffer* b, int indent) {
   j->minify = 0;
 }
 
-/* line break + indent for the current depth, one space when indent is 0, nothing when minify */
-static inline void
+/* line break + indent for the current depth, one space when indent is 0, nothing when minify;
+ * returns the column it ends at, 0 without a line break */
+static inline size_t
 json_break(struct json* j) {
+  int i;
+
   if(j->minify)
-    return;
+    return 0;
+
+  if(j->tab) {
+    buffer_putc(j->b, '\n');
+
+    for(i = 0; i < j->depth; i++)
+      buffer_puts(j->b, j->tab);
+
+    return j->depth * str_len(j->tab);
+  }
 
   if(j->indent > 0) {
     buffer_putc(j->b, '\n');
     buffer_putnspace(j->b, j->depth * j->indent);
-  } else {
-    buffer_putc(j->b, ' ');
+    return j->depth * j->indent;
   }
+
+  buffer_putc(j->b, ' ');
+  return 0;
 }
 
 /* what precedes every item: nothing after a key, else "," when needed, then a break

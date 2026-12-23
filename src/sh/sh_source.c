@@ -15,7 +15,7 @@
 /* source a file named by an absolute path, silently doing nothing if
  * it doesn't exist/isn't readable -- shared by the $ENV and login-
  * shell (/etc/profile, $HOME/.profile) startup file reads in
- * sh_main.c, neither of which treat a missing file as an error. The
+ * sh.c, neither of which treat a missing file as an error. The
  * access() check has to happen here, before fd_mmap() ever runs:
  * fd_mmap() itself unconditionally reports a failed open() via
  * sh_error_errno(), which is exactly right for every other caller

@@ -47,32 +47,32 @@ dep-local:
 builtin_config.h:
 	cd $(top_builddir) && ./config.status src/builtin_config.sh
 
-sh_main.o: $(srcdir)/sh/sh_main.c
+sh.o: $(srcdir)/sh.c
 	@$(ECHO_CC)
 	@$(COMPILE) -MMD -c -o $@ $<
 
-sh_shparse.o: $(srcdir)/sh/sh_shparse.c
+shparse.o: $(srcdir)/shparse.c
 	@$(ECHO_CC)
 	@$(COMPILE) -DSHPARSE=1 -MMD -c -o $@ $<
 
-sh_shparse_ast_init.o sh_shparse_ast_pos.o sh_shparse_ast_node.o sh_shparse_ast_list.o sh_shparse_ast_tree.o sh_shparse_ast_ndjson.o sh_shparse_ast_names.o: sh_shparse_%.o: $(srcdir)/ast/%.c
+shparse_ast_init.o shparse_ast_pos.o shparse_ast_node.o shparse_ast_list.o shparse_ast_tree.o shparse_ast_ndjson.o shparse_ast_names.o shparse_ast_comments.o shparse_ast_wrap.o: shparse_%.o: $(srcdir)/ast/%.c
 	@$(ECHO_CC)
 	@$(COMPILE) -DSHPARSE=1 -MMD -c -o $@ $<
 
-sh_fmt.o: $(srcdir)/sh/sh_fmt.c
+shformat.o: $(srcdir)/shformat.c
 	@$(ECHO_CC)
 	@$(COMPILE) -DSHFORMAT=1 -MMD -c -o $@ $<
 
 $(PROGRAM_NAME)$(EXEEXT):
-$(PROGRAM_NAME)$(EXEEXT): sh_main.o
+$(PROGRAM_NAME)$(EXEEXT): sh.o
 	$(LINK) -o $@ $< $(LDADD) $(LIB) $(LIBS)
 
 shparse$(EXEEXT):
-shparse$(EXEEXT): sh_shparse.o sh_shparse_ast_init.o sh_shparse_ast_pos.o sh_shparse_ast_node.o sh_shparse_ast_list.o sh_shparse_ast_tree.o sh_shparse_ast_ndjson.o sh_shparse_ast_names.o
+shparse$(EXEEXT): shparse.o shparse_ast_comments.o shparse_ast_wrap.o shparse_ast_init.o shparse_ast_pos.o shparse_ast_node.o shparse_ast_list.o shparse_ast_tree.o shparse_ast_ndjson.o shparse_ast_names.o
 	$(LINK) -o $@ $^ $(LDADD) $(LIB) $(LIBS)
 
 shformat$(EXEEXT):
-shformat$(EXEEXT): sh_fmt.o
+shformat$(EXEEXT): shformat.o
 	$(LINK) -o $@ $^ $(LDADD) $(LIB) $(LIBS)
 
 # installation config

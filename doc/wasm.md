@@ -168,7 +168,7 @@ a library module (no `main`, no shell state). Exports (`cwrap`; `HEAPU8`, `UTF8T
 | Export | Returns | Failure |
 |---|---|---|
 | `shutil_format(src)` / `shutil_format_n(src, len)` | reformatted script | 0 |
-| `shutil_parse_ast(src, loc_mode)` / `_n(src, len, loc_mode)` | AST JSON; `loc_mode` 0 loc, 1 range, 2 both | 0 |
+| `shutil_parse_ast(src, loc_mode)` / `_n(src, len, loc_mode)` | AST JSON; `loc_mode` 0 none, 1 loc, 2 range, 3 both | 0 |
 | `shutil_check(src, policy)` / `_n(src, len, policy, policy_len)` | gate verdict JSON, see `doc/ast-harness.md` | 0 |
 | `shutil_error()` | `{"message","line","column"}` of the last failure, 0 after a success; static, never freed | |
 | `shutil_free(p)` | frees any pointer returned above (not `shutil_error`'s) | |

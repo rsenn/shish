@@ -16,7 +16,7 @@ m4_define([_AC_INIT_PARSE_ARGS], m4_bpatsubst(m4_dquote(m4_defn([_AC_INIT_PARSE_
 
 \&]))
 AC_INIT([shish], [0.10])
-AC_CONFIG_SRCDIR([src/sh/sh_main.c])
+AC_CONFIG_SRCDIR([src/sh.c])
 dnl AC_LANG_SOURCE([C])
 
 # check for compiling modes
@@ -30,7 +30,7 @@ AC_SET_ARGS
 # set directories
 # ---------------------------------------------------------------------------
 AC_CONFIG_HEADERS([config.h])
-AC_CONFIG_SRCDIR([src/sh/sh_main.c])
+AC_CONFIG_SRCDIR([src/sh.c])
 # dnl AC_CONFIG_AUX_DIR([autoconf])
 
 # check host and target
@@ -283,7 +283,7 @@ AC_ARG_ENABLE([builtins],[AC_HELP_STRING([--enable-builtins=LIST], [also enable 
     esac
   done])
 dnl group templates, same lists as cmake/BuiltinGroups.cmake (tests/builtin-map.sh compares them)
-m4_define([GROUP_COREUTILS], [basename cat chgrp chmod chown cp cut date dirname env find head hostname id link ln ls mkdir mktemp mv nl paste readlink realpath rm rmdir seq sleep sort split stat tail tee timeout touch tr uname uniq unlink wc which xargs])
+m4_define([GROUP_COREUTILS], [basename cat chgrp chmod chown cp cut date dirname env find head hostname id link ln ls mkdir mkfifo mktemp mv nl paste readlink realpath rm rmdir seq sleep sort split stat tail tee timeout touch tr uname uniq unlink wc which xargs])
 m4_define([GROUP_TEXTUTILS], [awk grep sed])
 m4_define([GROUP_PROCPS], [free pgrep pkill ps skill snice uptime vmstat])
 m4_define([GROUP_COMPRESS], [compress uncompress])
@@ -456,7 +456,7 @@ AC_SUBST([TERM_OFF])
 dnl the sources of the harness are only compiled with --enable-ast-harness
 AS_IF([test "x$enable_ast_harness" = xyes],
   [CPPFLAGS="$CPPFLAGS -DAST_HARNESS=1"; HARNESS_OFF=],
-  [HARNESS_OFF="harness_run sh_splice sh_format sh_parse"])
+  [HARNESS_OFF="harness_run"])
 AC_SUBST([HARNESS_OFF])
 AS_IF([test "x$enable_shformat" = xyes], [SHFORMAT_PROGRAM='shformat$(EXEEXT)'], [SHFORMAT_PROGRAM=])
 AC_SUBST([SHFORMAT_PROGRAM])

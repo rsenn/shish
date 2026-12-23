@@ -10,9 +10,8 @@
 int harness_restricted;
 
 /* the builtins of the harness prompt; functions it defined are its own */
-static const char* const harness_builtins[] = {
-  "alias", "break", "command", "dump", "eval",  "exit",  "export", "hash",  "help",   "local",
-  "readonly", "return", "shift", ".", "source", "trap", "true", "type", "ulimit", "umask", "unset", 0};
+static const char* const harness_builtins[] = {"alias",  "break", "command", "dump",   "eval", "exit", "export", "hash",   "help",  "local", "readonly",
+                                               "return", "shift", ".",       "source", "trap", "true", "type",   "ulimit", "umask", "unset", 0};
 
 /* may the prompt run this command? "set" only as "set -o" / "set +o" */
 int
