@@ -2,7 +2,7 @@
 #include "../scan.h"
 
 size_t
-scan_8longlongn(const char* src, size_t n, uint64* dest) {
+scan_8longlongn(const char* src, size_t len, uint64* dest) {
   /* make a copy of src so we can return the number of bytes we progressed */
   const char* tmp = src;
   uint64 l = 0;
@@ -12,7 +12,7 @@ scan_8longlongn(const char* src, size_t n, uint64* dest) {
    * those cases positive and large; that means we only need one
    * comparison.  This trick is no longer needed on modern compilers,
    * but we also want to produce good code on old compilers :) */
-  while(n-- > 0 && (c = (unsigned char)(*tmp - '0')) < 8) {
+  while(len-- > 0 && (c = (unsigned char)(*tmp - '0')) < 8) {
     /* overflow check; for each digit we multiply by 8 and then add the
      * digit; 0-7 needs 3 bits of storage, so we need to check if the
      * uppermost 3 bits of l are empty. Do it by shifting to the right */

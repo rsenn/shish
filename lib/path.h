@@ -61,7 +61,8 @@ size_t path_rootlen(const char*, size_t);
  *   const char*  elem  receives the start  size_t  elen  receives the length
  * ----------------------------------------------------------------------- */
 #define PATH_LIST_FOREACH(l, n, elem, elen) \
-  for(size_t pl_pos_ = 0; pl_pos_ != (size_t)-1 && ((elem) = (l) + pl_pos_, (elen) = path_listlen((elem), (n)-pl_pos_), 1); pl_pos_ = path_listnext((l), (n), pl_pos_))
+  for(size_t pl_pos_ = 0; pl_pos_ != (size_t)-1 && ((elem) = (l) + pl_pos_, (elen) = path_listlen((elem), (n) - pl_pos_), 1); \
+      pl_pos_ = path_listnext((l), (n), pl_pos_))
 
 #define path_basename_s(s) path_basename((s), str_len((s)), 0)
 

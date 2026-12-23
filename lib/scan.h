@@ -5,9 +5,6 @@
 /* for size_t: */
 #include "typedefs.h"
 
-#include "uint32.h"
-#include "uint64.h"
-
 #ifndef __pure__
 #define __pure__
 #endif
@@ -57,15 +54,24 @@ int scan_fromhex(unsigned char c);
 
 size_t scan_8longn(const char* src, size_t n, unsigned long* dest);
 
-/* read little endian base 128 */
-size_t scan_uleb128n(const char*, size_t n, uint64* dest);
-size_t scan_sleb128n(const char*, size_t n, int64* dest);
-size_t scan_uleb128(const char*, uint64* dest);
-size_t scan_sleb128(const char*, int64* dest);
+/* ULEB128/SLEB128 is at most 10 bytes for the full uint64 range. */
+#define SCAN_ULEB128_MAX 10
+#define SCAN_SLEB128_MAX 10
 
 #ifdef UINT64_H
+/* decode a ULEB128 or SLEB128 value from src into *dest.
+   returns bytes consumed, or 0 on truncated/overflow input.
+   dest may be NULL to skip storing. */
+size_t scan_uleb128(const char* src, uint64* dest);
+size_t scan_sleb128(const char* src, int64* dest);
+
+/* same, but bounded: never reads past src[n).
+   returns bytes consumed, or 0 if no complete value fits in n bytes. */
+size_t scan_sleb128n(const char* src, size_t len, int64* dest);
+size_t scan_uleb128n(const char* src, size_t len, uint64* dest);
+
 size_t scan_8longlong(const char* src, uint64* dest);
-size_t scan_8longlongn(const char* src, size_t n, uint64* dest);
+size_t scan_8longlongn(const char* src, size_t len, uint64* dest);
 #endif
 
 size_t scan_xchar(const char* src, unsigned char* dest);

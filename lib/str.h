@@ -68,9 +68,8 @@ size_t str_len(const char* in);
 #else
 #include <string.h>
 
-//static inline size_t str_copyn(char* out, const char* in, size_t n);
+// static inline size_t str_copyn(char* out, const char* in, size_t n);
 size_t str_copy(char* out, const char* in);
-
 
 #ifdef HAVE_MEMCCPY
 static inline size_t
@@ -117,7 +116,6 @@ int str_case_diffn(const char* a, const char* b, size_t n);
 #define str_contains(s, ch) ((s)[str_chr((s), (ch))] != '\0')
 
 #define str_foreach(s, ptr) for((ptr) = (void*)(s); *(const char*)(ptr); (ptr) = ((const char*)(ptr)) + 1)
-#define str_foreach_skip(s, ptr, skipcall) \
-  for((ptr) = (void*)(s); *(const char*)(ptr); (ptr) = ((const char*)(ptr)) + (skipcall))
+#define str_foreach_skip(s, ptr, skipcall) for((ptr) = (void*)(s); *(const char*)(ptr); (ptr) = ((const char*)(ptr)) + (skipcall))
 
 #endif

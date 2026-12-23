@@ -1,15 +1,14 @@
+#include "../uint64.h"
 #include "../scan.h"
 
 size_t
 scan_ulonglong(const char* src, uint64* dest) {
   const char* tmp = src;
   uint64 l = 0;
-  unsigned char c;
 
-  while((c = (unsigned char)(*tmp - '0')) < 10) {
-    uint64 n;
+  for(unsigned char c; (c = (unsigned char)(*tmp - '0')) < 10;) {
     /* division is very slow on most architectures */
-    n = l << 3;
+    uint64 n = l << 3;
 
     if((n >> 3) != l)
       break;

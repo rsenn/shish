@@ -71,7 +71,7 @@ byte_chr(const void* in, size_t len, char c) {
 }
 
 #ifdef HAVE_MEMRCHR
- static inline size_t
+static inline size_t
 byte_rchr(const void* haystack, size_t len, char needle) {
   const char* s;
 
@@ -83,7 +83,6 @@ byte_rchr(const void* haystack, size_t len, char needle) {
 #else
 size_t byte_rchr(const void* haystack, size_t len, char needle) __pure__;
 #endif
-
 
 #ifdef HAVE_MEMMEM
 static inline size_t
@@ -113,7 +112,6 @@ byte_ccopy(void* out, size_t len, const void* in, char c) {
 size_t byte_ccopy(void* out, size_t len, const void* in, char c);
 #endif
 
-
 #define byte_copy(out, len, in) memcpy((out), (in), (len))
 #define byte_copyr(out, len, in) memmove((out), (in), (len))
 #define byte_diff(a, len, b) memcmp((a), (b), (len))
@@ -133,8 +131,11 @@ size_t byte_rskipn(const void* p, size_t n, char c) __pure__;
 /* convenience shortcut to test for equality */
 #define byte_equal(a, len, b) (!byte_diff((a), (len), (b)))
 
+/* trim-left */
+const char* byte_triml(const char* x, size_t* n, const char* trimchars, unsigned int trimcharslen);
+
 /* read only trim-right */
-size_t byte_trimr(char* x, size_t n, const char* trimchars, unsigned int trimcharslen);
+size_t byte_trimr(const char* x, size_t n, const char* trimchars, unsigned int trimcharslen);
 
 /* replace all occurences of character before with character after */
 void byte_replace(char* x, size_t n, char before, char after);
