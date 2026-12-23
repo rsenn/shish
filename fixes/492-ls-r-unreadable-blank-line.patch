@@ -1,0 +1,39 @@
+diff --git a/src/builtin/core/builtin_ls.c b/src/builtin/core/builtin_ls.c
+index aa519424..e99c9979 100644
+--- a/src/builtin/core/builtin_ls.c
++++ b/src/builtin/core/builtin_ls.c
+@@ -643,10 +643,6 @@ ls_dir(char* argv[], const char* path, int header, int sep, const struct ls_anc*
+     }
+   }
+ 
+-  /* the blank line between sections goes out even when the subdirectory itself cannot be read */
+-  if(sep)
+-    buffer_putnlflush(fd_out->w);
+-
+   if(!d.s)
+     return builtin_error(argv, (char*)path);
+ 
+@@ -655,6 +651,10 @@ ls_dir(char* argv[], const char* path, int header, int sep, const struct ls_anc*
+     return builtin_error(argv, (char*)path);
+   }
+ 
++  /* GNU ls: a subdirectory that cannot be read gets no blank line and no header */
++  if(sep)
++    buffer_putnlflush(fd_out->w);
++
+   if(header) {
+     buffer_puts(fd_out->w, path);
+     buffer_putc(fd_out->w, ':');
+diff --git a/tests/builtin-ls.sh b/tests/builtin-ls.sh
+index f14a4012..01d829a3 100644
+--- a/tests/builtin-ls.sh
++++ b/tests/builtin-ls.sh
+@@ -77,7 +77,7 @@ if ! test -r ur/locked; then
+   ls -R ur >/dev/null 2>&1
+   assert_equal "1" "$?" "-R with an unreadable subdirectory fails"
+   X=$(ls -R ur 2>/dev/null | tr '\n' ' ')
+-  assert_equal "ur: locked ok   ur/ok: f " "$X" "-R with an unreadable subdirectory lists the others"
++  assert_equal "ur: locked ok  ur/ok: f " "$X" "-R with an unreadable subdirectory lists the others"
+   chmod 755 ur/locked
+ fi
+ 

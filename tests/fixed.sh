@@ -2984,12 +2984,13 @@ X135C=$(true & wait; echo done)
 assert_equal "done" "$X135C" "backgrounding an external program must not print a job-start banner in a non-interactive shell (exec_program's path)"
 
 if [ -n "$SHISH_SELF" ] && [ -x "$SHISH_SELF" ]; then
-  X135D=$("$SHISH_SELF" -mc 'sleep 0.1 & wait' 2>&1)
+  X135D=$("$SHISH_SELF" -imc 'sleep 0.1 & wait' 2>&1 </dev/null)
   case $X135D in
     "[1] "*) X135D_MATCHED=yes ;;
     *) X135D_MATCHED=no ;;
   esac
-  assert_equal "yes" "$X135D_MATCHED" "the job-start banner must still print when monitor mode is actually on (-m)"
+  assert_equal "yes" "$X135D_MATCHED" "the job-start banner must still print in an interactive shell with monitor mode (-i -m)"
+  assert_equal "" "$("$SHISH_SELF" -mc 'sleep 0.1 & wait' 2>&1)" "a -m script prints no job-start banner, like bash"
 fi
 
 ## fixes/136 (src/expand/expand_param.c): "${a=$x} ${b=$x} ${c=$x}" inside
@@ -5546,7 +5547,7 @@ if [ -d "$RD" ]; then
     echo in0 >in0
     printf '%s\n' "$(cat f1)" "$(cat f2)" "$(cat f3)" >out
     "$SHISH_SELF" -c 'HOME=$PWD; cat <~/in0; echo t >~/f4; cat f4' >>out
-    "$SHISH_SELF" -C -c 'echo foo >nc; echo boo >nc 2>/dev/null; echo st=$?; echo p >|nc; cat nc; echo n >/dev/null' >>out 2>&1
+    "$SHISH_SELF" -C -c 'echo foo >nc; { echo boo >nc; } 2>/dev/null; echo st=$?; echo p >|nc; cat nc; echo n >/dev/null' >>out 2>&1
     "$SHISH_SELF" -c 'echo x >&- 2>/dev/null; echo w=$?; echo y >/dev/full 2>/dev/null; echo w=$?' >>out
     "$SHISH_SELF" -c 'cat 3<<EOT <&3
 h3
@@ -5571,7 +5572,7 @@ w=1
 w=1
 h3
 h4
-a \"q\" \$HOME
+a \\\"q\\\" \$HOME
 []" "$(cat "$RD/out")" "redirection fixes: word>file, \\2>, ~, set -C, write errors, here-doc fds and backslashes, command-less redirect scope"
   rm -rf "$RD"
 fi
@@ -7077,10 +7078,11 @@ fi
 ## instead of blocking until the waited-for job exits (5s here).
 WT=$(
   trap "echo trapped" USR1
-  ( trap "exit" USR2; n=0; while [ $n -lt 5 ] && kill -s USR1 $$; do sleep 1; n=$((n+1)); done ) &
+  ( trap "exit" USR2; n=0; while [ $n -lt 5 ] && sleep 1 && kill -s USR1 $$; do n=$((n+1)); done ) &
   t0=$(date +%s)
   wait $!
   echo "rc=$? late=$(( $(date +%s) - t0 > 2 ))"
+  kill $! 2>/dev/null
 )
 assert_equal "trapped
 rc=138 late=0" "$WT" "wait returns as soon as a trap has run"
@@ -7151,7 +7153,7 @@ d/f
 2" "$R" "tar -cf FILE / -c -f FILE write the file, descend into directories, and -tf lists it"
 : >"$PT/e.tar"; echo junk >"$PT/j.tar"
 "$SHISH_SELF" -c "tar -tf '$PT/e.tar'" >/dev/null 2>&1
-assert_equal "1" "$?" "tar -tf on an empty file is status 1"
+assert_equal "2" "$?" "tar -tf on an empty file is status 2, like GNU tar"
 "$SHISH_SELF" -c "tar -xf '$PT/j.tar'" >/dev/null 2>&1
 assert_equal "2" "$?" "tar -xf on a garbage archive is status 2, like GNU tar"
 rm -rf "$PT"
@@ -7501,5 +7503,38 @@ rm -rf "$_t"
 
 ## ":" without BUILTIN_TRUE, and libm without awk/expr: configure-time fixes, checked by building with
 ## -DENABLE_MINIMAL_BUILTINS=ON (the switch itself is tested in tests/cmake-builtins.sh)
+
+## a fifo operand is opened once: a second open() loses what the writer sent to the first
+FF=${TMPDIR:-/tmp}/fixed-fifo.$$
+if have cat && mkfifo "$FF" 2>/dev/null; then
+  FN=0 FI=0
+  while [ $FI -lt 100 ]; do
+    (echo foo >"$FF" &)
+    [ "$(cat "$FF")" = foo ] && FN=$((FN + 1))
+    FI=$((FI + 1))
+  done
+  assert_equal "100" "$FN" "cat reads a fifo whose writer is already waiting"
+
+  if have xargs; then
+    (echo a b >"$FF" &)
+    assert_equal "got a b" "$(xargs -a "$FF" echo got)" "xargs -a reads its arguments from a fifo"
+  fi
+
+  rm -f "$FF"
+fi
+
+## "name ()" where the parentheses come out of an alias
+if [ -n "$SHISH_SELF" ] && have alias; then
+  AF=$("$SHISH_SELF" -c 'alias f="f " p="()"
+f p
+{ echo F; }
+f
+alias g="g( " q=")"
+g q
+{ echo G; }
+\g' 2>&1)
+  assert_equal "F
+G" "$AF" "an alias may supply the parentheses of a function definition"
+fi
 
 summary

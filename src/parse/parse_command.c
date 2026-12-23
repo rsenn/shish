@@ -57,7 +57,14 @@ parse_command(struct parser* p, int tempflags) {
 
           parse_skip(p);
           p->pushback++;
-          return parse_function(p);
+          parse_gettok(p, P_DEFAULT);
+
+          {
+            union node* word = p->tree;
+
+            p->tree = p->node = NULL;
+            return parse_function(p, word);
+          }
         }
       }
 
@@ -66,6 +73,11 @@ parse_command(struct parser* p, int tempflags) {
     case T_ASSIGN:
       p->pushback++;
       command = parse_simple_command(p);
+
+      /* its redirections belong to the body, parse_function() has read them */
+      if(command && command->id == N_FUNCTION)
+        return command;
+
       break;
 
     /* it wasn't a compound command, return now */

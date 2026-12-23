@@ -88,6 +88,8 @@ Checked 2026-10-17 against `v0.10.0` (36 commits, 531 files); the procedure is t
   v0.10.0 as well; the section 1 table does not list it), the `*3/*4/*7/*8` signal files and `kill4-p`/`bg-p` need a terminal.
 - Timing-dependent, not regressions: `param-p:452` and `grouping-p:34` fail in the Release dev build but pass in a
   `MinSizeRel` build and at v0.10.0; run them alone before judging.
+- Update 2026-12-23: `tests/fixed.sh` passes, and so do `alias-p:430` and `grouping-p`; the known `posix` failures are
+  `alias-p:576`, `input-p:89` and the intentional two.
 - Known gaps carried over: `fc`, vi mode switch, `set -b`, `+=`, `<(...)`, `ls -l` column widths (`BUGS`).
 
 **What is new since 0.10** (for the notes; each is in `git log`, `fixes/405-407` or `doc/`)

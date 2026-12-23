@@ -77,7 +77,7 @@ if ! test -r ur/locked; then
   ls -R ur >/dev/null 2>&1
   assert_equal "1" "$?" "-R with an unreadable subdirectory fails"
   X=$(ls -R ur 2>/dev/null | tr '\n' ' ')
-  assert_equal "ur: locked ok   ur/ok: f " "$X" "-R with an unreadable subdirectory lists the others"
+  assert_equal "ur: locked ok  ur/ok: f " "$X" "-R with an unreadable subdirectory lists the others"
   chmod 755 ur/locked
 fi
 

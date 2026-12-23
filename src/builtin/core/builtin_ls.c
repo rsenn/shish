@@ -643,10 +643,6 @@ ls_dir(char* argv[], const char* path, int header, int sep, const struct ls_anc*
     }
   }
 
-  /* the blank line between sections goes out even when the subdirectory itself cannot be read */
-  if(sep)
-    buffer_putnlflush(fd_out->w);
-
   if(!d.s)
     return builtin_error(argv, (char*)path);
 
@@ -654,6 +650,10 @@ ls_dir(char* argv[], const char* path, int header, int sep, const struct ls_anc*
     arena_rewind(&ls_a, pos);
     return builtin_error(argv, (char*)path);
   }
+
+  /* GNU ls: a subdirectory that cannot be read gets no blank line and no header */
+  if(sep)
+    buffer_putnlflush(fd_out->w);
 
   if(header) {
     buffer_puts(fd_out->w, path);

@@ -61,14 +61,14 @@
   sh tests/run-tst.sh "$PWD/build/x86_64-linux-gnu/shish" tests/posix sigterm1-p.tst
   ```
 
-- alias-substitution-remaining-cases: alias substitution now happens in
-  `parse_gettok()` (`alias-p.tst` 62/65). Still open:
-  - `:430` an alias that expands to `()` after a function name
-    (`alias f='f ' p='()'; f p`): the `name (` test in
-    `parse_command.c` looks at the raw next character, not at aliases.
-  - `:576` a command substitution is parsed when it is expanded, not when
-    the enclosing function is defined, so an alias set in the function
-    body is not seen by `$(...)` parsed earlier.
+- alias-substitution-in-command-substitution: `alias-p.tst:576`. A command substitution is
+  parsed when the enclosing function is defined, not when it is expanded, so an alias set in
+  the function body is not seen by `$(...)`.
+
+  **Repro:**
+  ```sh
+  alias e=:; f() { alias e=echo; echo "$(e ok)"; }; f    # "e: No such file or directory"
+  ```
 
 - input-not-read-line-wise: `$(...)` is parsed whole before it runs, so an alias defined
   on one line of the substitution is not seen on the next (`input-p.tst:89`, 10/11;
@@ -77,18 +77,6 @@
   **Repro:**
   ```sh
   sh tests/run-tst.sh "$PWD/build/x86_64-linux-gnu/shish" tests/posix input-p.tst
-  ```
-
-- grouping-p-tst-flaky: `grouping-p.tst:34` ("subshell ending with
-  asynchronous list", `(echo foo >fifo1&); cat fifo1`) fails
-  intermittently (2 of 12 runs, `grouping-p.tst: 11/12 passed`): some race
-  between the subshell's background writer and the FIFO read that follows
-  it, not yet root-caused.
-
-  **Repro:**
-  ```sh
-  # run several times; fails intermittently, not on every run
-  sh tests/run-tst.sh build/x86_64-linux-gnu/shish tests/posix grouping-p.tst
   ```
 
 - job-control-real-terminal-hangs-vs-kill-driven-ok: with a real pty
@@ -118,22 +106,6 @@
   **Repro:**
   ```sh
   set -o vi; set -o | grep '^vi'   # "on", but the line editor is the same
-  ```
-
-- fixed-sh-remaining-failures-after-sigchld-fix: `tests/fixed.sh` fails 5
-  assertions (builds with every builtin), none reproducible standalone: each
-  command works run alone and fails only at its position deep in the script, so
-  something earlier in the run leaves state behind that affects it. The failing
-  ones: `bg` on a job that was never stopped, `shformat` re-emitting a backquote
-  substitution wrong (nested and plain), the job-start banner with `-m`, and a
-  group of redirection fixes. (A subshell pipeline duplicating a following
-  command, `cmd & echo after` duplicating "after", and `times` producing more
-  than 2 lines passed again once `wc` stopped padding a lone count.) Not
-  bisected to the earlier test.
-
-  **Repro:**
-  ```sh
-  ./build/x86_64-linux-gnu/shish tests/fixed.sh 2>&1 | grep FAIL
   ```
 
 - glob-of-expansion-results-conservative: pathname expansion of an unquoted `$x`/`$(cmd)` is
@@ -201,7 +173,6 @@
   echo a | { exit 3; }; echo no                    # ends the shell
 - memory grows with every function call made inside a subshell:
   i=0; while [ $i -lt 20000 ]; do i=$((i+1)); (f() { :; }; f); done   # ~12 MB, 2.5 MB without f
-- tests/posix/grouping-p.tst:75 (brace grouping ending with asynchronous list) fails now and then
 - awk with only END rules reads no input:
   printf 'a\nb\n' | awk 'END{print NR}'            # empty (POSIX: 2)
 - a chained sed never ends on endless input, its first step consumes everything:
@@ -215,7 +186,10 @@
 - autotools: a parallel "make -j8" sometimes fails on src/libshell.a ("ar: bad value", ".libdep Error 1"):
   ./configure && make -j8                          # about 1 in 3 clean builds; plain "make" works
 
-- wait-trap-test-flaky: the `tests/fixed.sh` case "wait returns as soon as a trap has run" fails in
-  some runs (2 of 3 on 2026-12-23, x86_64 MinSizeRel). Cause not investigated.
+- script-from-fifo-reads-nothing: `fd_mmap()` maps a fifo as an empty file, so a script or a
+  "." file that is a fifo runs nothing and returns 0 (bash and dash run it).
 
-  **Repro:** `build/x86_64-linux-gnu/shish tests/fixed.sh 2>&1 | grep 'trap has run'`
+  **Repro:**
+  ```sh
+  mkfifo f; (echo 'echo hi' >f &); shish f    # no output; also: shish -c '. ./f'
+  ```

@@ -1,0 +1,114 @@
+diff --git a/src/parse.h b/src/parse.h
+index ad8f4367..1c98a241 100644
+--- a/src/parse.h
++++ b/src/parse.h
+@@ -334,7 +334,7 @@ union node* parse_case(struct parser* p);
+ union node* parse_command(struct parser* p, int tempflags);
+ union node* parse_compound_list(struct parser* p, enum tok_flag end_tok);
+ union node* parse_for(struct parser* p);
+-union node* parse_function(struct parser* p);
++union node* parse_function(struct parser* p, union node* word);
+ union node* parse_getarg(struct parser* p);
+ union node* parse_grouping(struct parser* p, int tempflags);
+ union node* parse_if(struct parser* p);
+diff --git a/src/parse/parse_command.c b/src/parse/parse_command.c
+index 733b6648..08b9cb89 100644
+--- a/src/parse/parse_command.c
++++ b/src/parse/parse_command.c
+@@ -57,7 +57,14 @@ parse_command(struct parser* p, int tempflags) {
+ 
+           parse_skip(p);
+           p->pushback++;
+-          return parse_function(p);
++          parse_gettok(p, P_DEFAULT);
++
++          {
++            union node* word = p->tree;
++
++            p->tree = p->node = NULL;
++            return parse_function(p, word);
++          }
+         }
+       }
+ 
+@@ -66,6 +73,11 @@ parse_command(struct parser* p, int tempflags) {
+     case T_ASSIGN:
+       p->pushback++;
+       command = parse_simple_command(p);
++
++      /* its redirections belong to the body, parse_function() has read them */
++      if(command && command->id == N_FUNCTION)
++        return command;
++
+       break;
+ 
+     /* it wasn't a compound command, return now */
+diff --git a/src/parse/parse_function.c b/src/parse/parse_function.c
+index 11abcab7..90d64e03 100644
+--- a/src/parse/parse_function.c
++++ b/src/parse/parse_function.c
+@@ -16,9 +16,11 @@
+  * f() until ... done - until loop
+  * f() if ... fi     - if statement
+  * f() case ... esac - case statement
++ *
++ * word is the N_ARGSTR holding the name; it is freed here.
+  * ----------------------------------------------------------------------- */
+ union node*
+-parse_function(struct parser* p) {
++parse_function(struct parser* p, union node* word) {
+   enum tok_flag tok;
+   union node* node;
+   struct location loc;
+@@ -26,15 +28,12 @@ parse_function(struct parser* p) {
+ 
+   stralloc name;
+   stralloc_init(&name);
+-  tok = parse_gettok(p, P_DEFAULT);
+-  argstr = &p->tree->nargstr;
++  argstr = &word->nargstr;
+   loc = argstr->loc;
+   stralloc_copy(&name, &argstr->stra);
+ 
+   /* the name word is only needed as text from here on */
+-  tree_free(p->tree);
+-  p->tree = NULL;
+-  p->node = NULL;
++  tree_free(word);
+ 
+   node = tree_newnode(N_FUNCTION);
+   stralloc_nul(&name);
+diff --git a/src/parse/parse_simple_command.c b/src/parse/parse_simple_command.c
+index 0a1c1d5b..1ff24afa 100644
+--- a/src/parse/parse_simple_command.c
++++ b/src/parse/parse_simple_command.c
+@@ -1,3 +1,4 @@
++#include "../expand.h"
+ #include "../parse.h"
+ #include "../trace.h"
+ #include "../tree.h"
+@@ -46,6 +47,24 @@ parse_simple_command(struct parser* p) {
+         tree_move(p->tree, rptr);
+         break;
+ 
++      /* "name (" whose parenthesis only an alias produced: parse_command() saw none */
++      case T_LP:
++        if(args && !args->next && !vars && !rdir && args->narg.list && args->narg.list->id == N_ARGSTR && !args->narg.list->next &&
++           !(args->narg.list->nargstr.flag & (S_TABLE | S_ESCAPED))) {
++          union node* word = args->narg.list;
++
++          p->flags &= ~(P_NOKEYWD | P_NOASSIGN);
++
++          if(!(parse_gettok(p, P_DEFAULT) & T_RP)) {
++            tree_free(args);
++            return NULL;
++          }
++
++          args->narg.list = NULL;
++          tree_free(args);
++          return parse_function(p, word);
++        }
++
+         /* end of command */
+       default: {
+         p->pushback++;

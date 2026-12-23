@@ -16,9 +16,11 @@
  * f() until ... done - until loop
  * f() if ... fi     - if statement
  * f() case ... esac - case statement
+ *
+ * word is the N_ARGSTR holding the name; it is freed here.
  * ----------------------------------------------------------------------- */
 union node*
-parse_function(struct parser* p) {
+parse_function(struct parser* p, union node* word) {
   enum tok_flag tok;
   union node* node;
   struct location loc;
@@ -26,15 +28,12 @@ parse_function(struct parser* p) {
 
   stralloc name;
   stralloc_init(&name);
-  tok = parse_gettok(p, P_DEFAULT);
-  argstr = &p->tree->nargstr;
+  argstr = &word->nargstr;
   loc = argstr->loc;
   stralloc_copy(&name, &argstr->stra);
 
   /* the name word is only needed as text from here on */
-  tree_free(p->tree);
-  p->tree = NULL;
-  p->node = NULL;
+  tree_free(word);
 
   node = tree_newnode(N_FUNCTION);
   stralloc_nul(&name);

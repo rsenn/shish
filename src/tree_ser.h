@@ -37,8 +37,9 @@ enum tree_ser_err {
 int tree_serialize(buffer*, const union node* root, unsigned int flags, int* err);
 
 /* Deserialize into the arena; the blob is not referenced afterwards. The tree is
- * freed with the arena, never with tree_free().
+ * freed with the arena, never with tree_free(). The blob starts at the buffer's
+ * cursor and ends at its fill; the buffer itself is left as it was.
  * Returns root node (or NULL on empty/error; check *err if provided). */
-union node* tree_deserialize(arena*, strview, int* err);
+union node* tree_deserialize(arena*, buffer*, int* err);
 
 #endif /* TREE_SER_H */

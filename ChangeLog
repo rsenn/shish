@@ -1,4 +1,14 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * src/filter/filter_open_file.c, src/builtin/extra/builtin_xargs.c: open a file once; "cat fifo" lost what
+     a waiting writer sent (grouping-p.tst hung or failed), "xargs -a fifo" read nothing.
+   * src/builtin/core/builtin_ls.c, tests/builtin-ls.sh: "ls -R" adds no second blank line for an unreadable
+     subdirectory, as GNU ls.
+   * src/parse: an alias may supply the "()" of a function definition (alias-p.tst:430).
+   * tests/fixed.sh: tests for these; the redirection, -m banner and empty-tar expectations now match bash
+     and GNU tar, and the wait/trap case no longer races.
+   * src/tree/tree_deserialize.c, src/tree_ser.h, tests/lib/tree_serialize_test.c: tree_deserialize() takes the
+     blob as a buffer*.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * src/tree/tree_serialize.c: rewritten to write children before their parent, so it needs no pointer
      fix-ups; write errors were inverted, pointers were corrupt, A_PAREN and N_ASSIGN were misread.
    * src/tree/tree_deserialize.c, src/tree_ser.h: A_PAREN, N_ASSIGN, strings NUL-terminated in the arena,
@@ -13,6 +23,8 @@
    * BUGS: a flaky wait/trap test.
    * src/tree/tree_deserialize.c: the input is a buffer read with buffer_getuleb128/buffer_getsleb128, not a
      strview and a position; the cursor is saved and restored around each node.
+   * src/tree_ser.h, src/tree/tree_deserialize.c, tests/lib/tree_serialize_test.c: tree_deserialize() takes a
+     buffer* (the blob starts at its cursor) instead of a strview.
 2026-12-22  Roman Senn  <roman.l.senn@gmail.com>
    * src/tree/tree_deserialize.c, src/tree_ser.h: allocate from lib/arena instead of src/tree_arena.h.
    * CMakeLists.txt: the reactor is built without LTO, which broke its setjmp.

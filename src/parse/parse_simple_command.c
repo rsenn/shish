@@ -1,3 +1,4 @@
+#include "../expand.h"
 #include "../parse.h"
 #include "../trace.h"
 #include "../tree.h"
@@ -45,6 +46,24 @@ parse_simple_command(struct parser* p) {
       case T_REDIR:
         tree_move(p->tree, rptr);
         break;
+
+      /* "name (" whose parenthesis only an alias produced: parse_command() saw none */
+      case T_LP:
+        if(args && !args->next && !vars && !rdir && args->narg.list && args->narg.list->id == N_ARGSTR && !args->narg.list->next &&
+           !(args->narg.list->nargstr.flag & (S_TABLE | S_ESCAPED))) {
+          union node* word = args->narg.list;
+
+          p->flags &= ~(P_NOKEYWD | P_NOASSIGN);
+
+          if(!(parse_gettok(p, P_DEFAULT) & T_RP)) {
+            tree_free(args);
+            return NULL;
+          }
+
+          args->narg.list = NULL;
+          tree_free(args);
+          return parse_function(p, word);
+        }
 
         /* end of command */
       default: {

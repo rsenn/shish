@@ -81,6 +81,14 @@ pack(stralloc* sa, const union node* tree, unsigned int flags) {
   return tree_serialize(&b, tree, flags, &err) && err == TREE_SER_OK;
 }
 
+static union node*
+load(arena* a, const char* x, size_t len, int* err) {
+  buffer b;
+
+  buffer_frombuf(&b, x, len);
+  return tree_deserialize(a, &b, err);
+}
+
 static const char* script = "v=1 w=\"a $v ${v:-b} ${#v} ${v##*/}\" cmd -x 'q u' $(date) `id` >out 2>&1 <in &\n"
                             "a | b | c && d || ! e; time -p f\n"
                             "( g ); { h; } 2>/dev/null\n"
@@ -114,7 +122,7 @@ main(void) {
     union node* copy;
 
     check(pack(&blob, tree, flags), "tree serializes");
-    check((copy = tree_deserialize(&a, (strview){blob.s, blob.len}, &err)) && err == TREE_SER_OK, "blob deserializes");
+    check((copy = load(&a, blob.s, blob.len, &err)) && err == TREE_SER_OK, "blob deserializes");
 
     if(!copy)
       continue;
@@ -128,12 +136,12 @@ main(void) {
     arena_reset(&a);
   }
 
-  check(pack(&blob, 0, 0) && !tree_deserialize(&a, (strview){blob.s, blob.len}, &err) && err == TREE_SER_OK, "an empty tree stays empty");
+  check(pack(&blob, 0, 0) && !load(&a, blob.s, blob.len, &err) && err == TREE_SER_OK, "an empty tree stays empty");
 
   pack(&blob, tree, 0);
 
   for(i = 1; i < blob.len; i++) {
-    if(tree_deserialize(&a, (strview){blob.s, i}, &err) || err == TREE_SER_OK)
+    if(load(&a, blob.s, i, &err) || err == TREE_SER_OK)
       ok = 0;
 
     arena_reset(&a);
@@ -148,7 +156,7 @@ main(void) {
 
     for(j = 0; j < sizeof(bits); j++) {
       blob.s[i] ^= bits[j];
-      tree_deserialize(&a, (strview){blob.s, blob.len}, &err);
+      load(&a, blob.s, blob.len, &err);
       blob.s[i] ^= bits[j];
       arena_reset(&a);
     }

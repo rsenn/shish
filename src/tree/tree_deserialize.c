@@ -519,13 +519,16 @@ read_node(serialization* ser, uint64 biased_off) {
 
 /* entry point: parses header + atom table, then materializes AST in arena a. */
 union node*
-tree_deserialize(arena* a, strview v, int* err) {
+tree_deserialize(arena* a, buffer* b, int* err) {
   serialization ser = {{0}, a, NULL, 0, NULL, 0, 0, TREE_SER_OK};
   uint64 root_off = 0, atom_count = 0;
   union node* root = NULL;
-  size_t blob_len = v.len;
+  size_t blob_len = buffer_LEN(b);
 
-  buffer_frombuf(&ser.in, v.str, v.len);
+  ser.in = *b;
+  ser.in.x = buffer_PEEK(b);
+  ser.in.p = 0;
+  ser.in.n = blob_len;
 
   if(blob_len == 0) {
     if(err)

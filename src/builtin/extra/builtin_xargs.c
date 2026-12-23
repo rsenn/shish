@@ -366,16 +366,15 @@ builtin_xargs(int argc, char* argv[]) {
   } else {
     inbuf = &inb;
 
-    if(buffer_mmapread(inbuf, input_file)) {
-      int rfd;
+    int rfd;
 
-      if((rfd = open_read(input_file)) == -1) {
-        builtin_error(argv, input_file);
-        return 127;
-      }
-
-      buffer_init(inbuf, &buffer_op_read, rfd, rbuf, sizeof(rbuf));
+    /* no mmap: the file may be a fifo */
+    if((rfd = open_read(input_file)) == -1) {
+      builtin_error(argv, input_file);
+      return 127;
     }
+
+    buffer_init(inbuf, &buffer_op_read, rfd, rbuf, sizeof(rbuf));
   }
 
   struct xargs_in in = {inbuf, -1};
