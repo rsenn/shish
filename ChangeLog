@@ -1,4 +1,6 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * cfg-cmake.sh: a long comment in front of every function: target, toolchain, layout, build dir, quirks.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * tools/shast-printer.js: keep the backslash of a "$" at the end of a string and of what backquotes take
      away, and add none before a literal quote in "${a+...}"; a printed configure script failed.
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
