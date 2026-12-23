@@ -1,3 +1,7 @@
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/shast.js, tools/shast-json.js, tests/binary-ast.sh: shast.js -w 0 writes one line with a space between the
+     tokens; only -m minifies.
+
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * src/sh/sh_splice.c, tests/lib/splice_test.c removed, with struct sh_edit in harness.h and the build lines that
      named them: nothing called sh_splice().

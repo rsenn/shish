@@ -13,7 +13,7 @@
  *   -P      leave the positions out of the binary AST
  *   -I      strings inline in the binary AST, no atom table
  *   -T      write a stream: one blob per command, run as it arrives (implies -b)
- *   -m      minified JSON output      -w N   indent width (default 2)
+ *   -m      minified JSON output      -w N   indent width (default 2), 0: one line
  *   -o FILE write to FILE instead of stdout
  *
  * The input kind is told by the magic: without a mode option a binary AST
@@ -117,7 +117,8 @@ Binary output:
 
 JSON output:
   -m          Minified, on one line.
-  -w N        Indent by N spaces (default 2).
+  -w N        Indent by N spaces (default 2). With 0 everything is on one
+              line, still with a space between the tokens.
 
 Other:
   -o FILE     Write to FILE instead of standard output.
@@ -239,7 +240,7 @@ function main(args) {
       case '-P': strip = true; break;
       case '-I': inline = true; break;
       case '-T': mode = 'b', stream = true; break;
-      case '-m': indent = 0; break;
+      case '-m': indent = null; break;
       case '-w': indent = +args[++i]; break;
       case '-o': outFile = args[++i]; break;
       case '--color': color = true; break;

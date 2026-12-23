@@ -55,6 +55,7 @@ function parseText(text, { json5, jsonl } = {}) {
 }
 
 /* indent 0: one line */
-const stringify = (tree, indent) => JSON.stringify(tree, null, indent || undefined);
+const stringify = (tree, indent) =>
+  indent === 0 ? JSON.stringify(tree, null, 1).replace(/\n */g, ' ') : JSON.stringify(tree, null, indent ?? undefined);
 
 export { parseText, stringify };

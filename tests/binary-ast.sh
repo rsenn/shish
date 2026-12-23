@@ -280,6 +280,9 @@ __EOF__
   "$SHPARSE" -m "$W/s.sh" | "$JS" "$SHAST" -T -o "$W/tl.ast"
   assert_equal "$want" "$("$SH" "$W/tl.ast" 2>&1)" "shish runs a stream shast.js wrote with positions"
   assert_equal "$("$JS" "$SHAST" -j -m "$W/t.ast")" "$("$JS" "$SHAST" -j -m "$W/tl.ast")" "shast.js -T then -j gives the tree back"
+  assert_equal 1 "$("$JS" "$SHAST" -j -w 0 "$W/t.ast" | wc -l)" "shast.js -w 0 writes one line"
+  assert_match "$("$JS" "$SHAST" -j -w 0 "$W/t.ast")" '*\"kind\": \"*' "shast.js -w 0 keeps the spaces"
+  assert_nomatch "$("$JS" "$SHAST" -j -m "$W/t.ast")" '*\"kind\": \"*' "shast.js -m has none"
 
   ## a string and a blob longer than a JavaScript call takes arguments
   awk 'BEGIN { printf "x=\047"; for(i = 0; i < 200000; i++) printf "a"; print "\047; echo ${#x}" }' >"$W/long.sh"
