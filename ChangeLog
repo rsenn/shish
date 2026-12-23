@@ -1,4 +1,12 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/shast-lib.js, shast.js: print() writes a tree as shell source, with hooks (shast.js -s); in the
+     dump, --source shows parameter expansions that way, --number-branches numbers sibling nodes,
+     --node-names shows the enum kind names and --show-flags is the long name of -f. -d has a softer colour
+     scheme with contrasting byte colours, shows a member list as its count, and shows offsets only where a
+     frame starts and record flags only with -f or -k. Shorter --help.
+   * src/tree/tree_serialize.c, tree_deserialize.c, tools/shast-lib.js: a word or assignment record of a
+     binary AST has no flag field, it was always 0.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * src/tree_ser.h, src/tree/tree_serialize.c, tree_deserialize.c, tools/shast-lib.js: in a binary AST kind and
      flags of a record are one number, the flag bits ordered by frequency; the word of a parameter expansion or
      redirect (flag has_word) and of a case, the pats of its items, the pipeline of a "!" or "time" and the

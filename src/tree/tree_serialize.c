@@ -137,8 +137,8 @@ word(serialization* ser, const union node* n) {
     return;
   }
 
-  /* kind, flags, flag */
-  if(!header(ser, N_ARG, FLAG_WRAP) || !put(&ser->rec, 0))
+  /* kind, flags */
+  if(!header(ser, N_ARG, FLAG_WRAP))
     ser->err = TREE_SER_ERR_OOM;
 
   in_place(ser, n);
@@ -205,7 +205,7 @@ record(serialization* ser, const union node* n, int id) {
       break;
     case N_LIST: CHILD(n->nlist.rdir); break;
     case N_ARG:
-    case N_ASSIGN: NUMBER(n->narg.flag); break;
+    case N_ASSIGN: break; /* narg.flag: nothing sets it */
     case N_REDIR:
       NUMBER(n->nredir.flag);
       NUMBER(ZIGZAG(n->nredir.fdes));

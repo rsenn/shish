@@ -25,6 +25,13 @@ divide modulo exponent unary_minus unary_plus logical_not bitwise_not pre_decrem
 pre_increment post_decrement post_increment assign add_assign sub_assign mul_assign div_assign
 mod_assign shl_assign shr_assign and_assign xor_assign or_assign`.split(/\s+/);
 
+const NODE_NAMES=`N_SIMPLECMD N_PIPELINE N_AND N_OR N_NOT N_TIME N_LIST N_SUBSHELL N_BRACEGROUP 
+N_FOR N_CASE N_CASENODE N_IF N_WHILE N_UNTIL N_FUNCTION N_ARG N_ASSIGN N_REDIR N_ARGSTR N_ARGCMD
+N_ARGPARAM N_ARGARITH A_NUM A_PAREN A_TERNARY A_OR A_AND A_BITOR A_BITXOR A_BITAND A_EQ A_NE
+A_LT A_GT A_GE A_LE A_SHL A_SHR A_ADD A_SUB A_MUL A_DIV A_MOD A_EXP A_UNARYMINUS A_UNARYPLUS
+A_NOT A_BNOT A_PREDECR A_PREINCR A_POSTDECR A_POSTINCR A_VASSIGN A_VADD A_VSUB A_VMUL A_VDIV
+A_VMOD A_VSHL A_VSHR A_VBITAND A_VBITXOR`.split(/\s+/g)
+
 const N_ARG = KINDS.indexOf('word');
 
 /* flag bits of a node record (NODE_F_* in src/tree_ser.h) */
@@ -73,8 +80,8 @@ const SCHEMA = {
   until_clause: { f: [L('rdir'), B('test'), I('cmds', 1)] },
   function_definition: { f: [S('name', F_HAS_NAME), I('body', 1)], loc: 1 },
   list: { f: [L('rdir'), I('cmds', 1)] },
-  word: { f: [U('flag', 1, 1), I('list')] },
-  assignment: { f: [U('flag', 1, 1), I('list')] },
+  word: { f: [I('list')] },
+  assignment: { f: [I('list')] },
   redirect: { f: [U('flag'), Z('fdes'), { t: 'N', k: 'word', inline: 1, array: 1, bit: F_HAS_WORD, always: 1, parts: 1 }, { t: '0', k: '_' }, L('delim')] },
   string: { f: [U('flag', 1), S('stra')], loc: 1 },
   parameter_expansion: { f: [U('flag', 1), S('name', F_HAS_NAME), { t: 'N', k: 'word', inline: 1, array: 1, bit: F_HAS_WORD, nul: 1 }, Z('numb')], loc: 1 },
@@ -311,7 +318,7 @@ const cmp = (a, b) => {
 /* kinds whose JSON always carries "bgnd", as the writer prints it */
 const BGND = new Set(['simple_command', 'pipeline', 'and', 'or', 'case_clause', 'if_clause', 'while_clause', 'until_clause']);
 
-function toJSON(bytes) {
+function toJSON(bytes, at) {
   const origin = MAGIC.length;
   let p = origin;
 
@@ -450,6 +457,12 @@ function toJSON(bytes) {
     return l.length == 1 ? l : l.filter((c, i) => !hidden(c, i));
   };
 
+  /* at: only the record at that offset */
+  if(at !== undefined) {
+    p = at;
+    return node();
+  }
+
   return chain(list(rootOff));
 }
 
@@ -463,29 +476,301 @@ const SHORT_ORDER = ['word', 'wrap', 'name', 'varn', 'loc', 'in', 'posix', 'bgnd
 /* the kind column of a record, as wide as the longest name */
 const KIND_WIDTH = Math.max(...KINDS.map(k => k.length));
 
+/* the tree (the shape toJSON() returns and "shparse" prints) back to shell
+ * source, as src/tree/tree_cat.c does, one command a line.
+ *
+ *   hooks.token(text, role, node)  every piece of the output; role: keyword,
+ *                                  operator, redirect, quote, string,
+ *                                  expansion, name, number
+ *   hooks.node(node, next)         around a node, next() is its default text
+ *   hooks.newline(depth)           a line break; hooks.indent: one level */
+const ARITH = {
+  logical_or: '||', logical_and: '&&', bitwise_or: '|', bitwise_xor: '^', bitwise_and: '&', equal: '==', not_equal: '!=',
+  less_than: '<', greater_than: '>', greater_equal: '>=', less_equal: '<=', shift_left: '<<', shift_right: '>>', add: '+',
+  subtract: '-', multiply: '*', divide: '/', modulo: '%', exponent: '**', assign: '=', add_assign: '+=', sub_assign: '-=',
+  mul_assign: '*=', div_assign: '/=', mod_assign: '%=', shl_assign: '<<=', shr_assign: '>>=', and_assign: '&=',
+  xor_assign: '^=', or_assign: '|=',
+};
+const PREFIX = { unary_minus: '-', unary_plus: '+', logical_not: '!', bitwise_not: '~', pre_decrement: '--', pre_increment: '++' };
+const POSTFIX = { post_decrement: '--', post_increment: '++' };
+const VSUBST = ['-', '=', '?', '+', '%', '%%', '#', '##'];
+
+const flagsOf = n => parseInt(n?.flag ?? 0);
+const quoting = n => (n.kind == 'word' ? 0 : flagsOf(n) & 3);
+
+/* a here-document delimiter as the line that ends the body */
+const literal = parts => parts.map(p => (p.kind == 'word' ? literal(p.list ?? []) : (p.stra ?? '').replace(/\\(.)/gs, '$1'))).join('');
+
+function print(tree, hooks = {}) {
+  const indent = hooks.indent ?? '  ';
+  const token = hooks.token ?? (t => t);
+  const newline = hooks.newline ?? (depth => '\n' + indent.repeat(depth));
+  /* here-document bodies wait until the line they belong to ends */
+  let here = [], backquotes = 0, braced = 0;
+
+  const flush = () => here.splice(0).join('');
+  const line = depth => (here.length ? '\n' + flush() + newline(depth).replace(/^\n/, '') : newline(depth));
+
+  /* a malformed expression ("$((--))") leaves an operand out */
+  const node = (n, depth) => (!n ? '' : hooks.node ? hooks.node(n, () => emit(n, depth)) : emit(n, depth));
+
+  /* statements: each on a line of its own, or separated on one line */
+  /* not join(): a line break writes the here-documents waiting by then */
+  const block = (l, depth) => l.reduce((out, c, i) => out + (i ? line(depth) : '') + node(c, depth) + (c.bgnd ? token(' &', 'operator', c) : ''), '');
+  const inline = (l, depth) =>
+    l.map((c, i) => node(c, depth) + (c.bgnd ? token(' &', 'operator', c) : '') + (i + 1 < l.length ? (c.bgnd ? ' ' : token('; ', 'operator', c)) : '')).join('');
+  /* a list node stands for its statements */
+  const list = v => (Array.isArray(v) ? v : v ? [v] : []);
+  const statements = v => list(v).flatMap(c => (c.kind == 'list' && !c.rdir && !c.bgnd ? list(c.cmds) : [c]));
+  /* a condition and the keyword after it: "&" ends a statement as ";" does */
+  const condition = (v, then, depth, n) => {
+    const l = statements(v);
+
+    return inline(l, depth) + token(l[l.length - 1]?.bgnd ? ' ' : '; ', 'operator', n) + token(then, 'keyword', n);
+  };
+  /* "keyword\n  body\nend" */
+  const body = (cmds, depth) => line(depth + 1) + block(statements(cmds), depth + 1) + line(depth);
+
+  /* word parts, the quoted ones between their quotes */
+  const word = (parts, depth) => {
+    let out = '', open = 0;
+
+    for(let [i, p] of parts.entries()) {
+      const q = quoting(p), next = parts[i + 1];
+
+      /* "$R" before a name character needs its braces */
+      if(p.kind == 'parameter_expansion' && !(flagsOf(p) & 0xf0) && next?.kind == 'string' && quoting(next) == q && /^\w/.test(next.stra ?? '')) p = { ...p, braces: 1 };
+
+      if(q != open) {
+        if(open == 1 || open == 2) out += token(open == 1 ? '"' : "'", 'quote', p);
+        if(q == 1 || q == 2) out += token(q == 1 ? '"' : "'", 'quote', p);
+        open = q;
+      }
+
+      out += node(p, depth);
+    }
+
+    if(open == 1 || open == 2) out += token(open == 1 ? '"' : "'", 'quote', parts[parts.length - 1]);
+
+    return out;
+  };
+
+  const words = (l, depth, sep = ' ') => list(l).map(w => node(w, depth)).join(sep);
+  const redirects = (n, depth) => list(n.rdir).map(r => ' ' + node(r, depth)).join('');
+
+  const string = n => {
+    const table = flagsOf(n) & 3;
+    const s = n.stra ?? '';
+
+    if(table == 2) return s.replace(/\\(.)/gs, '$1');
+    if(table == 1) return s.replace(/\\(.)/gs, (m, c) => ('"$`\\'.includes(c) ? m : c)).replace(/(?<!\\)((?:\\\\)*)(["$`])/g, '$1\\$2');
+
+    /* "\if" is stored as "if" and the flag; a glob keeps its backslashes */
+    const escaped = (flagsOf(n) & 0x18000) == 0x8000 && !s.includes('\\') && /^[\w~#{-]/.test(s) && !/^\w+=/.test(s);
+
+    /* what was written as "\(" outside of quotes is stored bare */
+    /* between "${" and "}" blanks and operators are literal as they are */
+    return (escaped ? '\\' + s : s).replace(braced ? /\\.|["'`}]|\$(?=[\w({@*#?!$'"-])/gs : /\\.|["'`;&|<>() \t]|\$(?=[\w({@*#?!$'"-])/gs, m => (m.length > 1 ? m : '\\' + m));
+  };
+
+  const parameter = (n, depth) => {
+    const f = flagsOf(n), special = f & 0xf0, op = f & 0x0f00;
+    const name = special == 0x70 ? String(n.numb) : n.name;
+    const braces = n.word != null || f & 0x1000 || op || n.braces || (special == 0x70 && n.numb > 9);
+    const x = (t, role = 'expansion') => token(t, role, n);
+    let out = '';
+
+    if(!(f & 0x20000) || special || braces) out += x('$');
+    if(braces) out += x('{');
+    if(f & 0x1000) out += x('#');
+
+    out += x(name, 'name');
+
+    if(n.word != null || op) {
+      if(op == 0x0800) out += x(':');
+      else out += x((f & 0x2000 ? ':' : '') + VSUBST[op >> 8]);
+
+      const w = list(n.word);
+
+      /* a range is "offset:length", two words; anything else one */
+      braced++;
+      out += op == 0x0800 ? words(w, depth, x(':')) : word(w, depth);
+      braced--;
+    }
+
+    if(braces) out += x('}');
+
+    return out;
+  };
+
+  const redirect = (n, depth) => {
+    const f = n.flag, x = t => token(t, 'redirect', n);
+    let op = '';
+
+    if((f & 1 && n.fdes != 0) || (f & 2 && n.fdes != 1)) op += String(n.fdes);
+    if(f & 1) op += '<';
+    if(f & 2) op += '>';
+    if(f & 0x40) op += '>';
+    if(f & 8) op += '&';
+    if(f & 0x10) op += f & 0x20 ? '<-' : '<';
+
+    if(n.delim) {
+      const delim = list(n.delim);
+      const quoted = delim.map(p => (p.kind == 'word' ? word(p.list ?? [], depth) : quoting(p) ? word([p], depth) : node(p, depth))).join('');
+      const parts = list(n.word).flatMap(p => (p.kind == 'word' ? (p.list ?? []) : [p]));
+
+      if(n.word) {
+        /* unquoted delimiter: "$", "`" and "\" are live, literal ones need their backslash */
+        const live = !delim.flatMap(p => (p.kind == 'word' ? (p.list ?? []) : [p])).some(p => flagsOf(p) & 0x800f);
+        const text = parts.map(p => (p.kind == 'string' ? token(live ? (p.stra ?? '').replace(/[$`\\]/g, '\\$&') : (p.stra ?? ''), 'string', p) : node(p, depth))).join('');
+
+        here.push(text + literal(delim) + '\n');
+      }
+
+      return x(op) + quoted;
+    }
+
+    if(f & 0x80) op += '|';
+
+    return x(op) + word(list(n.word), depth);
+  };
+
+  const emit = (n, depth) => {
+    const k = t => token(t, 'keyword', n);
+    const o = t => token(t, 'operator', n);
+
+    switch(n.kind) {
+      case 'simple_command':
+        return [...list(n.vars), ...list(n.args), ...list(n.rdir)].map(c => node(c, depth)).join(' ');
+      case 'word':
+      case 'assignment': return word(list(n.list), depth);
+      case 'string': return token(string(n), 'string', n);
+      case 'redirect': return redirect(n, depth);
+      case 'parameter_expansion': return parameter(n, depth);
+      case 'command_substitution': {
+        const bq = flagsOf(n) & 0x40000 && !backquotes;
+
+        if(bq) backquotes++;
+
+        const before = here, outer = braced;
+
+        here = [];
+        braced = 0;
+
+        let inner = inline(list(n.list), depth);
+
+        if(here.length) inner += '\n' + flush();
+        here = before;
+        braced = outer;
+        if(bq) backquotes--;
+
+        const x = t => token(t, 'expansion', n);
+
+        return bq ? x('`') + inner + x('`') : x(inner.startsWith('(') ? '$( ' : '$(') + inner + x(')');
+      }
+      case 'arithmetic_expansion': return token('$((', 'expansion', n) + words(n.tree, depth, ', ') + token('))', 'expansion', n);
+      case 'number': return token((n.base == 8 ? '0' : n.base == 16 ? '0x' : '') + n.num.toString(n.base == 8 || n.base == 16 ? n.base : 10), 'number', n);
+      case 'paren_expr': return o('(') + words(n.tree, depth, ', ') + o(')');
+      case 'conditional_expr': return node(n.cond, depth) + o(' ? ') + node(n.ontrue, depth) + o(' : ') + node(n.onfalse, depth);
+      case 'pipeline': return list(n.cmds).map(c => node(c, depth)).join(o(' | '));
+      case 'and':
+      case 'or': return node(n.left, depth) + o(n.kind == 'and' ? ' && ' : ' || ') + node(n.right, depth);
+      case 'not': return k('! ') + inline(list(n.cmds), depth);
+      case 'time': return k(n.posix ? 'time -p ' : 'time ') + inline(list(n.cmds), depth);
+      case 'list': return inline(list(n.cmds), depth) + redirects(n, depth);
+      case 'subshell': {
+        const cmds = statements(n.cmds);
+        const inner = cmds.length == 1 && !cmds[0].bgnd ? node(cmds[0], depth + 1) + (here.length ? line(depth) : '') : body(cmds, depth);
+
+        return o(inner.startsWith('(') ? '( ' : '(') + inner + o(')') + redirects(n, depth);
+      }
+      case 'brace_group': return k('{') + body(n.cmds, depth) + k('}') + redirects(n, depth);
+      case 'function_definition': return token(n.name, 'name', n) + o('() ') + list(n.body).map(c => node(c, depth)).join(' ');
+      case 'for_clause': {
+        const args = list(n.args);
+        const items = args.length || n.has_in ? ' ' + k('in') + args.map(a => ' ' + node(a, depth)).join('') : '';
+
+        return k('for ') + token(n.varn, 'name', n) + items + o('; ') + k('do') + body(n.cmds, depth) + k('done') + redirects(n, depth);
+      }
+      case 'while_clause':
+      case 'until_clause':
+        return k(n.kind == 'while_clause' ? 'while ' : 'until ') + condition(n.test, 'do', depth, n) + body(n.cmds, depth) + k('done') + redirects(n, depth);
+      case 'if_clause': {
+        let out = k('if ') + condition(n.test, 'then', depth, n) + body(n.cmd0, depth);
+        let other = list(n.cmd1);
+
+        while(other.length == 1 && other[0].kind == 'if_clause' && !other[0].rdir && !other[0].bgnd) {
+          const e = other[0];
+
+          out += k('elif ') + condition(e.test, 'then', depth, n) + body(e.cmd0, depth);
+          other = list(e.cmd1);
+        }
+
+        if(other.length) out += k('else') + body(other, depth);
+
+        return out + k('fi') + redirects(n, depth);
+      }
+      case 'case_clause': {
+        const items = list(n.list)
+          .map(i => line(depth + 1) + node(i, depth + 1))
+          .join('');
+
+        return k('case ') + word(list(n.word).flatMap(w => (w.kind == 'word' ? list(w.list) : [w])), depth) + ' ' + k('in') + items + line(depth) + k('esac') + redirects(n, depth);
+      }
+      case 'case_item': {
+        const cmds = statements(n.cmds);
+
+        return words(n.pats, depth, o('|')) + o(')') + (cmds.length ? line(depth + 1) + block(cmds, depth + 1) : '') + line(depth + 1) + o(';;');
+      }
+    }
+
+    if(n.kind in ARITH) return node(n.left, depth) + o(` ${ARITH[n.kind]} `) + node(n.right, depth);
+
+    if(n.kind in PREFIX) {
+      const x = node(n.node, depth);
+
+      return o(PREFIX[n.kind]) + (x[0] == PREFIX[n.kind].slice(-1) ? ' ' : '') + x;
+    }
+
+    if(n.kind in POSTFIX) return node(n.node, depth) + o(POSTFIX[n.kind]);
+
+    throw new Error(`cannot print node kind '${n.kind}'`);
+  };
+
+  const roots = list(tree);
+  const out = block(roots, 0);
+
+  return here.length ? out + '\n' + flush() : out;
+}
+
 const hex = (v, w = 1) => v.toString(16).padStart(w, '0');
 
-/* ANSI colours: the fields of a record walk once round 12 saturated colours
- * of the xterm 256 palette, in steps of 5 so neighbours differ */
-const BOLD = '1', DIM = '90';
-/* a record's node name and the digits of its kind */
-const KIND = '38;5;239';
-/* the ".member[n]" label of a list */
-const MEMBER_LABEL = '38;5;234';
-/* the flags of a record and quoted strings have colours of their own */
-const FLAGS = '38;5;196', STRING = '38;5;220', NUMBER = '38;5;45';
+/* a mellow scheme on the xterm 256 palette, for a dark terminal:
+ *
+ *   structure  offsets, tree               greys, out of the way
+ *   members    ".list[n]"                  deep blue
+ *   names      commands / words and parts  bold blue / light grey
+ *   values     strings, flags, numbers     sand, rose, teal
+ *   positions  line : column, @offset      blue, light green, grey */
+const BOLD = '1', DIM = '38;5;242';
+const xterm = n => `38;5;${n}`;
+const OFFSET = xterm(242), TREE = xterm(240), MEMBER_LABEL = '38;2;32;120;160', REF = xterm(245);
+const COMMAND = `1;${xterm(111)}`, WORD = xterm(252);
+const FLAGS = xterm(174), STRING = xterm(180), NUMBER = xterm(116);
+const LINE = xterm(75), COLUMN = xterm(120);
+/* the bytes of a string: its length, and each character on a dark ground */
+const LENGTH = `${xterm(235)};48;5;139`, CHARACTER = `${xterm(180)};48;5;236`;
 /* a count, a value or line:column; @offsets and 0x.. are none */
 const DECIMAL = /^-?\d+(:\d+)?$/;
 const QUOTED = /"(?:\\.|[^"\\])*"/g;
-/* blue, yellow, crimson and friends */
-const HUES = [39, 226, 161, 46, 208, 129, 51, 196, 118, 201, 33, 214];
+/* the other fields of a record, so ordered that neighbouring bytes contrast:
+ * rose, orange, magenta, cyan, yellow, purple, white */
+const HUES = [174, 214, 207, 51, 226, 141, 255];
+const hue = i => xterm(HUES[i % HUES.length]);
 /* where "line:column" starts in a dump, counted from 1 */
 const LOC_COLUMN = 112;
-/* the bytes of a string: its length black on purple, each character yellow on dark grey */
-const LENGTH = '0;30;48;5;93', CHARACTER = '38;5;220;48;5;234';
-/* a position, in the bytes and as "line:column": line blue, column light green */
-const LINE = '38;5;39', COLUMN = '38;5;120';
-const hue = i => `38;5;${HUES[(i * 5) % HUES.length]}`;
+/* the longest rendering of opts.source */
+const SOURCE_WIDTH = 60;
 
 /* names of the .flag bits: R_* (src/redir.h) and S_* (src/expand.h) */
 const R_NAMES = ['IN', 'OUT', 'OPEN', 'DUP', 'HERE', 'STRIP', 'APPEND', 'CLOBBER', 'NOW'];
@@ -519,17 +804,16 @@ const MEMBER = { not: { cmds: 'pipeline' }, time: { cmds: 'pipeline' }, paren_ex
 
 /* the kinds of a word and its parts: they take the colour of what owns them */
 const WORDY = new Set(['word', 'assignment', 'string', 'parameter_expansion', 'command_substitution', 'arithmetic_expansion']);
-/* one bold rainbow colour per other kind (they repeat among the arithmetic operators) */
-const RAINBOW = [39, 208, 46, 161, 226, 129, 51, 202, 118, 201, 33, 214, 49, 196, 99, 190, 45, 205, 82, 220, 27, 165, 87, 166, 154, 135];
-const OWNERS = KINDS.filter(k => !WORDY.has(k));
-const kindColor = kind => `1;38;5;${RAINBOW[(OWNERS.indexOf(kind) * 7) % RAINBOW.length]}`;
-
 /* an objdump-like listing: offset from the start of the blob, the bytes of
  * one frame (the magic, the root field, the atom table, then each list
  * count and node record), and what the frame means. A list is shown as the
  * union node member holding it (.cmds[2]), a reference as @offset of one.
  *
- *   opts.keys   every value as key=value
+ *   opts.keys   every value as key=value, lists as .member[n] not "(n)"
+ *   opts.flags  the flags of each record, "name,loc"
+ *   opts.source  a parameter_expansion as shell text in place of its fields
+ *   opts.numberBranches  "─1─" before each of several items of a list
+ *   opts.nodeNames  N_SIMPLECMD (enum kind) for simple_command
  *   otherwise   .flag bits by name, strings bare, "line:column @offset"
  *   opts.color  the bytes of a field and its text get the same colour */
 function dump(bytes, opts = {}) {
@@ -537,7 +821,7 @@ function dump(bytes, opts = {}) {
    * the names, and which record of which list each list belongs to */
   const labels = new Map(), owners = new Map();
 
-  listing(bytes, {}, labels, owners);
+  listing(bytes, { numberBranches: opts.numberBranches }, labels, owners);
   return listing(bytes, opts, labels, owners);
 }
 
@@ -596,9 +880,11 @@ function listing(bytes, opts, labels, owners) {
     const text = parts
       .map(([t, c, , , whole]) => {
         /* 0: a node or member name stays plain, its bytes are coloured */
+        /* a string: painted already */
+        if(typeof whole == 'string') return whole;
         /* -1: the name of a record, not its indentation */
-        if(whole === -1) return t.replace(/\S+/, n => paint(KIND, n));
-        if(whole === 0) return t.replace(/^( *)(\..*)$/, (m, space, label) => space + paint(MEMBER_LABEL, label));
+        if(whole === -1) return t.replace(/^( *)(─\d+─)?(\S+)/, (m, space, tag = '', name) => space + tag + paint(c, name));
+        if(whole === 0) return t.replace(/^( *)([.(].*)$/, (m, space, label) => space + paint(MEMBER_LABEL, label));
         if(t[0] == '"') return paint(STRING, t);
         if(DECIMAL.test(t)) return number(t);
         if(whole) return paint(c, t);
@@ -637,7 +923,7 @@ function listing(bytes, opts, labels, owners) {
         let text = paint(col[i], octal);
 
         /* a record's first number: kind in the low two digits of its first byte, flags above */
-        if(head && i >= from && i < head.end) text = i == from ? paint(FLAGS, octal[0]) + paint(KIND, octal.slice(1)) : paint(FLAGS, octal);
+        if(head && i >= from && i < head.end) text = i == from ? paint(FLAGS, octal[0]) + paint(col[i], octal.slice(1)) : paint(FLAGS, octal);
 
         cells.push({ text, width: 3 });
       }
@@ -645,7 +931,8 @@ function listing(bytes, opts, labels, owners) {
       const row = cells.map(c => c.text).join(' ');
       const pad = ' '.repeat(Math.max(0, 31 - cells.reduce((w, c) => w + c.width + 1, -1)));
 
-      const left = `${offset(o)}  ${row}${pad}  `;
+      /* the offset only where a frame starts */
+      const left = `${o == from ? paint(OFFSET, offset(o)) : ' '.repeat(width)}  ${row}${pad}  `;
 
       /* further rows of a frame only get the lines of the tree */
       if(tree) names.push({ ...tree, row: lines.length, left, more: o != from });
@@ -705,19 +992,15 @@ function listing(bytes, opts, labels, owners) {
     frame(from, [[`atom #${i}`, BOLD, 0, 0], [`len=${len}`, hue(3), from, at], [quote(text), hue(9), at, p]]);
   }
 
-  const depth = at => (owners.has(at) ? depth(owners.get(at).list) + 1 : 0);
-  /* of the nearest owning record that is no part of a word */
-  const color = at => {
-    const o = owners.get(at);
+  /* the column of the tree where the items of a record's lists branch off; a
+   * record numbered "─1─" (tag, its length) shifts them under its name */
+  const branch = ({ list, tag }) => {
+    const x = owners.has(list) ? branch(owners.get(list)) : -1;
 
-    return !o ? BOLD : WORDY.has(o.kind) ? color(o.list) : kindColor(o.kind);
+    return tag ? x + 1 + tag : x + 2;
   };
-
-  /* the unfinished lists, innermost last */
+  /* the lists being read */
   const open = [];
-
-  /* member: of a list in place; a simple command's (null) is tallied instead */
-  /* then: the list that follows this one and its records */
   const count = (member, then) => {
     const at = p, v = read();
     let text;
@@ -728,11 +1011,14 @@ function listing(bytes, opts, labels, owners) {
     else if(member === null) text = labels.get(at) ?? '.args[0]';
     else text = `${member == 'root' ? '' : '.'}${member ?? '?'}[${v}]`;
 
-    /* a label starts in the column of the record that owns the list */
-    const level = Math.max(0, depth(at) - 1);
+    /* without opts.keys a member list is just its count */
+    if(!opts.keys && member != 'root') text = `(${v})`;
 
-    frame(at, [[' '.repeat(level) + text, color(at), at, p, 0]], undefined, { level, node: false });
-    open.push({ left: v, at, tally: member === null ? {} : null, then });
+    /* a label starts in the column of the record that owns the list */
+    const indent = owners.has(at) ? branch(owners.get(at)) - 1 : 0;
+
+    frame(at, [[' '.repeat(indent) + text, MEMBER_LABEL, at, p, 0]], undefined, { indent, node: false });
+    open.push({ left: v, total: v, at, tally: member === null ? {} : null, then });
   };
 
   while(p < bytes.length) {
@@ -756,6 +1042,9 @@ function listing(bytes, opts, labels, owners) {
     list.left--;
     from = p;
 
+    const tag = opts.numberBranches && list.total > 1 ? `─${list.total - list.left}─` : '';
+    const x = owners.has(list.at) ? branch(owners.get(list.at)) : -1;
+
     const head = read(), id = head % KINDS_SPAN, flags = Math.floor(head / KINDS_SPAN), idEnd = p, flagsEnd = p;
     const kind = KINDS[id], sch = SCHEMA[kind];
 
@@ -774,13 +1063,25 @@ function listing(bytes, opts, labels, owners) {
       );
     }
 
+    const fields = () => {
+      /* shell text in the colours of the fields it stands for */
+      const paints = { quote: hue(1), string: STRING };
+      const node = toJSON(bytes, from);
+      const hooks = { token: (t, role) => paint(paints[role] ?? hue(2), t), newline: () => '; ', indent: '' };
+      let text = print([{ kind: 'word', list: [node] }], { ...hooks, token: t => t });
+
+      if(text.length > SOURCE_WIDTH) return [text.slice(0, SOURCE_WIDTH - 3) + '...', paint(hue(2), text.slice(0, SOURCE_WIDTH - 3) + '...')];
+
+      return [text, print([{ kind: 'word', list: [node] }], hooks)];
+    };
     const names = FLAG_NAMES.filter((n, i) => flags & (1 << i));
     const short = SHORT_ORDER.filter(n => flags & (1 << FLAG_SHORT.indexOf(n)));
-    const out = [[(' '.repeat(depth(list.at)) + kind).padEnd(KIND_WIDTH + 12), WORDY.has(kind) ? color(list.at) : kindColor(kind), from, idEnd, -1]];
+    const out = [[(' '.repeat(x + 1) + tag + (opts.nodeNames ? NODE_NAMES[id] : kind)).padEnd(KIND_WIDTH + 7), WORDY.has(kind) ? WORD : COMMAND, from, idEnd, -1]];
 
     if(opts.keys) out.push([`flags=${hex(flags)}${names.length ? '[' + names.join(',') + ']' : ''}`, hue(0), idEnd, flagsEnd]);
-    else if(short.length) out.push([short.join(','), FLAGS, idEnd, flagsEnd, true]);
+    else if(opts.flags && short.length) out.push([short.join(','), FLAGS, idEnd, flagsEnd, true]);
     let n = 1;
+    const first = out.length;
 
     for(const d of sch.f) {
       if((d.bit && !(flags & d.bit)) || d.inline) continue;
@@ -794,7 +1095,7 @@ function listing(bytes, opts, labels, owners) {
         case 'N':
           if(v) {
             labels.set(origin + v - 1, k);
-            owners.set(origin + v - 1, { kind, list: list.at });
+            owners.set(origin + v - 1, { kind, list: list.at, tag: tag.length });
           }
 
           t = `${k}=${ref(v)}`;
@@ -825,6 +1126,14 @@ function listing(bytes, opts, labels, owners) {
       if(t) out.push([t, c, f, p, whole]);
     }
 
+    if(opts.source && kind == 'parameter_expansion') {
+      const [text, painted] = fields();
+
+      /* the fields keep colouring their bytes, the text stands for them */
+      out.slice(first).forEach(part => (part[0] = ''));
+      out.push([text, '', 0, 0, painted]);
+    }
+
     if(flags & F_HAS_LOC) {
       const f = p, line = read(), mid = p, column = read(), c = hue(n++), at = p, offset = read();
       const bare = !opts.keys;
@@ -833,10 +1142,11 @@ function listing(bytes, opts, labels, owners) {
       out.push(['', LINE, f, mid]);
       out.push(['', COLUMN, mid, at]);
       n++;
-      out.push([bare ? `@${offset}` : `offset=${offset}`, hue(n++), at, p, bare, bare]);
+      out.push([bare ? `@${offset}` : `offset=${offset}`, REF, at, p, bare, bare]);
+      n++;
     }
 
-    frame(from, out, { end: idEnd }, { level: depth(list.at), node: true });
+    frame(from, out, { end: idEnd }, { x, indent: x + 1, node: true });
 
     const [member, second] = sch.f.filter(d => d.inline && d.t == 'L').map(d => MEMBER[kind]?.[d.k] ?? d.k);
 
@@ -844,45 +1154,44 @@ function listing(bytes, opts, labels, owners) {
     const branches = sch.f.filter(d => d.inline && d.t == 'N' && !(d.bit && !(flags & d.bit))).length;
 
     if(branches) {
-      const owner = { kind, list: list.at };
+      const owner = { kind, list: list.at, tag: tag.length };
 
       owners.set(p, owner);
-      open.push({ left: branches, at: p, tally: null, then: member && { owner, member } });
+      open.push({ left: branches, total: branches, at: p, tally: null, then: member && { owner, member } });
       continue;
     }
 
     /* p is where the count of an in-place list starts */
-    if(sch.inplace || sch.branches || member) owners.set(p, { kind, list: list.at });
+    if(sch.inplace || sch.branches || member) owners.set(p, { kind, list: list.at, tag: tag.length });
 
     if(sch.inplace) count(null);
     else if(sch.branches) count('if');
-    else if(member) count(member, second && { owner: { kind, list: list.at }, member: second });
+    else if(member) count(member, second && { owner: { kind, list: list.at, tag: tag.length }, member: second });
   }
 
   /* the indentation of the names as a tree, from the last row up:
-   * next[k] is set while a node at level k follows */
-  const next = [];
+   * next holds the columns in which a node still follows */
+  const next = new Set();
   const below = [];
 
   for(let i = names.length - 1; i >= 0; i--) {
-    const { row, left, level, node, more } = names[i];
-    let art = '';
+    const { row, left, x, indent, node, more } = names[i];
 
     if(more) {
       below.push(names[i]);
       continue;
     }
 
-    for(let k = 1; k <= level; k++) art += k == level && node ? (next[k] ? '├' : '└') : next[k] ? '│' : ' ';
-
+    const art = Array.from({ length: indent }, (_, c) => (node && c == x ? (next.has(c) ? '├' : '└') : next.has(c) ? '│' : ' ')).join('');
     /* the rows of a frame that did not fit: left ends where the names start, escapes and all */
-    const bars = Array.from({ length: level }, (_, k) => (next[k + 1] ? '│' : ' ')).join('');
+    const bars = Array.from({ length: indent }, (_, c) => (next.has(c) ? '│' : ' ')).join('').trimEnd();
 
-    for(const more of below.splice(0)) lines[more.row] = (more.left + bars).trimEnd();
+    for(const more of below.splice(0)) lines[more.row] = bars ? more.left + paint(TREE, bars) : more.left.trimEnd();
 
-    lines[row] = lines[row].slice(0, left.length) + art + lines[row].slice(left.length + level);
-    next.length = level + 1;
-    if(node) next[level] = true;
+    lines[row] = lines[row].slice(0, left.length) + (art.trim() ? paint(TREE, art) : art) + lines[row].slice(left.length + indent);
+
+    for(const c of next) if(c > (node ? x : indent)) next.delete(c);
+    if(node && x >= 0) next.add(x);
   }
 
   /* "line:column" and "@offset" in right-aligned columns at LOC_COLUMN, later behind a longer text */
@@ -897,4 +1206,4 @@ function listing(bytes, opts, labels, owners) {
   return lines.join('\n') + '\n';
 }
 
-export { MAGIC, KINDS, isBinary, toBinary, toJSON, dump };
+export { MAGIC, KINDS, isBinary, toBinary, toJSON, dump, print };

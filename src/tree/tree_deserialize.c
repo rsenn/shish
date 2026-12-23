@@ -341,14 +341,7 @@ read_node(serialization* ser) {
     }
     case N_ARG:
     case N_ASSIGN: {
-      uint64 flag = 0;
-
-      if(!buffer_getuleb128(&ser->in, &flag)) {
-        ser->err = TREE_SER_ERR_VARINT;
-        return NULL;
-      }
-
-      n->narg.flag = flag;
+      n->narg.flag = 0;
       in_place = &n->narg.list;
       break;
     }

@@ -4,7 +4,7 @@ shast.js - convert a shish syntax tree between JSON and the binary AST form, or 
 
 =head1 SYNOPSIS
 
-B<shast.js> [B<-b> | B<-j> | B<-d> | B<-k>] [B<-P>] [B<-I>] [B<-m> | B<-w> I<N>] [B<--color> | B<--no-color>] [B<-o> I<FILE>] [I<FILE> | B<->]
+B<shast.js> [B<-b> | B<-j> | B<-d> | B<-k> | B<-s>] [B<-f>] [B<--node-names>] [B<--number-branches>] [B<--source>] [B<-P>] [B<-I>] [B<-m> | B<-w> I<N>] [B<--color> | B<--no-color>] [B<-o> I<FILE>] [I<FILE> | B<->]
 
 B<shast.js> B<-h> | B<--help>
 
@@ -60,6 +60,30 @@ binary first.
 
 Like B<-d>, with every value as C<key=value>.
 
+=item B<-f>, B<--show-flags>
+
+Show the flags of each record in the dump of B<-d>, as C<name,loc>.
+
+=item B<--node-names>
+
+Name the nodes of the dump as C<enum kind> (F<src/tree.h>) does, C<N_SIMPLECMD>
+instead of C<simple_command>.
+
+=item B<--number-branches>
+
+Number the nodes of the dump that share a list, or are the two branches of a
+node: C<E<0x2500>1E<0x2500>>, C<E<0x2500>2E<0x2500>>. The tree below a numbered node starts under its name.
+
+=item B<-s>
+
+Print the tree as shell source, one command a line. Comments and the layout of
+the script are not in the tree.
+
+=item B<--source>
+
+In the dump, show a parameter expansion as the shell text it stands for, such
+as C<"${builddir:=build}">, in place of its flags, name and number.
+
 =item B<-I>
 
 Write the strings inside their records instead of an atom table, as
@@ -105,18 +129,19 @@ B<-d> prints one frame per line, with three columns:
 
 =item offset
 
-The position of the frame, in decimal, from the start of the blob.
+The position of the frame, in decimal, from the start of the blob; blank on the
+rows a long frame goes on in.
 
 =item bytes
 
 The bytes of the frame in octal, eight to a row. Where the blob holds a string
 (the atom table, and inline strings), its printable characters are shown as
-C<'c'> and, on a terminal, its length is black on purple
-and each character yellow on dark grey. They are the raw bytes, and on a
+C<'c'> and, on a terminal, its length is dark on mauve
+and each character sand on dark grey. They are the raw bytes, and on a
 terminal each LEB128 number has a colour of its own. In the first number of a
 node record, I<kind> + 64 * I<flags>, the low two digits of the first byte are
-the kind (dark grey, as the node name); its top digit and any further bytes are the flags (red). A longer frame goes on in the next row,
-at its own offset, without text.
+the kind (coloured as the node name); its top digit and any further bytes are the flags (rose). A longer frame goes on in the next rows,
+without text.
 
 =item text
 
@@ -125,11 +150,13 @@ offset of that record, so a child is found in the first column.
 
 =back
 
+A list shows only its count, C<(3)> for three records. B<-k> names the member too, C<.args[3]>.
+
 The frames are the magic, the root field, the atom count, one frame per atom
 (C<atom #I<n> len=I<l> "text">), and then the lists: a count, labelled with the
 C<union node> member that holds the list (C<.cmds[2]>, C<root[1]>), and one
-frame per node record. A record shows the node name, the flags of the record
-(C<name,loc> for a name and a position, nothing for none), the names of
+frame per node record. A record shows the node name, with B<-f> the flags of the
+record (C<name,loc> for a name and a position), the names of
 its own flag bits (C<SQUOTED>, C<OUT|DUP>; see F<src/expand.h> and
 F<src/redir.h>), its strings, its other fields as C<key=value>, and its
 position as I<line>:I<column> @I<offset> in the script, right-aligned in two
@@ -138,16 +165,15 @@ that would reach past it is shortened with C<...>. B<-k> shows all of them
 as C<key=value>, the record flags as C<flags=28[has_loc,has_name]>.
 
 Names are indented by nesting: a label starts in the column of the node that
-owns the list, the nodes of the list one column further, joined by the lines of
+owns the list, its nodes two columns further, joined by the lines of
 a tree (C<E<0x251C>>, C<E<0x2514>>, C<E<0x2502>>).
 
-On a terminal every field is coloured: its bytes and the name of its key (not
-its value) get the same colour, taken from 12 saturated colours of the
-xterm 256 colour palette. The name of a node
-record is dark grey (239), the C<.member[n]> label of a list
-is almost black (234). The flags of a record are red (196) quoted strings yellow (220) and numbers other than offsets cyan (45). A line number, in the bytes and in
-I<line>:I<column>, is blue (39), a column light green (120). The count bytes of the lists of each command have a colour of their own, shared
-by the words that belong to it.
+On a terminal the dump is coloured in a soft scheme of the xterm 256 colour
+palette, made for a dark background. Offsets and the tree are grey, the
+C<.member[n]> labels of lists deep blue (RGB 16 32 192). Command names are bold blue, the names of words and their parts light
+grey; strings are sand, flags rose and numbers teal; a line number is blue
+and a column light green. The bytes of a field and the name of its key get the same
+colour, the count byte of a list the one of its label.
 
 =head1 BINARY FORMAT
 

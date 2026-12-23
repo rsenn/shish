@@ -1,6 +1,6 @@
 /* shast.js - convert a shish AST between its JSON and binary forms
  *
- *   shast.js [-b | -j | -d | -k] [-P] [-I] [-m | -w N] [-o FILE] [FILE | -]
+ *   shast.js [-b | -j | -d | -k] [-f] [-P] [-I] [-m | -w N] [-o FILE] [FILE | -]
  *
  *   -b      JSON -> binary AST        (default for JSON input)
  *   -j      binary AST -> JSON        (default for binary input)
@@ -22,98 +22,77 @@
 
 import { closeSync, fstatSync, openSync, readFileSync, readSync, writeFileSync, writeSync } from 'fs';
 import process from 'process';
-import { isBinary, toBinary, toJSON, dump } from './shast-lib.js';
+import { isBinary, toBinary, toJSON, dump, print } from './shast-lib.js';
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 
-const HELP = `usage: shast.js [-b | -j | -d | -k] [-P] [-I] [-m | -w N] [--color | --no-color]
-                [-o FILE] [FILE | -]
+const HELP = `usage: shast.js [OPTIONS] [FILE | -]
        shast.js -h | --help
 
-Convert a shish syntax tree between its two forms:
+Convert a shish syntax tree between its two forms, or dump the binary one:
 
-  JSON    what "shparse" prints; easy to read, to diff and to transform
-  binary  what "shparse -S" writes; "shish FILE" runs it without parsing
-          and "shformat FILE" prints it as script text. It starts with the
-          magic bytes 00 41 53 54 02 ("\\0AST\\2"), which no script text does
+  JSON        what "shparse" prints. Easy to read, to compare and to
+              transform with tools such as jq.
+  binary AST  what "shparse -S" writes. "shish FILE" runs it without parsing
+              it again, "shformat FILE" prints it as script text.
 
-FILE is the input, "-" or no FILE reads standard input. The kind of the
-input is told by the magic, so the direction needs no option: a binary AST
-becomes JSON, anything else is taken as JSON and becomes a binary AST.
+FILE is the input; "-" or no FILE reads standard input. The input kind is
+told by its first bytes, so a binary AST becomes JSON and anything else is
+taken as JSON and becomes a binary AST.
 
 Modes (the last one given wins):
-  -b        JSON -> binary AST. The result is byte-identical to what
-            "shparse -S" writes for the same script
-  -j        binary AST -> JSON, the same document "shparse -D" prints
-  -d        dump a binary AST, like objdump -d: offset from the start of the
-            blob, the bytes of one frame, and what the frame means. The
-            frames are the magic, the root field, the atom table and then
-            the lists, children before their parent: a count, followed by
-            one record per node. A reference is shown as @offset, the
-            offset of the list it points at. The "list", "cmds" or
-            "body" of a node, and the vars, args and rdir of a simple
-            command, follow their record directly, as do the two branches
-            of a binary node, the word of a parameter expansion or redirect, the pipeline of a not or time, the word of a case,
-            the pats of a case item, the test of a loop, and the test, cmd0 and
-            cmd1 of an if (as a list). A list is shown as the
-            union node member holding it, like .cmds[2]. Flag bits are
-            shown by name. Offsets are decimal, bytes octal (those of a
-            string literal as yellow characters on grey, the length on purple), each LEB128 number
-            in a colour of its own. In the first number of a record the low two
-            digits are the kind, the rest the flags (red); the flag bits are (those of the record as name,loc), strings bare,
-            positions as line:column @offset. Names
-            are indented by their nesting. In colour, the count byte of
-            the lists of each command has a colour of its own, shared by the words that
-            belong to it; flags are red, strings yellow,
-            numbers other than offsets cyan
-            JSON input is converted to binary first
-  -k        like -d, but every value as key=value:
-              string  flags=8[has_loc] flag=0x2 stra=#0 "a" loc=1:6 offset=5
-            instead of
-              string  flags=8[has_loc] SQUOTED "a" 1:6 @5
+  -b          JSON -> binary AST. The result is byte-identical to what
+              "shparse -S" writes for the same script.
+  -j          Binary AST -> JSON, the same document "shparse -D" prints.
+  -d          Dump a binary AST, like "objdump -d". Each line shows an offset,
+              the bytes of one frame in octal and what they mean. Node names
+              form a tree, a list is shown as its count, like (3), and "@N"
+              refers to the list at offset N.
+              JSON input is converted to binary first.
+  -s          Print the tree as shell source, from binary AST or JSON.
+  -k          Like -d, but every value is shown as key=value and every list
+              with its member, like .args[3].
 
-Options:
-  -P        leave the positions out of a binary AST (also with -d on JSON),
-            as "shparse -S -P" does
-  -I        write the strings inside their records instead of an atom
-            table, as "shparse -I" does; the magic is then "\\0AST\\3".
-            Reading needs no option
-  -m        minified JSON output, on one line
-  -w N      indent JSON output by N spaces (default 2)
-  -o FILE   write to FILE instead of standard output
-  --color, --no-color
-            -d colours each field: its bytes and the name of the key
-            that describes it (not its value) get the same colour.
-            The default is colour when standard output is a terminal, or
-            a pipe (a pager: shast.js -d | less -R) and /dev/tty can be
-            opened, that is the process has a terminal; never with -o or
-            when NO_COLOR is set
-  -h, --help  this text
+Dump options:
+  -f, --show-flags
+              Show the flags of each record, such as "name,loc".
+  --node-names
+              Name the nodes as "enum kind" does: N_SIMPLECMD, not
+              simple_command.
+  --number-branches
+              Number the items of a list with two or more, "\u2500\u0031\u2500", "\u2500\u0032\u2500".
+  --source    Show a parameter expansion as shell text, "\${x:-y}".
+  --color     Colour every field, its bytes and its text alike. This is the
+              default on a terminal and into a pager, but not with -o.
+  --no-color  No colour. Setting NO_COLOR does the same.
+
+Binary output:
+  -P          Leave out the script positions, as "shparse -S -P" does.
+  -I          Write strings inside their records instead of an atom table,
+              as "shparse -I" does. Reading needs no option.
+
+JSON output:
+  -m          Minified, on one line.
+  -w N        Indent by N spaces (default 2).
+
+Other:
+  -o FILE     Write to FILE instead of standard output.
+  -h, --help  Show this text.
 
 Examples:
-  shparse script.sh | shast.js -o script.ast     script text -> binary
-  shast.js -j script.ast | jq '...' | shast.js -o new.ast
-                                                 transform a tree and run it
-  shish new.ast
-  shast.js -d script.ast                         look at the bytes
-  shast.js -j -m script.ast | wc -c              size of the JSON
+  shparse script.sh | shast.js -o script.ast     # script -> binary AST
+  shish script.ast                               # run it
 
-The JSON must have the shape "shparse" writes: node objects with "kind",
-the fields of that kind, and "loc"/"range" when positions are wanted. An
-empty double-quoted chunk next to a double-quoted substitution ("$x") is
-not in the JSON and is put back. Positions given as "line:col" or
-"file:line:col" are stored; "range" adds the byte offset.
+  shparse script.sh | jq '...' | shast.js -o changed.ast
+                                                 # change the tree on the way
 
-Limits:
-  - numbers above 2^53 lose precision (JSON.parse)
-  - strings that are not valid UTF-8 do not survive the JSON
-  - a node of an unknown kind is an error, not skipped
+  shast.js -d script.ast | less -R               # look at the bytes
 
-Exit status: 0 on success, 1 on an input error (not an AST, truncated,
-unknown node kind), 2 on a bad option.
+The JSON must have the shape "shparse" writes: node objects with "kind", the
+fields of that kind, and "loc" or "range" when positions are wanted. Numbers
+above 2^53 and strings that are not valid UTF-8 do not survive the JSON.
 
-Runs on qjsm, node, bun and deno (deno needs --import-map for the bare
-names). The conversion itself is in shast-lib.js, which a browser can use.
+Exit status: 0 success, 1 bad input, 2 bad option. See "man shast".
 `;
 
 function readAll(file) {
@@ -168,14 +147,20 @@ function wantColor(outFile) {
 }
 
 function main(args) {
-  let mode = '', strip = false, inline = false, keys = false, indent = 2, outFile = '', input = '-', color = null;
+  let mode = '', strip = false, inline = false, keys = false, flags = false, nodeNames = false, numberBranches = false, source = false, indent = 2, outFile = '', input = '-', color = null;
 
   for(let i = 0; i < args.length; i++)
     switch(args[i]) {
       case '-b': mode = 'b'; break;
       case '-j': mode = 'j'; break;
       case '-d': mode = 'd'; break;
+      case '-s': mode = 's'; break;
+      case '--source': source = true; break;
       case '-k': mode = 'd', keys = true; break;
+      case '-f':
+      case '--show-flags': flags = true; break;
+      case '--node-names': nodeNames = true; break;
+      case '--number-branches': numberBranches = true; break;
       case '-P': strip = true; break;
       case '-I': inline = true; break;
       case '-m': indent = 0; break;
@@ -202,7 +187,11 @@ function main(args) {
   if(mode == 'd') {
     const bin = isBin ? data : toBinary(JSON.parse(dec.decode(data)), strip, inline);
 
-    writeAll(outFile, enc.encode(dump(bin, { keys, color: color ?? wantColor(outFile) })));
+    writeAll(outFile, enc.encode(dump(bin, { keys, flags, nodeNames, numberBranches, source, color: color ?? wantColor(outFile) })));
+  } else if(mode == 's') {
+    const text = print(isBin ? toJSON(data) : JSON.parse(dec.decode(data)));
+
+    writeAll(outFile, enc.encode(text + '\n'));
   } else if(mode == 'j') {
     if(!isBin) throw new Error('not a binary AST');
 

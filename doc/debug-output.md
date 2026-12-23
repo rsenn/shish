@@ -260,21 +260,21 @@ shparse -S script.sh | shast.js -d       # or: shast.js -d script.ast, or JSON f
 0014  004 'e' 'c' 'h' 'o'              atom #2 len=4 "echo"
 0019  001                              root[1]
 0020  000                              simple_command
-0021  003                              .args[2] .rdir[1]
-0022  020 000                          ├word
-0024  001                              │.list[1]
-0025  023 000 002                      │└string                         "echo"
-0028  020 000                          ├word
-0030  001                              │.list[1]
-0031  023 000 000                      │└string                         "hi"
-0034  222 002 006 002 000 000          └redirect                        word OUT|OPEN fd=1 unused=0 delim=-
-0040  220 004 000                       └word                           wrap
-0043  001                                .list[1]
-0044  023 000 001                        └string                        "out"
+0021  003                              (3)
+0022  020                               ├word
+0023  001                               │(1)
+0024  023 000 002                       │ └string                  "echo"
+0027  020                               ├word
+0028  001                               │(1)
+0029  023 000 000                       │ └string                  "hi"
+0032  222 002 006 002 000 000           └redirect                  OUT|OPEN fd=1 unused=0 delim=-
+0038  220 004                             └word
+0040  001                                  (1)
+0041  023 000 001                           └string                "out"
 ```
 
-- The blob is a sequence of lists, each a count followed by its records. The count is labelled
-  with the `union node` member holding the list.
+- The blob is a sequence of lists, each a count followed by its records. The count is shown
+  again as one character (`(3)`); `-k` names the `union node` member holding the list.
 - A record starts with one byte or two for `kind + 64 * flags`, then come the fields of that kind, and the position when it has one (none
   here, `-P`). `list`, `cmds`, `body` and a simple command's vars/args/rdir follow their record
   in place, one column further in; other members are references (`word=@0020`).
