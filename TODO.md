@@ -2444,3 +2444,12 @@ iteration and unwinds to the prompt (native and WASI), a foreground child killed
 2. Poll in the other long loops: `cp`/`mv` copy, `sort`, `xargs`, `find`/`walk`, `read`, `wait`.
 3. A child killed by INT inside a subshell or `$( )` does not end the outer list (`sigint5-p.tst` expects the
    shell to go on).
+
+## Binary AST stream (`BUILD_BINARY_AST`, `"\0AST\4"`)
+
+Done (see `doc/binary-ast.md`, "Stream"): `shparse -T` writes a stream, `shish` runs it a chunk at a time in a reused
+arena, `shformat` and `shparse -D` read it, `tests/binary-ast.sh` covers it. Open:
+
+1. `tools/shast-binary.js` (and so `shast.js`) does not read a stream yet.
+2. A stream is not written by `shparse -C`: comments are dropped.
+3. Measure the size of `sh_binary` against the old version (`size` on a `MinSizeRel` build).

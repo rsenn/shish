@@ -50,13 +50,14 @@ ast_usage(buffer* out) {
   buffer_puts(out, sh_name);
   buffer_puts(out,
 #ifdef BINARY_AST
-              " [-S | -I | -D]"
+              " [-S | -I | -T | -D]"
 #endif
               " [-c command_string] [-C] [-P] [-o FILE] [-w NUM] [-r MODE] [-nm5bsx] [script]\n"
               "\n"
 #ifdef BINARY_AST
               "    -S                  save: write the binary AST instead of JSON\n"
               "    -I                  like -S, with the strings inline, no atom table\n"
+              "    -T                  like -S, as a stream: one blob per command, run as it arrives\n"
               "    -D                  read a binary AST (file or stdin), write JSON\n"
 #endif
               "    -c command_string   parse command_string instead of a script/stdin\n"
@@ -316,7 +317,7 @@ main(int argc, char** argv, char** envp) {
   /* parse command line arguments */
   while((c = shell_getopt(argc, argv, "c:Co:w:Pr:nm5bsx"
 #ifdef BINARY_AST
-                           "SID"
+                           "SIDT"
 #endif
                            )) > 0)
     switch(c) {
@@ -332,6 +333,7 @@ main(int argc, char** argv, char** envp) {
       case 'S': save = 1; break;
       case 'D': load = 1; break;
       case 'I': save = 1, inline_strings = TREE_SER_INLINE; break;
+      case 'T': save = 1, inline_strings = TREE_SER_STREAM; break;
 #endif
       case 'o': {
         /* the file replaces stdout: same push + lazy open + move as a "> FILE" redirection */

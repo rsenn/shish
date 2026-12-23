@@ -49,6 +49,37 @@ assert_equal "$("$SHFORMAT" "$W/s.sh")" "$("$SHFORMAT" "$W/s.ast")" "shformat pr
 cmp -s "$W/direct.json" "$W/round.json"
 assert_equal 0 "$?" "shparse -S then -D gives the JSON of parsing the script"
 
+## a stream: "\0AST\4", then one inline blob per command behind its length, then a 0
+"$SHPARSE" -T -o "$W/t.ast" "$W/s.sh"
+printf '\0AST\4' >"$W/magic"
+dd if="$W/t.ast" bs=5 count=1 2>/dev/null | cmp -s - "$W/magic"
+assert_equal 0 "$?" "shparse -T writes the stream magic"
+assert_equal "$want" "$("$SH" "$W/t.ast" 2>&1)" "shish runs a stream like the script (functions live across chunks)"
+assert_equal "$want_rc" "$("$SH" "$W/t.ast" >/dev/null 2>&1; echo $?)" "shish passes the exit status of a stream"
+assert_equal "$("$SHFORMAT" "$W/s.sh")" "$("$SHFORMAT" "$W/t.ast")" "shformat prints a stream like the script"
+"$SHPARSE" -T -P "$W/s.sh" | "$SHPARSE" -D -P >"$W/tround.json"
+cmp -s "$W/direct.json" "$W/tround.json"
+assert_equal 0 "$?" "shparse -T then -D gives the JSON of parsing the script"
+
+assert_equal "a" "$("$SHPARSE" -T -c 'echo a; exit 3; echo b' | "$SH" 2>&1)" "exit in a stream skips the chunks after it"
+
+## a command runs when its chunk has arrived, not when the stream has ended
+"$SHPARSE" -T -c 'echo one' >"$W/a.ast"
+"$SHPARSE" -T -c 'echo two' >"$W/b.ast"
+{ head -c -1 "$W/a.ast"; sleep 1; tail -c +6 "$W/b.ast"; } | "$SH" >"$W/live.out" 2>&1 &
+sleep 0.5
+assert_equal one "$(cat "$W/live.out")" "the first command ran while the second chunk was still to come"
+wait
+assert_equal "one
+two" "$(cat "$W/live.out")" "the second chunk ran when it arrived"
+
+## a chunk cut short or broken: the commands before it ran, then an error and status 2
+{ head -c -1 "$W/a.ast"; printf '\005garbage'; } | "$SH" >"$W/bad.out" 2>&1
+assert_equal 2 "$?" "a broken chunk ends the run with status 2"
+assert_match "$(cat "$W/bad.out")" 'one*not a valid binary AST' "the command before a broken chunk has run"
+head -c 6 "$W/a.ast" | "$SH" >/dev/null 2>&1
+assert_equal 2 "$?" "a stream cut inside a chunk is an error"
+
 ## inline strings: no atom table, told apart by the magic
 "$SHPARSE" -I -o "$W/i.ast" "$W/s.sh"
 printf '\0AST\3' >"$W/magic"

@@ -576,6 +576,24 @@ tree_deserialize(arena* a, buffer* b, const char** file, struct tree_comments* c
     goto done;
   }
 
+  if(ser.in.x[TREE_SER_MAGIC_LEN - 1] == TREE_SER_STREAM_VERSION) {
+    /* every chunk is a command: join them into one list */
+    buffer rest;
+    stralloc sa;
+    union node *cmd, **tail = &root;
+    int e = TREE_SER_OK;
+
+    buffer_frombuf(&rest, ser.in.x + TREE_SER_MAGIC_LEN, blob_len - TREE_SER_MAGIC_LEN);
+    stralloc_init(&sa);
+
+    while((cmd = tree_chunk(a, &rest, &sa, comments, &e)))
+      tail = tree_append(tail, cmd);
+
+    ser.err = e;
+    stralloc_free(&sa);
+    goto done;
+  }
+
   ser.inline_strings = ser.in.x[TREE_SER_MAGIC_LEN - 1] == TREE_SER_INLINE_VERSION;
 
   /* offsets in the blob count from the end of the magic */

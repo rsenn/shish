@@ -1,6 +1,6 @@
 # Binary AST format
 
-The syntax tree of a shell script as written by `shparse -S` / `-I` and `tools/shast.js -b`, and read by
+The syntax tree of a shell script as written by `shparse -S` / `-I` / `-T` and `tools/shast.js -b`, and read by
 `shish`, `shformat`, `shparse -D` and `tools/shast.js`. Sources: `src/tree_ser.h`,
 `src/tree/tree_serialize.c`, `src/tree/tree_deserialize.c`, `tools/shast-binary.js`.
 
@@ -26,6 +26,7 @@ Strings are bytes, not NUL-terminated, with no encoding implied.
 ```
 magic   00 41 53 54 02     strings in an atom table      (shparse -S)
         00 41 53 54 03     strings inline                (shparse -I)
+        00 41 53 54 04     a stream of blobs             (shparse -T)
 root    ref
 atoms   uint count, then count times: uint length, bytes  (only with magic ..02)
 lists
@@ -34,6 +35,27 @@ lists
 - A `ref` points to a list that precedes the referring record. The root list is last.
 - Atoms are ordered by number of uses, most first; then by length, shortest first; then bytewise.
 - A script without commands and comments has `root` 0 and no lists.
+
+## Stream
+
+`shparse -T` writes one blob per top-level command, so that a reader can run a command as soon as its blob has
+arrived, in the memory of the one before.
+
+```
+magic   00 41 53 54 04
+chunks  uint length, then length bytes: a blob with the magic ..03 (strings inline), of one command
+end     uint 0
+```
+
+- A chunk is complete in itself: its refs count from the end of its own magic, and it has no atom table. A chunk
+  inside a chunk is an error.
+- Comments are not written. A function defined in one chunk is called from a later one: the shell copies a
+  definition, it does not keep the tree.
+- `shish` runs each chunk as it is read, then reuses the arena; `shformat` and `shparse -D` join the chunks into
+  one list. A stream cut short, or with a bad chunk, runs what came before and then reports
+  "not a valid binary AST" with status 2.
+- A command that reads stdin when the stream itself is stdin competes with the reader for the bytes: what is
+  already buffered is not given back (the text loop does that with `sh_unread_stdin()`, the chunk loop does not).
 
 ## Records
 

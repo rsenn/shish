@@ -2,6 +2,7 @@
 #define TREE_SER_H
 
 #include "../lib/buffer.h"
+#include "../lib/stralloc.h"
 #include "../lib/arena.h"
 #include "tree.h"
 
@@ -30,6 +31,7 @@ typedef char tree_ser_kinds_fit[A_VBITOR < (1 << TREE_SER_KIND_BITS) ? 1 : -1];
 enum tree_ser_flags {
   TREE_SER_STRIP_LOC = 1u << 0,
   TREE_SER_INLINE = 1u << 1, /* strings in their records, no atom table */
+  TREE_SER_STREAM = 1u << 2, /* one blob per top-level command, see below */
 };
 
 enum tree_ser_err {
@@ -49,6 +51,11 @@ enum tree_ser_err {
 #define TREE_SER_MAGIC_LEN 5
 /* last magic byte of a blob with inline strings */
 #define TREE_SER_INLINE_VERSION '\3'
+/* last magic byte of a stream: "\0AST\4", then chunks, each a length (ULEB128)
+ * and an inline-strings blob of one top-level command; a length of 0 ends it.
+ * A chunk is complete in itself, so a reader can run it before the next one has
+ * arrived. Comments are not written. */
+#define TREE_SER_STREAM_VERSION '\4'
 
 /* blob: magic, root_off, atom count, { len, bytes }..., lists; all ULEB128.
  *
@@ -101,12 +108,21 @@ int tree_serialize(buffer*, const union node* root, unsigned int flags, const ch
  * comments are appended to *comments (NULL: skipped), their text in the arena. */
 union node* tree_deserialize(arena*, buffer*, const char** file, struct tree_comments* comments, int* err);
 
-/* 1 when x starts with the magic of either string mode */
+/* 1 when x starts with the magic of any version */
 int tree_magic(const char* x, size_t n);
 
 /* 1 when the buffer's unread input starts with the magic; nothing is consumed.
  * Blocks like a read for the first TREE_SER_MAGIC_LEN bytes, so not for a terminal. */
 int tree_sniff(buffer*);
+
+/* 1 when the buffer's unread input starts with the stream magic, which is then
+ * consumed; call tree_chunk() for the rest. 0: nothing consumed. */
+int tree_stream(buffer*);
+
+/* The next chunk of a stream, read from b into the arena (sa is scratch space,
+ * reused from call to call). Returns the command; NULL with *err == TREE_SER_OK
+ * at the end marker, NULL with *err set on a bad or truncated chunk. */
+union node* tree_chunk(arena*, buffer* b, stralloc* sa, struct tree_comments* comments, int* err);
 
 /* Read the buffer to its end (feeding it as needed), then tree_deserialize() that.
  * Returns the root (NULL on empty/error; check *err if provided). */

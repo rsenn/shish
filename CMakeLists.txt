@@ -183,7 +183,7 @@ endif()
 option(BUILD_BINARY_AST "Binary AST: tree_serialize/tree_deserialize; shish and shformat read a binary AST, shparse -S/-D write and print one" OFF)
 
 if(NOT BUILD_BINARY_AST)
-  list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(tree_(serialize|deserialize|load)|sh_binary)\\.c")
+  list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(tree_(serialize|deserialize|load|chunk|stream)|sh_binary)\\.c")
 endif()
 
 if(NOT BUILD_AST_HARNESS)

@@ -6,7 +6,8 @@
 int
 tree_magic(const char* x, size_t n) {
   return n >= TREE_SER_MAGIC_LEN && !byte_diff(x, TREE_SER_MAGIC_LEN - 1, TREE_SER_MAGIC) &&
-         (x[TREE_SER_MAGIC_LEN - 1] == TREE_SER_MAGIC[TREE_SER_MAGIC_LEN - 1] || x[TREE_SER_MAGIC_LEN - 1] == TREE_SER_INLINE_VERSION);
+         (x[TREE_SER_MAGIC_LEN - 1] == TREE_SER_MAGIC[TREE_SER_MAGIC_LEN - 1] || x[TREE_SER_MAGIC_LEN - 1] == TREE_SER_INLINE_VERSION ||
+          x[TREE_SER_MAGIC_LEN - 1] == TREE_SER_STREAM_VERSION);
 }
 
 /* ----------------------------------------------------------------------- */

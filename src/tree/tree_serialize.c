@@ -411,7 +411,10 @@ record(serialization* ser, const union node* n, int id) {
 }
 
 /* appends the list starting at n; returns its blob offset + 1, 0 for NULL. The
- * root of a script of comments only is a list of them */
+ * root of a script of comments only is a list of them.
+ *
+ *   root  0: a list inside the tree   1: the root list   2: n alone, a chunk
+ * ----------------------------------------------------------------------- */
 static uint64
 emit_list(serialization* ser, const union node* n, int root) {
   const union node* list = n;
@@ -421,7 +424,7 @@ emit_list(serialization* ser, const union node* n, int root) {
   if(!n && !extra)
     return 0;
 
-  for(; n && !ser->err; n = n->next, i++) {
+  for(; n && !ser->err; n = root == 2 ? NULL : n->next, i++) {
     comments(ser, list, i);
     record(ser, n, n->id);
   }
@@ -448,6 +451,27 @@ emit(serialization* ser, const union node* n) {
   return emit_list(ser, n, 0);
 }
 
+/* emits n (the list, or with root == 2 the node alone) until the offsets agree with
+ * the width of root_off, which comes first in the blob and ahead of them; pre is the
+ * size of what comes before it. Returns the offset of n's list. */
+static uint64
+settle(serialization* ser, size_t pre, const union node* n, int root) {
+  uint64 off = 0;
+  size_t base;
+
+  for(ser->base = pre + 1; !ser->err;) {
+    ser->out.len = ser->rec.len = 0;
+    off = emit_list(ser, n, root);
+
+    if((base = pre + fmt_uleb128(NULL, off)) == ser->base)
+      break;
+
+    ser->base = base;
+  }
+
+  return off;
+}
+
 int
 tree_serialize(buffer* b, const union node* root, unsigned int flags, const char* file, const struct tree_comments* list, int* err) {
   serialization ser = {0};
@@ -457,12 +481,37 @@ tree_serialize(buffer* b, const union node* root, unsigned int flags, const char
   size_t i;
 
   ser.file = file ? file : "";
-  ser.comments = list;
+  ser.comments = flags & TREE_SER_STREAM ? NULL : list;
   ser.strip_loc = (flags & TREE_SER_STRIP_LOC) != 0;
-  ser.inline_strings = (flags & TREE_SER_INLINE) != 0;
+  ser.inline_strings = (flags & (TREE_SER_INLINE | TREE_SER_STREAM)) != 0;
   stralloc_init(&ser.out);
   stralloc_init(&ser.rec);
   stralloc_init(&atoms);
+
+  if(flags & TREE_SER_STREAM) {
+    const union node* n;
+
+    magic[TREE_SER_MAGIC_LEN - 1] = TREE_SER_STREAM_VERSION;
+
+    if(buffer_put(b, magic, TREE_SER_MAGIC_LEN))
+      ser.err = TREE_SER_ERR_IO;
+
+    /* one inline blob per command, each behind its length */
+    for(n = root; n && !ser.err; n = n->next) {
+      uint64 off = settle(&ser, 0, n, 2);
+
+      magic[TREE_SER_MAGIC_LEN - 1] = TREE_SER_INLINE_VERSION;
+
+      if(!ser.err && (buffer_putuleb128(b, TREE_SER_MAGIC_LEN + fmt_uleb128(NULL, off) + ser.out.len) || buffer_put(b, magic, TREE_SER_MAGIC_LEN) ||
+                      buffer_putuleb128(b, off) || buffer_putsa(b, &ser.out)))
+        ser.err = TREE_SER_ERR_IO;
+    }
+
+    if(!ser.err && buffer_putuleb128(b, 0))
+      ser.err = TREE_SER_ERR_IO;
+
+    goto done;
+  }
 
   if(!ser.inline_strings) {
     /* first pass only collects the atoms */
@@ -479,25 +528,15 @@ tree_serialize(buffer* b, const union node* root, unsigned int flags, const char
         ser.err = TREE_SER_ERR_OOM;
   }
 
-  /* offsets count from the blob start and so depend on the width of root_off:
-     emit again until the assumed width holds */
-  for(ser.base = atoms.len + 1; !ser.err;) {
-    size_t base;
-
-    ser.out.len = ser.rec.len = 0;
-    root_off = emit_list(&ser, root, 1);
-
-    if((base = atoms.len + fmt_uleb128(NULL, root_off)) == ser.base)
-      break;
-
-    ser.base = base;
-  }
+  /* offsets count from the blob start and so depend on the width of root_off */
+  root_off = settle(&ser, atoms.len, root, 1);
 
   magic[TREE_SER_MAGIC_LEN - 1] = ser.inline_strings ? TREE_SER_INLINE_VERSION : TREE_SER_MAGIC[TREE_SER_MAGIC_LEN - 1];
 
   if(!ser.err && (buffer_put(b, magic, TREE_SER_MAGIC_LEN) || buffer_putuleb128(b, root_off) || buffer_putsa(b, &atoms) || buffer_putsa(b, &ser.out)))
     ser.err = TREE_SER_ERR_IO;
 
+done:
   alloc_free(ser.atoms);
   stralloc_free(&atoms);
   stralloc_free(&ser.out);
