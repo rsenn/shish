@@ -240,6 +240,44 @@ The trace only names node kinds and source text; use this when the whole tree ma
 With `-DBUILD_BINARY_AST=ON`, `shparse -S script > script.ast` saves the tree in the binary format (`src/tree_ser.h`) and
 `shparse -D script.ast` (or stdin) prints that tree as JSON, the same text as parsing the script. `shish script.ast` runs it without parsing, `shformat script.ast` prints it as script text.
 
+**`tools/shast.js -d`** (`node`, `qjsm`, `bun` or `deno`; `man shast`) dumps a binary AST like
+`objdump -d`, when the question is what is in the blob, not what the tree means: offset from the
+blob start, the bytes of one frame, and the frame decoded. A reference is shown as `@offset`, so
+a child is found in the first column.
+
+```sh
+shparse -S script.sh | shast.js -d       # or: shast.js -d script.ast, or JSON from shparse
+```
+
+`echo hi >out` (`shparse -P`), in the order of the bytes:
+
+```
+0000  00 41 53 54 01           magic
+0005  30                       root @0034
+0006  03                       atoms 3
+0007  02 68 69                 atom #0 len=2 "hi"
+000a  03 6f 75 74              atom #1 len=3 "out"
+000e  04 65 63 68 6f           atom #2 len=4 "echo"
+0013  13 00 00 00 01           string               flags=0 next=- flag=0x0 stra=#1 "out"
+0018  12 00 00 06 02 0f 00 00  redirect             flags=0 next=- flag=6 fdes=1 word=@0013 unused=0 delim=-
+0020  13 00 00 00 00           string               flags=0 next=- flag=0x0 stra=#0 "hi"
+0025  10 00 00 00 1c           word                 flags=0 next=- flag=0x0 list=@0020
+002a  13 00 00 00 02           string               flags=0 next=- flag=0x0 stra=#2 "echo"
+002f  10 00 21 00 26           word                 flags=0 next=@0025 flag=0x0 list=@002a
+0034  00 00 00 14 00 2b        simple_command       flags=0 next=- rdir=@0018 vars=- args=@002f
+```
+
+- A record is `kind flags next`, the fields of that kind, and `loc`/`offset` when it has a
+  position (none here, `-P`). A reference is the record's offset plus one, counted from the end of
+  the magic; the dump shows it as the record's offset from the blob start.
+- Children come before their parent, so every `@offset` points up the listing, and the last
+  record is the root (`root @0034`).
+- The atoms are the strings, most used first. `stra=#1 "out"` is atom 1.
+- `next=` chains the nodes of a list: the `word` at `002f` (`echo`) is followed by the one at
+  `0025` (`hi`).
+- On a terminal each field has a colour of its own: its bytes and its key name match. It also colours
+  into a pager (`shast.js -d | less -R`); `--no-color` or `NO_COLOR` turns it off.
+
 **ASan and UBSan** (`-DCMAKE_C_FLAGS="-fsanitize=address,undefined"`, run with
 `ASAN_OPTIONS=detect_leaks=0` unless hunting leaks) find memory errors; `valgrind` does for a
 build without a sanitizer.

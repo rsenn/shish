@@ -1,4 +1,6 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * doc/debug-output.md: shast.js -d, with a dump of "echo hi >out" and how to read it.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * tools/shast.js, doc/man/shast.pod: -d is also coloured when stdout is a pipe and /dev/tty can be opened
      (shast.js -d | less -R); still not into a file, with -o or with NO_COLOR.
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
