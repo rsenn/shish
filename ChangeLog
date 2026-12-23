@@ -11,7 +11,8 @@
    * src/source.h: struct location is no longer packed.
    * .clang-format, src/: column limit 160, reformatted.
    * BUGS: a flaky wait/trap test.
-* src/tree/tree_deserialize.c: the input is a buffer read with buffer_getuleb128/buffer_getsleb128, not a strview and a position; the cursor is saved and restored around each node.
+   * src/tree/tree_deserialize.c: the input is a buffer read with buffer_getuleb128/buffer_getsleb128, not a
+     strview and a position; the cursor is saved and restored around each node.
 2026-12-22  Roman Senn  <roman.l.senn@gmail.com>
    * src/tree/tree_deserialize.c, src/tree_ser.h: allocate from lib/arena instead of src/tree_arena.h.
    * CMakeLists.txt: the reactor is built without LTO, which broke its setjmp.
