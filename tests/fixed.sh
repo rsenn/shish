@@ -7550,6 +7550,11 @@ fi
 ## a script that cannot be mapped (a directory) must not run leftover memory
 if [ -n "$SHISH_SELF" ]; then
   assert_equal "1" "$("$SHISH_SELF" . 2>&1 | wc -l | tr -d ' ')" "a directory given as script reports one error only"
+  assert_match "$("$SHISH_SELF" . 2>&1)" "*Is a directory*" "and it says that it is a directory"
+  "$SHISH_SELF" . >/dev/null 2>&1
+  assert_equal "126" "$?" "a directory given as script exits 126"
+  "$SHISH_SELF" ./no-such-script.$$ >/dev/null 2>&1
+  assert_equal "127" "$?" "a missing script exits 127"
 fi
 
 summary

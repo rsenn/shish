@@ -7,6 +7,7 @@
 #include "../sh.h"
 #include "../../lib/alloc.h"
 #include "../../lib/windoze.h"
+#include <errno.h>
 #if WINDOWS_NATIVE
 #include <io.h>
 #else
@@ -45,6 +46,10 @@ fd_mmap(struct fd* d, const char* fname) {
 
     if(r) {
       d->r->n = 0; /* the failed map left the size there, with no data behind it */
+
+      if(errno == ENODEV) /* what mmap() says about a directory */
+        errno = EISDIR;
+
       sh_error_errno(fname);
       return -1;
     }

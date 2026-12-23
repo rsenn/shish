@@ -185,3 +185,11 @@
   . ./cfg-cmake.sh; cfg-wasi -DENABLE_TRACE=ON; cmake --build build/wasi      # src/sh/sh_main.c:177
 - autotools: a parallel "make -j8" sometimes fails on src/libshell.a ("ar: bad value", ".libdep Error 1"):
   ./configure && make -j8                          # about 1 in 3 clean builds; plain "make" works
+
+- dot-path-search-takes-a-directory: "." looking up a name in PATH stops at a directory of that
+  name instead of going on to a readable file further down (bash and dash skip it).
+
+  **Repro:**
+  ```sh
+  mkdir -p p1/x p2; echo 'echo found' >p2/x; PATH=$PWD/p1:$PWD/p2; . x    # p1/x: Is a directory
+  ```

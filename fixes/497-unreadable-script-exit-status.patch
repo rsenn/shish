@@ -1,0 +1,49 @@
+diff --git a/src/sh/sh_main.c b/src/sh/sh_main.c
+index f8670c47..553370fa 100644
+--- a/src/sh/sh_main.c
++++ b/src/sh/sh_main.c
+@@ -9,6 +9,7 @@
+ #include "../fdtable.h"
+ #include "../parse.h"
+ #include "../sh.h"
++#include <sys/stat.h>
+ #include "../source.h"
+ #include "../var.h"
+ #include "../../lib/path.h"
+@@ -364,7 +365,12 @@ main(int argc, char** argv) {
+   else if(!read_stdin && argv[shell_optind]) {
+     input_kind = "file";
+     script = argv[shell_optind];
+-    fd_mmap(fd_src, argv[shell_optind]);
++    /* POSIX: 127 for a script that is not there, 126 for one that cannot be read */
++    if(fd_mmap(fd_src, argv[shell_optind])) {
++      struct stat st;
++
++      sh_exit(stat(argv[shell_optind], &st) ? 127 : 126);
++    }
+ 
+     sh_argv0 = argv[shell_optind++];
+   }
+diff --git a/src/fd/fd_mmap.c b/src/fd/fd_mmap.c
+index ad72f2d7..e2b34a7c 100644
+--- a/src/fd/fd_mmap.c
++++ b/src/fd/fd_mmap.c
+@@ -7,6 +7,7 @@
+ #include "../sh.h"
+ #include "../../lib/alloc.h"
+ #include "../../lib/windoze.h"
++#include <errno.h>
+ #if WINDOWS_NATIVE
+ #include <io.h>
+ #else
+@@ -45,6 +46,10 @@ fd_mmap(struct fd* d, const char* fname) {
+ 
+     if(r) {
+       d->r->n = 0; /* the failed map left the size there, with no data behind it */
++
++      if(errno == ENODEV) /* what mmap() says about a directory */
++        errno = EISDIR;
++
+       sh_error_errno(fname);
+       return -1;
+     }

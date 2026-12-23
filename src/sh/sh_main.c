@@ -9,6 +9,7 @@
 #include "../fdtable.h"
 #include "../parse.h"
 #include "../sh.h"
+#include <sys/stat.h>
 #include "../source.h"
 #include "../var.h"
 #include "../../lib/path.h"
@@ -364,7 +365,12 @@ main(int argc, char** argv) {
   else if(!read_stdin && argv[shell_optind]) {
     input_kind = "file";
     script = argv[shell_optind];
-    fd_mmap(fd_src, argv[shell_optind]);
+    /* POSIX: 127 for a script that is not there, 126 for one that cannot be read */
+    if(fd_mmap(fd_src, argv[shell_optind])) {
+      struct stat st;
+
+      sh_exit(stat(argv[shell_optind], &st) ? 127 : 126);
+    }
 
     sh_argv0 = argv[shell_optind++];
   }

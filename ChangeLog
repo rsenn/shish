@@ -1,4 +1,7 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * src/sh/sh_main.c, tests/fixed.sh: a script that cannot be read exits 126, a missing one 127 (both 0 before).
+   * src/fd/fd_mmap.c: a directory is reported as "Is a directory", not "No such device".
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * src/fd/fd_mmap.c, tests/fixed.sh: a script or "." file that is a fifo or has no size runs, instead of
      being mapped as empty; a directory given as script no longer executes leftover memory.
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
