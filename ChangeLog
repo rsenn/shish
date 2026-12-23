@@ -1,5 +1,11 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * doc/man/shast.pod, doc/debug-output.md: binary AST version 2 and the new dump.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * doc/debug-output.md: shast.js -d, with a dump of "echo hi >out" and how to read it.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/shast.js, tools/shast-lib.js: -d shows flag bits by name, strings bare and lists as the
+     union node member holding them (.cmds[2]); -k shows every value as key=value.
+     Names are indented by nesting; the kind bytes of each command kind have their own colour, shared by its words.
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * tools/shast.js, doc/man/shast.pod: -d is also coloured when stdout is a pipe and /dev/tty can be opened
      (shast.js -d | less -R); still not into a file, with -o or with NO_COLOR.
@@ -10,6 +16,8 @@
    * The same, src/sh/sh_shparse.c, tools/shast.js: second string mode "\0AST\3", strings inline in their records
      and no atom table (shparse -I, shast.js -I); readers tell the two apart by the magic.
    * The same: a word or assignment has no list reference, its list follows the record in place.
+     A simple command likewise holds vars (tagged "assignment" in the blob), args and rdir as one list in place, as are all
+     "list", "cmds" and "body" members of union node.
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * doc/man/shast.pod, doc/man/Makefile.in: man page for tools/shast.js (modes, options, the dump, the binary
      format, examples, limits); the autotools build makes shish.1 and shast.1 with one pattern rule.

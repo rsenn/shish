@@ -4,7 +4,7 @@ shast.js - convert a shish syntax tree between JSON and the binary AST form, or 
 
 =head1 SYNOPSIS
 
-B<shast.js> [B<-b> | B<-j> | B<-d>] [B<-P>] [B<-m> | B<-w> I<N>] [B<--color> | B<--no-color>] [B<-o> I<FILE>] [I<FILE> | B<->]
+B<shast.js> [B<-b> | B<-j> | B<-d> | B<-k>] [B<-P>] [B<-I>] [B<-m> | B<-w> I<N>] [B<--color> | B<--no-color>] [B<-o> I<FILE>] [I<FILE> | B<->]
 
 B<shast.js> B<-h> | B<--help>
 
@@ -56,6 +56,15 @@ binary input.
 Dump a binary AST, like B<objdump -d>. See L</DUMP>. JSON input is converted to
 binary first.
 
+=item B<-k>
+
+Like B<-d>, with every value as C<key=value>.
+
+=item B<-I>
+
+Write the strings inside their records instead of an atom table, as
+B<shparse -I> does. Reading needs no option.
+
 =item B<-P>
 
 Leave the positions out of the binary AST (also with B<-d> on JSON input), as
@@ -86,7 +95,7 @@ Print the usage and exit.
 
 =back
 
-When several of B<-b>, B<-j> and B<-d> are given, the last one wins.
+When several of B<-b>, B<-j>, B<-d> and B<-k> are given, the last one wins.
 
 =head1 DUMP
 
@@ -111,13 +120,22 @@ offset of that record, so a child is found in the first column.
 =back
 
 The frames are the magic, the root field, the atom count, one frame per atom
-(C<atom #I<n> len=I<l> "text">), and then one per node record: the node name in
-a padded column, C<flags=>, C<next=>, and the fields of that kind, such as
-C<rdir=>, C<args=>, C<stra=#I<n> "text">, C<loc=I<line>:I<col>> and C<offset=>.
+(C<atom #I<n> len=I<l> "text">), and then the lists: a count, labelled with the
+C<union node> member that holds the list (C<.cmds[2]>, C<root[1]>), and one
+frame per node record. A record shows the node name, C<flags=>, the names of
+its own flag bits (C<SQUOTED>, C<OUT|DUP>; see F<src/expand.h> and
+F<src/redir.h>), its strings, its other fields as C<key=value>, and its
+position as I<line>:I<column> @I<offset> in the script. B<-k> shows the flag
+bits, strings and positions as C<key=value> too.
+
+Names are indented by nesting: a label starts in the column of the node that
+owns the list, the nodes of the list one column further.
 
 On a terminal every field is coloured: its bytes and the name of its key (not
 its value) get the same colour, taken from 12 rainbow hues of the xterm 256
-colour palette, every fifth one, so neighbours differ. The node name is bold.
+colour palette, every fifth one, so neighbours differ. The names are not
+coloured. The kind byte of each command has a colour of its own, shared by the
+words that belong to it.
 
 =head1 BINARY FORMAT
 
@@ -128,26 +146,32 @@ more follow). A signed number is stored zigzag: C<(v << 1) ^ (v >> 63)>.
 
 =item magic
 
-C<00 41 53 54 01>, that is C<\0AST\1>. The NUL byte keeps script text from ever
-matching it.
+C<00 41 53 54 02>, that is C<\0AST\2>, or C<\0AST\3> for inline strings. The
+NUL byte keeps script text from ever matching it.
 
 =item root
 
-The reference of the first node. A reference is the offset of a record, counted
-from the end of the magic, plus one; 0 is no node.
+The reference of the first list. A reference is the offset of an earlier list,
+counted from the end of the magic, plus one; 0 is none.
 
 =item atoms
 
-The count, then each string as its length and its bytes. The most used
-strings come first, so they get one-byte indices.
+The count, then each string as its length and its bytes. The most used strings
+come first, so they get one-byte indices. A C<\0AST\3> blob has no table: a
+string field holds the length and the bytes.
+
+=item lists
+
+A count, then that many records. A single node is a list of one.
 
 =item node records
 
-Each is I<kind>, I<flags>, I<next>, the fields of that kind, and for the kinds
-that have one a position (I<line>, I<column>, I<offset>). Children are written
-before their parent, so a record only refers backwards, and I<next> chains a
-list of nodes. The flag bits are C<bgnd>, C<posix>, C<has_in>, C<has_loc>,
-C<has_varn> and C<has_name>.
+Each is I<kind>, I<flags>, the fields of that kind, and for the kinds that have
+one a position (I<line>, I<column>, I<offset>). A C<union node> member named
+C<list>, C<cmds> or C<body> is not a reference: its list follows the record in
+place, as count and records. So do the vars, args and rdir of a simple command,
+as one list; the vars are tagged as C<assignment>. The flag bits are C<bgnd>,
+C<posix>, C<has_in>, C<has_loc>, C<has_varn> and C<has_name>.
 
 =back
 

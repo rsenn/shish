@@ -1,12 +1,14 @@
 /* shast.js - convert a shish AST between its JSON and binary forms
  *
- *   shast.js [-b | -j | -d] [-P] [-m | -w N] [-o FILE] [FILE | -]
+ *   shast.js [-b | -j | -d | -k] [-P] [-I] [-m | -w N] [-o FILE] [FILE | -]
  *
  *   -b      JSON -> binary AST        (default for JSON input)
  *   -j      binary AST -> JSON        (default for binary input)
  *   -d      dump: offset, bytes and meaning of every frame of the binary AST,
  *           like objdump -d (JSON input is converted first)
+ *   -k      like -d, every value as key=value
  *   -P      leave the positions out of the binary AST
+ *   -I      strings inline in the binary AST, no atom table
  *   -m      minified JSON output      -w N   indent width (default 2)
  *   -o FILE write to FILE instead of stdout
  *
@@ -20,11 +22,11 @@
 
 import { closeSync, fstatSync, openSync, readFileSync, readSync, writeFileSync, writeSync } from 'fs';
 import process from 'process';
-import { MAGIC, toBinary, toJSON, dump } from './shast-lib.js';
+import { isBinary, toBinary, toJSON, dump } from './shast-lib.js';
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 
-const HELP = `usage: shast.js [-b | -j | -d] [-P] [-m | -w N] [--color | --no-color]
+const HELP = `usage: shast.js [-b | -j | -d | -k] [-P] [-I] [-m | -w N] [--color | --no-color]
                 [-o FILE] [FILE | -]
        shast.js -h | --help
 
@@ -33,7 +35,7 @@ Convert a shish syntax tree between its two forms:
   JSON    what "shparse" prints; easy to read, to diff and to transform
   binary  what "shparse -S" writes; "shish FILE" runs it without parsing
           and "shformat FILE" prints it as script text. It starts with the
-          magic bytes 00 41 53 54 01 ("\\0AST\\1"), which no script text does
+          magic bytes 00 41 53 54 02 ("\\0AST\\2"), which no script text does
 
 FILE is the input, "-" or no FILE reads standard input. The kind of the
 input is told by the magic, so the direction needs no option: a binary AST
@@ -46,13 +48,28 @@ Modes (the last one given wins):
   -d        dump a binary AST, like objdump -d: offset from the start of the
             blob, the bytes of one frame, and what the frame means. The
             frames are the magic, the root field, the atom table and then
-            one record per node, children before their parent. A reference
-            is shown as @offset, the offset of the record it points at.
+            the lists, children before their parent: a count, followed by
+            one record per node. A reference is shown as @offset, the
+            offset of the list it points at. The "list", "cmds" or
+            "body" of a node, and the vars, args and rdir of a simple
+            command, follow their record directly. A list is shown as the
+            union node member holding it, like .cmds[2]. Flag bits are
+            shown by name, strings bare, positions as line:column @offset. Names
+            are indented by their nesting. In colour, the kind byte of
+            each command has a colour of its own, shared by the words that
+            belong to it
             JSON input is converted to binary first
+  -k        like -d, but every value as key=value:
+              string  flags=8[has_loc] flag=0x2 stra=#0 "a" loc=1:6 offset=5
+            instead of
+              string  flags=8[has_loc] SQUOTED "a" 1:6 @5
 
 Options:
   -P        leave the positions out of a binary AST (also with -d on JSON),
             as "shparse -S -P" does
+  -I        write the strings inside their records instead of an atom
+            table, as "shparse -I" does; the magic is then "\\0AST\\3".
+            Reading needs no option
   -m        minified JSON output, on one line
   -w N      indent JSON output by N spaces (default 2)
   -o FILE   write to FILE instead of standard output
@@ -143,14 +160,16 @@ function wantColor(outFile) {
 }
 
 function main(args) {
-  let mode = '', strip = false, indent = 2, outFile = '', input = '-', color = null;
+  let mode = '', strip = false, inline = false, keys = false, indent = 2, outFile = '', input = '-', color = null;
 
   for(let i = 0; i < args.length; i++)
     switch(args[i]) {
       case '-b': mode = 'b'; break;
       case '-j': mode = 'j'; break;
       case '-d': mode = 'd'; break;
+      case '-k': mode = 'd', keys = true; break;
       case '-P': strip = true; break;
+      case '-I': inline = true; break;
       case '-m': indent = 0; break;
       case '-w': indent = +args[++i]; break;
       case '-o': outFile = args[++i]; break;
@@ -168,14 +187,14 @@ function main(args) {
   if(Number.isNaN(indent)) throw new UsageError('-w needs a number');
 
   const data = readAll(input);
-  const isBin = MAGIC.every((b, i) => data[i] == b);
+  const isBin = isBinary(data);
 
   if(!mode) mode = isBin ? 'j' : 'b';
 
   if(mode == 'd') {
-    const bin = isBin ? data : toBinary(JSON.parse(dec.decode(data)), strip);
+    const bin = isBin ? data : toBinary(JSON.parse(dec.decode(data)), strip, inline);
 
-    writeAll(outFile, enc.encode(dump(bin, { color: color ?? wantColor(outFile) })));
+    writeAll(outFile, enc.encode(dump(bin, { keys, color: color ?? wantColor(outFile) })));
   } else if(mode == 'j') {
     if(!isBin) throw new Error('not a binary AST');
 
@@ -185,7 +204,7 @@ function main(args) {
   } else {
     if(isBin) throw new Error('input is a binary AST already');
 
-    writeAll(outFile, toBinary(JSON.parse(dec.decode(data)), strip));
+    writeAll(outFile, toBinary(JSON.parse(dec.decode(data)), strip, inline));
   }
 }
 

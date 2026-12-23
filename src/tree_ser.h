@@ -17,6 +17,7 @@ enum {
 
 enum tree_ser_flags {
   TREE_SER_STRIP_LOC = 1u << 0,
+  TREE_SER_INLINE = 1u << 1, /* strings in their records, no atom table */
 };
 
 enum tree_ser_err {
@@ -32,11 +33,27 @@ enum tree_ser_err {
 
 /* a blob starts with this magic. The NUL byte keeps it from being mistaken for
  * script text, so shish and shformat can tell a binary AST from a script. */
-#define TREE_SER_MAGIC "\0AST\1"
+#define TREE_SER_MAGIC "\0AST\2"
 #define TREE_SER_MAGIC_LEN 5
+/* last magic byte of a blob with inline strings */
+#define TREE_SER_INLINE_VERSION '\3'
 
-/* blob: magic, root_off, atom count, { len, bytes }..., node records; all ULEB128.
- * node: kind, flags, next, fields. a node reference is blob offset + 1, 0 = NULL */
+/* blob: magic, root_off, atom count, { len, bytes }..., lists; all ULEB128.
+ *
+ *   list: count, record...        (a single node is a list of one)
+ *   record: kind, flags, fields
+ *
+ * a union node member named "list", "cmds" or "body" is no reference: its
+ * list sits in place, after the record's other fields, as count, record...
+ * So do a simple command's lists, as one:
+ *
+ *   simple_command    vars, args and rdir together, told apart by kind:
+ *                     assignment -> vars (a word in the tree), redirect -> rdir
+ *
+ * a string field is an index into the atom table; "\0AST\3" blobs have no
+ * table (no atom count either) and hold { len, bytes } in the field
+ * a reference is the offset of an earlier list + 1, counted from the end of
+ * the magic; 0 = NULL */
 
 /* Serialize AST rooted at root into out using uleb128 primitives.
  * Returns 1 on success, 0 on error. */
@@ -47,6 +64,9 @@ int tree_serialize(buffer*, const union node* root, unsigned int flags, int* err
  * cursor and ends at its fill; the buffer itself is left as it was.
  * Returns root node (or NULL on empty/error; check *err if provided). */
 union node* tree_deserialize(arena*, buffer*, int* err);
+
+/* 1 when x starts with the magic of either string mode */
+int tree_magic(const char* x, size_t n);
 
 /* 1 when the buffer's unread input starts with the magic; nothing is consumed.
  * Blocks like a read for the first TREE_SER_MAGIC_LEN bytes, so not for a terminal. */

@@ -48,12 +48,13 @@ ast_usage(void) {
   buffer_puts(fd_err->w, sh_name);
   buffer_puts(fd_err->w,
 #ifdef BINARY_AST
-              " [-S | -D]"
+              " [-S | -I | -D]"
 #endif
               " [-c command_string] [-P] [-o FILE] [-w NUM] [-r MODE] [-nm5bsx] [script]\n"
               "\n"
 #ifdef BINARY_AST
               "    -S                  save: write the binary AST instead of JSON\n"
+              "    -I                  like -S, with the strings inline, no atom table\n"
               "    -D                  read a binary AST (file or stdin), write JSON\n"
 #endif
               "    -c command_string   parse command_string instead of a script/stdin\n"
@@ -131,6 +132,9 @@ main(int argc, char** argv, char** envp) {
   int c, e, v;
   int indent = 2, loc = 1, range = 0;
   int save = 0, load = 0, ndjson = 0, minify = 0, bare_keys = 0, single_quotes = 0, hex_numbers = 0;
+#ifdef BINARY_AST
+  int inline_strings = 0;
+#endif
   struct fd* fd;
   struct source src;
   char* cmds = NULL;
@@ -174,7 +178,7 @@ main(int argc, char** argv, char** envp) {
   /* parse command line arguments */
   while((c = shell_getopt(argc, argv, "c:o:w:Pr:nm5bsx"
 #ifdef BINARY_AST
-                           "SD"
+                           "SID"
 #endif
                            )) > 0)
     switch(c) {
@@ -183,6 +187,7 @@ main(int argc, char** argv, char** envp) {
 #ifdef BINARY_AST
       case 'S': save = 1; break;
       case 'D': load = 1; break;
+      case 'I': save = 1, inline_strings = TREE_SER_INLINE; break;
 #endif
       case 'o': {
         /* the file replaces stdout: same push + lazy open + move as a "> FILE" redirection */
@@ -297,7 +302,7 @@ main(int argc, char** argv, char** envp) {
 
       stralloc_init(&blob);
 
-      if(!tree_serialize(&b, script, sh_no_position ? TREE_SER_STRIP_LOC : 0, &err) || err != TREE_SER_OK) {
+      if(!tree_serialize(&b, script, (sh_no_position ? TREE_SER_STRIP_LOC : 0) | inline_strings, &err) || err != TREE_SER_OK) {
         buffer_puts(fd_err->w, "shparse: cannot serialize the tree\n");
         buffer_flush(fd_err->w);
         return 1;

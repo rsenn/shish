@@ -252,31 +252,37 @@ shparse -S script.sh | shast.js -d       # or: shast.js -d script.ast, or JSON f
 `echo hi >out` (`shparse -P`), in the order of the bytes:
 
 ```
-0000  00 41 53 54 01           magic
-0005  30                       root @0034
+0000  00 41 53 54 02           magic
+0005  14                       root @0018
 0006  03                       atoms 3
 0007  02 68 69                 atom #0 len=2 "hi"
 000a  03 6f 75 74              atom #1 len=3 "out"
 000e  04 65 63 68 6f           atom #2 len=4 "echo"
-0013  13 00 00 00 01           string               flags=0 next=- flag=0x0 stra=#1 "out"
-0018  12 00 00 06 02 0f 00 00  redirect             flags=0 next=- flag=6 fdes=1 word=@0013 unused=0 delim=-
-0020  13 00 00 00 00           string               flags=0 next=- flag=0x0 stra=#0 "hi"
-0025  10 00 00 00 1c           word                 flags=0 next=- flag=0x0 list=@0020
-002a  13 00 00 00 02           string               flags=0 next=- flag=0x0 stra=#2 "echo"
-002f  10 00 21 00 26           word                 flags=0 next=@0025 flag=0x0 list=@002a
-0034  00 00 00 14 00 2b        simple_command       flags=0 next=- rdir=@0018 vars=- args=@002f
+0013  01                        .word[1]
+0014  13 00 00 01                string               flags=0 "out"
+0018  01                       root[1]
+0019  00 00                    simple_command         flags=0
+001b  03                       .args[2] .rdir[1]
+001c  10 00 00                  word                  flags=0
+001f  01                        .list[1]
+0020  13 00 00 02                string               flags=0 "echo"
+0024  10 00 00                  word                  flags=0
+0027  01                        .list[1]
+0028  13 00 00 00                string               flags=0 "hi"
+002c  12 00 06 02 0f 00 00      redirect              flags=0 OUT|OPEN fd=1 word=@0013 unused=0 delim=-
 ```
 
-- A record is `kind flags next`, the fields of that kind, and `loc`/`offset` when it has a
-  position (none here, `-P`). A reference is the record's offset plus one, counted from the end of
-  the magic; the dump shows it as the record's offset from the blob start.
-- Children come before their parent, so every `@offset` points up the listing, and the last
-  record is the root (`root @0034`).
-- The atoms are the strings, most used first. `stra=#1 "out"` is atom 1.
-- `next=` chains the nodes of a list: the `word` at `002f` (`echo`) is followed by the one at
-  `0025` (`hi`).
-- On a terminal each field has a colour of its own: its bytes and its key name match. It also colours
-  into a pager (`shast.js -d | less -R`); `--no-color` or `NO_COLOR` turns it off.
+- The blob is a sequence of lists, each a count followed by its records. The count is labelled
+  with the `union node` member holding the list.
+- A record is `kind flags`, the fields of that kind, and the position when it has one (none
+  here, `-P`). `list`, `cmds`, `body` and a simple command's vars/args/rdir follow their record
+  in place, one column further in; other members are references (`word=@0014`).
+- A reference is the list's offset plus one, counted from the end of the magic; the dump shows
+  it as the list's offset from the blob start. It always points up the listing.
+- The atoms are the strings, most used first. `shparse -I` puts them inline instead.
+- `-k` shows every value as `key=value`. On a terminal each field has a colour of its own: its
+  bytes and its key name match. It also colours into a pager (`shast.js -d | less -R`);
+  `--no-color` or `NO_COLOR` turns it off.
 
 **ASan and UBSan** (`-DCMAKE_C_FLAGS="-fsanitize=address,undefined"`, run with
 `ASAN_OPTIONS=detect_leaks=0` unless hunting leaks) find memory errors; `valgrind` does for a

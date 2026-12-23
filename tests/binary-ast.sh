@@ -26,7 +26,7 @@ __EOF__
 "$SHPARSE" -S -o "$W/s.ast" "$W/s.sh"
 assert_equal 0 "$?" "shparse -S writes the binary AST"
 
-printf '\0AST\1' >"$W/magic"
+printf '\0AST\2' >"$W/magic"
 dd if="$W/s.ast" bs=5 count=1 2>/dev/null | cmp -s - "$W/magic"
 assert_equal 0 "$?" "the blob starts with the magic"
 
@@ -49,7 +49,17 @@ assert_equal "$("$SHFORMAT" "$W/s.sh")" "$("$SHFORMAT" "$W/s.ast")" "shformat pr
 cmp -s "$W/direct.json" "$W/round.json"
 assert_equal 0 "$?" "shparse -S then -D gives the JSON of parsing the script"
 
-printf '\0AST\1\377' >"$W/bad.ast"
+## inline strings: no atom table, told apart by the magic
+"$SHPARSE" -I -o "$W/i.ast" "$W/s.sh"
+printf '\0AST\3' >"$W/magic"
+dd if="$W/i.ast" bs=5 count=1 2>/dev/null | cmp -s - "$W/magic"
+assert_equal 0 "$?" "shparse -I writes the inline-strings magic"
+assert_equal "$want" "$("$SH" "$W/i.ast" 2>&1)" "shish runs a binary AST with inline strings"
+"$SHPARSE" -I -P "$W/s.sh" | "$SHPARSE" -D -P >"$W/iround.json"
+cmp -s "$W/direct.json" "$W/iround.json"
+assert_equal 0 "$?" "shparse -I then -D gives the JSON of parsing the script"
+
+printf '\0AST\2\377' >"$W/bad.ast"
 OUT=$("$SH" "$W/bad.ast" 2>&1); RC=$?
 assert_equal 2 "$RC" "shish rejects a corrupt blob with status 2"
 assert_match "$OUT" '*not a valid binary AST*' "shish says why"
@@ -67,6 +77,7 @@ if [ -n "$JS" ]; then
   cat >"$W/q.sh" <<'__EOF__'
 unset x
 set -- "$x"; echo "n=$#"
+A=1 B=2 env true >/dev/null; C=3; echo "$C"
 set -- "$x" "$x"y a"$x" ''$x a''$x; echo "n=$# [$1] [$2] [$3]"
 (sleep 0.1; echo bg) & wait
 for i in; do echo never; done; for k in 1 2; do echo "k=$k"; done
@@ -86,11 +97,27 @@ __EOF__
   "$JS" "$SHAST" -j -m "$W/q.ast" | "$JS" "$SHAST" >"$W/q3.ast"
   cmp -s "$W/q.ast" "$W/q3.ast"
   assert_equal 0 "$?" "binary -> JSON -> binary gives the same bytes"
+  "$SHPARSE" -I -P -o "$W/qi.ast" "$W/q.sh"
+  "$JS" "$SHAST" -I -o "$W/qi2.ast" "$W/q.json"
+  cmp -s "$W/qi.ast" "$W/qi2.ast"
+  assert_equal 0 "$?" "shast.js -I is byte-identical to shparse -I"
+  "$JS" "$SHAST" -j -m "$W/qi.ast" | "$JS" "$SHAST" >"$W/q4.ast"
+  cmp -s "$W/q.ast" "$W/q4.ast"
+  assert_equal 0 "$?" "inline blob -> JSON -> atom-table blob"
+  "$JS" "$SHAST" -d "$W/qi.ast" >"$W/qi.dump"
+  assert_match "$(cat "$W/qi.dump")" '*"never"*' "shast.js -d shows inline strings"
+  "$SHPARSE" -S -o "$W/l.ast" -c "echo 'a b' \"\${x:-d}\" 2>&1"
+  "$JS" "$SHAST" -d "$W/l.ast" >"$W/l.dump"
+  assert_match "$(cat "$W/l.dump")" '*string *SQUOTED "a*b" 1:6 @5*' "shast.js -d names the flag bits of a string"
+  assert_match "$(cat "$W/l.dump")" '*redirect *OUT|DUP fd=2 word=@*' "shast.js -d names the flag bits of a redirection"
+  assert_match "$(cat "$W/l.dump")" '*.args[[]3[]] .rdir[[]1[]]*' "shast.js -d names the members of the lists"
+  "$JS" "$SHAST" -k "$W/l.ast" >"$W/k.dump"
+  assert_match "$(cat "$W/k.dump")" '*flag=0x2 stra=#*' "shast.js -k shows key=value"
   "$JS" "$SHAST" -d "$W/q.ast" >"$W/q.dump"
   ROOT=$(sed -n 's/.* root @\([0-9a-f]*\).*/\1/p' "$W/q.dump")
-  LAST=$(grep 'flags=' "$W/q.dump" | tail -1 | awk '{print $1}')
-  assert_match "$(head -1 "$W/q.dump")" '0000  00 41 53 54 01 *magic' "shast.js -d starts with the magic frame"
-  assert_equal "$ROOT" "$LAST" "shast.js -d: the root field points at the last record"
+  LAST=$(sed -n "s/^\($ROOT\) .* root\\[[0-9]*\\]\$/\1/p" "$W/q.dump")
+  assert_match "$(head -1 "$W/q.dump")" '0000  00 41 53 54 02 *magic' "shast.js -d starts with the magic frame"
+  assert_equal "$ROOT" "$LAST" "shast.js -d: the root field points at a list"
 else
   report "shast.js (no node, qjsm or bun to run it)" 0
 fi

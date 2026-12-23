@@ -13,9 +13,10 @@ typedef struct {
 typedef struct {
   atom* atoms;
   size_t natoms, aatoms;
-  stralloc out; /* node records, children before their parent */
+  stralloc out; /* lists, children before their parent */
+  stralloc rec; /* stack of the records of the unfinished lists */
   size_t base;  /* blob offset of out: root_off field + atom table */
-  int strip_loc;
+  unsigned strip_loc : 1, inline_strings : 1;
   enum tree_ser_err err;
 } serialization;
 
@@ -77,34 +78,58 @@ put(stralloc* sa, uint64 v) {
   return stralloc_catb(sa, tmp, fmt_uleb128(tmp, v));
 }
 
-/* appends n's children, then n itself; returns n's blob offset + 1, 0 for NULL */
-static uint64
-emit(serialization* ser, const union node* n) {
-  uint64 f[9], next, ref;
+static uint64 emit(serialization* ser, const union node* n);
+
+static void record(serialization* ser, const union node* n, int id);
+
+static size_t
+length(const union node* n) {
+  size_t count = 0;
+
+  for(; n; n = n->next)
+    count++;
+
+  return count;
+}
+
+/* records in place; id overrides their kind, unless negative */
+static void
+records(serialization* ser, const union node* n, int id) {
+  for(; n && !ser->err; n = n->next)
+    record(ser, n, id < 0 ? n->id : id);
+}
+
+/* a list in place: count, records */
+static void
+in_place(serialization* ser, const union node* n) {
+  if(!put(&ser->rec, length(n)))
+    ser->err = TREE_SER_ERR_OOM;
+
+  records(ser, n, -1);
+}
+
+/* appends n's children to out, then n's record (as kind id) to rec */
+static void
+record(serialization* ser, const union node* n, int id) {
+  uint64 f[9];
+  const char* str = NULL; /* an inline string follows its length, f[at] */
+  size_t slen = 0;
+  unsigned int at = 0;
   unsigned int flags = 0, i, k = 0;
   const struct location* loc = NULL;
-
-  if(!n || ser->err)
-    return 0;
-
-  next = emit(ser, n->next);
 
   if(n->id < N_ARG && n->ncmd.bgnd)
     flags |= NODE_F_BGND;
 
 #define CHILD(c) (f[k++] = emit(ser, (c)))
 #define NUMBER(v) (f[k++] = (v))
-#define STRING(s, len) (f[k++] = intern(ser, (s), (len)))
+#define STRING(s, len) \
+  (ser->inline_strings ? (str = (s), slen = (len), at = k, f[k++] = slen) : (f[k++] = intern(ser, (s), (len))))
 
   switch(n->id) {
-    case N_SIMPLECMD:
-      CHILD(n->ncmd.rdir);
-      CHILD(n->ncmd.vars);
-      CHILD(n->ncmd.args);
-      break;
+    case N_SIMPLECMD: break;
     case N_PIPELINE:
       NUMBER(n->npipe.ncmd);
-      CHILD(n->npipe.cmds);
       break;
     case N_NOT: CHILD(n->nnot.pipeline); break;
     case N_TIME:
@@ -121,14 +146,12 @@ emit(serialization* ser, const union node* n) {
     case N_SUBSHELL:
     case N_BRACEGROUP:
       CHILD(n->ngrp.rdir);
-      CHILD(n->ngrp.cmds);
       break;
     case N_FOR:
       if(n->nfor.has_in)
         flags |= NODE_F_HAS_IN;
 
       CHILD(n->nfor.rdir);
-      CHILD(n->nfor.cmds);
       CHILD(n->nfor.args);
 
       if(n->nfor.varn) {
@@ -140,12 +163,10 @@ emit(serialization* ser, const union node* n) {
       break;
     case N_CASE:
       CHILD(n->ncase.rdir);
-      CHILD(n->ncase.list);
       CHILD(n->ncase.word);
       break;
     case N_CASENODE:
       CHILD(n->ncasenode.pats);
-      CHILD(n->ncasenode.cmds);
       break;
     case N_IF:
       CHILD(n->nif.rdir);
@@ -156,7 +177,6 @@ emit(serialization* ser, const union node* n) {
     case N_WHILE:
     case N_UNTIL:
       CHILD(n->nloop.rdir);
-      CHILD(n->nloop.cmds);
       CHILD(n->nloop.test);
       break;
     case N_FUNCTION:
@@ -165,18 +185,13 @@ emit(serialization* ser, const union node* n) {
         STRING(n->nfunc.name, str_len(n->nfunc.name));
       }
 
-      CHILD(n->nfunc.body);
       loc = &n->nfunc.loc;
       break;
     case N_LIST:
       CHILD(n->nlist.rdir);
-      CHILD(n->nlist.cmds);
       break;
     case N_ARG:
-    case N_ASSIGN:
-      NUMBER(n->narg.flag);
-      CHILD(n->narg.list);
-      break;
+    case N_ASSIGN: NUMBER(n->narg.flag); break;
     case N_REDIR:
       NUMBER(n->nredir.flag);
       NUMBER(ZIGZAG(n->nredir.fdes));
@@ -202,10 +217,7 @@ emit(serialization* ser, const union node* n) {
       NUMBER(ZIGZAG(n->nargparam.numb));
       loc = &n->nargparam.loc;
       break;
-    case N_ARGCMD:
-      NUMBER(n->nargcmd.flag);
-      CHILD(n->nargcmd.list);
-      break;
+    case N_ARGCMD: NUMBER(n->nargcmd.flag); break;
     case N_ARGARITH:
       NUMBER(n->nargarith.flag);
       CHILD(n->nargarith.tree);
@@ -227,7 +239,7 @@ emit(serialization* ser, const union node* n) {
         CHILD(n->narithbinary.right);
       } else {
         ser->err = TREE_SER_ERR_KIND;
-        return 0;
+        return;
       }
       break;
   }
@@ -243,15 +255,61 @@ emit(serialization* ser, const union node* n) {
     f[k++] = loc->offset;
   }
 
-  ref = ser->base + ser->out.len + 1;
-
-  if(!put(&ser->out, n->id) || !put(&ser->out, flags) || !put(&ser->out, next))
+  if(!put(&ser->rec, id) || !put(&ser->rec, flags))
     ser->err = TREE_SER_ERR_OOM;
 
   for(i = 0; i < k; i++)
-    if(!put(&ser->out, f[i]))
+    if(!put(&ser->rec, f[i]) || (str && i == at && !stralloc_catb(&ser->rec, str, slen)))
       ser->err = TREE_SER_ERR_OOM;
 
+  /* lists that follow their record in place */
+  switch(n->id) {
+    case N_ARG:
+    case N_ASSIGN: in_place(ser, n->narg.list); break;
+    case N_CASE: in_place(ser, n->ncase.list); break;
+    case N_ARGCMD: in_place(ser, n->nargcmd.list); break;
+    case N_PIPELINE: in_place(ser, n->npipe.cmds); break;
+    case N_SUBSHELL:
+    case N_BRACEGROUP: in_place(ser, n->ngrp.cmds); break;
+    case N_FOR: in_place(ser, n->nfor.cmds); break;
+    case N_CASENODE: in_place(ser, n->ncasenode.cmds); break;
+    case N_WHILE:
+    case N_UNTIL: in_place(ser, n->nloop.cmds); break;
+    case N_FUNCTION: in_place(ser, n->nfunc.body); break;
+    case N_LIST: in_place(ser, n->nlist.cmds); break;
+    case N_SIMPLECMD:
+      if(!put(&ser->rec, length(n->ncmd.vars) + length(n->ncmd.args) + length(n->ncmd.rdir)))
+        ser->err = TREE_SER_ERR_OOM;
+
+      records(ser, n->ncmd.vars, N_ASSIGN);
+      records(ser, n->ncmd.args, -1);
+      records(ser, n->ncmd.rdir, -1);
+      break;
+    default: break;
+  }
+}
+
+/* appends the list starting at n; returns its blob offset + 1, 0 for NULL */
+static uint64
+emit(serialization* ser, const union node* n) {
+  size_t mark = ser->rec.len, count = 0;
+  uint64 ref;
+
+  if(!n)
+    return 0;
+
+  for(; n && !ser->err; n = n->next, count++)
+    record(ser, n, n->id);
+
+  if(ser->err)
+    return 0;
+
+  ref = ser->base + ser->out.len + 1;
+
+  if(!put(&ser->out, count) || !stralloc_catb(&ser->out, ser->rec.s + mark, ser->rec.len - mark))
+    ser->err = TREE_SER_ERR_OOM;
+
+  ser->rec.len = mark;
   return ref;
 }
 
@@ -259,32 +317,37 @@ int
 tree_serialize(buffer* b, const union node* root, unsigned int flags, int* err) {
   serialization ser = {0};
   stralloc atoms;
+  char magic[] = TREE_SER_MAGIC;
   uint64 root_off = 0;
   size_t i;
 
   ser.strip_loc = (flags & TREE_SER_STRIP_LOC) != 0;
+  ser.inline_strings = (flags & TREE_SER_INLINE) != 0;
   stralloc_init(&ser.out);
+  stralloc_init(&ser.rec);
   stralloc_init(&atoms);
 
-  /* first pass only collects the atoms */
-  emit(&ser, root);
+  if(!ser.inline_strings) {
+    /* first pass only collects the atoms */
+    emit(&ser, root);
 
-  if(ser.natoms > 1)
-    qsort(ser.atoms, ser.natoms, sizeof(*ser.atoms), atom_cmp);
+    if(ser.natoms > 1)
+      qsort(ser.atoms, ser.natoms, sizeof(*ser.atoms), atom_cmp);
 
-  if(!put(&atoms, ser.natoms))
-    ser.err = TREE_SER_ERR_OOM;
-
-  for(i = 0; i < ser.natoms; i++)
-    if(!put(&atoms, ser.atoms[i].len) || !stralloc_catb(&atoms, ser.atoms[i].str, ser.atoms[i].len))
+    if(!put(&atoms, ser.natoms))
       ser.err = TREE_SER_ERR_OOM;
+
+    for(i = 0; i < ser.natoms; i++)
+      if(!put(&atoms, ser.atoms[i].len) || !stralloc_catb(&atoms, ser.atoms[i].str, ser.atoms[i].len))
+        ser.err = TREE_SER_ERR_OOM;
+  }
 
   /* offsets count from the blob start and so depend on the width of root_off:
      emit again until the assumed width holds */
   for(ser.base = atoms.len + 1; !ser.err;) {
     size_t base;
 
-    ser.out.len = 0;
+    ser.out.len = ser.rec.len = 0;
     root_off = emit(&ser, root);
 
     if((base = atoms.len + fmt_uleb128(NULL, root_off)) == ser.base)
@@ -293,12 +356,15 @@ tree_serialize(buffer* b, const union node* root, unsigned int flags, int* err) 
     ser.base = base;
   }
 
-  if(!ser.err && (buffer_put(b, TREE_SER_MAGIC, TREE_SER_MAGIC_LEN) || buffer_putuleb128(b, root_off) || buffer_putsa(b, &atoms) || buffer_putsa(b, &ser.out)))
+  magic[TREE_SER_MAGIC_LEN - 1] = ser.inline_strings ? TREE_SER_INLINE_VERSION : TREE_SER_MAGIC[TREE_SER_MAGIC_LEN - 1];
+
+  if(!ser.err && (buffer_put(b, magic, TREE_SER_MAGIC_LEN) || buffer_putuleb128(b, root_off) || buffer_putsa(b, &atoms) || buffer_putsa(b, &ser.out)))
     ser.err = TREE_SER_ERR_IO;
 
   alloc_free(ser.atoms);
   stralloc_free(&atoms);
   stralloc_free(&ser.out);
+  stralloc_free(&ser.rec);
 
   if(err)
     *err = ser.err;

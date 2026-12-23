@@ -193,3 +193,7 @@
   ```sh
   mkdir -p p1/x p2; echo 'echo found' >p2/x; PATH=$PWD/p1:$PWD/p2; . x    # p1/x: Is a directory
   ```
+- a corrupt binary AST can crash the reader's consumers: tree_deserialize() accepts a node
+  that lacks a required string or child (a for_clause without the has_varn flag), and
+  shparse -D then segfaults in ast_node(). repro: clear the has_name/has_varn flag byte
+  of a blob and run shparse -D on it
