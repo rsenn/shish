@@ -70,8 +70,8 @@ hash_commands_in_node(union node* node) {
 
     case N_SUBSHELL:
     case N_BRACEGROUP:
-      hash_commands_in_node(node->ngrp.cmds);
-      hash_commands_in_node(node->ngrp.rdir);
+      hash_commands_in_node(node->nlist.cmds);
+      hash_commands_in_node(node->nlist.rdir);
       break;
 
     case N_FOR: hash_commands_in_node(node->nfor.cmds); break;

@@ -16,7 +16,7 @@
 /* evaluate subshell or grouping (3.9.4.1)
  * ----------------------------------------------------------------------- */
 int
-eval_subshell(struct eval* e, struct ngrp* ngrp) {
+eval_subshell(struct eval* e, struct nlist* ngrp) {
   int ret, exited = 0;
   struct eval en;
   struct env she;

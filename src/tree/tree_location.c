@@ -46,7 +46,7 @@ tree_location(union node* node, struct location* loc) {
       case N_IF:
       case N_WHILE:
       case N_UNTIL:
-        if(tree_location(node->ngrp.rdir, loc))
+        if(tree_location(node->nlist.rdir, loc))
           return 1;
         break;
       default: break;
@@ -59,7 +59,7 @@ tree_location(union node* node, struct location* loc) {
         break;
       case N_BRACEGROUP:
       case N_SUBSHELL:
-        if(tree_location(node->ngrp.cmds, loc))
+        if(tree_location(node->nlist.cmds, loc))
           return 1;
         break;
       case N_FOR:

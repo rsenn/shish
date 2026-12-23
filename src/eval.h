@@ -86,14 +86,14 @@ int eval_tree(struct eval* e, union node* node, int tempflags);
 int eval_and_or(struct eval* e, struct nandor* nandor);
 int eval_time(struct eval* e, struct ntime* ntime);
 int eval_case(struct eval* e, struct ncase* ncase);
-int eval_cmdlist(struct eval* e, struct ngrp* grp);
+int eval_cmdlist(struct eval* e, struct nlist* grp);
 
 int eval_for(struct eval* e, struct nfor* nfor);
 int eval_if(struct eval* e, struct nif* nif);
 int eval_loop(struct eval* e, struct nloop* nloop);
 int eval_pipeline(struct eval* e, struct npipe* npipe);
 int eval_simple_command(struct eval* e, struct ncmd* ncmd);
-int eval_subshell(struct eval* e, struct ngrp* ngrp);
+int eval_subshell(struct eval* e, struct nlist* ngrp);
 int eval_function(struct eval* e, struct nfunc* func);
 
 #include "sh.h"

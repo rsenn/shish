@@ -39,7 +39,7 @@ parse_list(struct parser* p) {
 
     /* & causes async exec of preceding and-or cmds */
     if(tok & T_BGND)
-      (*nptr)->ngrp.bgnd = 1;
+      (*nptr)->nlist.bgnd = 1;
 
     /* now check for another and-or cmds */
     tree_skip(nptr);

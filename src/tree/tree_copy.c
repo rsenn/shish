@@ -64,7 +64,7 @@ tree_copy(union node* node) {
       case N_LIST: copy->nlist.cmds = tree_copy(node->nlist.cmds); break;
 
       case N_SUBSHELL:
-      case N_BRACEGROUP: copy->ngrp.cmds = node->ngrp.cmds ? tree_copy(node->ngrp.cmds) : NULL; break;
+      case N_BRACEGROUP: copy->nlist.cmds = node->nlist.cmds ? tree_copy(node->nlist.cmds) : NULL; break;
 
       case N_FOR:
         copy->nfor.cmds = node->nfor.cmds ? tree_copy(node->nfor.cmds) : NULL;

@@ -108,6 +108,21 @@ in_place(serialization* ser, const union node* n) {
   records(ser, n, -1);
 }
 
+/* a branch is one record; no or several nodes go into a list node */
+static void
+branch(serialization* ser, const union node* n) {
+  if(n && !n->next) {
+    record(ser, n, n->id);
+    return;
+  }
+
+  /* kind, flags, rdir */
+  if(!put(&ser->rec, N_LIST) || !put(&ser->rec, NODE_F_WRAP) || !put(&ser->rec, 0))
+    ser->err = TREE_SER_ERR_OOM;
+
+  in_place(ser, n);
+}
+
 /* appends n's children to out, then n's record (as kind id) to rec */
 static void
 record(serialization* ser, const union node* n, int id) {
@@ -139,13 +154,10 @@ record(serialization* ser, const union node* n, int id) {
       CHILD(n->ntime.pipeline);
       break;
     case N_AND:
-    case N_OR:
-      CHILD(n->nandor.left);
-      CHILD(n->nandor.right);
-      break;
+    case N_OR: break;
     case N_SUBSHELL:
     case N_BRACEGROUP:
-      CHILD(n->ngrp.rdir);
+      CHILD(n->nlist.rdir);
       break;
     case N_FOR:
       if(n->nfor.has_in)
@@ -170,14 +182,10 @@ record(serialization* ser, const union node* n, int id) {
       break;
     case N_IF:
       CHILD(n->nif.rdir);
-      CHILD(n->nif.cmd0);
-      CHILD(n->nif.cmd1);
-      CHILD(n->nif.test);
       break;
     case N_WHILE:
     case N_UNTIL:
       CHILD(n->nloop.rdir);
-      CHILD(n->nloop.test);
       break;
     case N_FUNCTION:
       if(n->nfunc.name) {
@@ -234,10 +242,7 @@ record(serialization* ser, const union node* n, int id) {
     default:
       if(n->id == A_PAREN || (n->id >= A_UNARYMINUS && n->id <= A_POSTINCR)) {
         CHILD(n->narithunary.node);
-      } else if(n->id >= A_OR && n->id <= A_VBITOR) {
-        CHILD(n->narithbinary.left);
-        CHILD(n->narithbinary.right);
-      } else {
+      } else if(!(n->id >= A_OR && n->id <= A_VBITOR)) {
         ser->err = TREE_SER_ERR_KIND;
         return;
       }
@@ -270,11 +275,25 @@ record(serialization* ser, const union node* n, int id) {
     case N_ARGCMD: in_place(ser, n->nargcmd.list); break;
     case N_PIPELINE: in_place(ser, n->npipe.cmds); break;
     case N_SUBSHELL:
-    case N_BRACEGROUP: in_place(ser, n->ngrp.cmds); break;
+    case N_BRACEGROUP: in_place(ser, n->nlist.cmds); break;
     case N_FOR: in_place(ser, n->nfor.cmds); break;
     case N_CASENODE: in_place(ser, n->ncasenode.cmds); break;
     case N_WHILE:
-    case N_UNTIL: in_place(ser, n->nloop.cmds); break;
+    case N_UNTIL:
+      branch(ser, n->nloop.test);
+      in_place(ser, n->nloop.cmds);
+      break;
+    case N_IF:
+      if(!put(&ser->rec, n->nif.cmd1 ? 3 : 2))
+        ser->err = TREE_SER_ERR_OOM;
+
+      branch(ser, n->nif.test);
+      branch(ser, n->nif.cmd0);
+
+      if(n->nif.cmd1)
+        branch(ser, n->nif.cmd1);
+
+      break;
     case N_FUNCTION: in_place(ser, n->nfunc.body); break;
     case N_LIST: in_place(ser, n->nlist.cmds); break;
     case N_SIMPLECMD:
@@ -285,7 +304,18 @@ record(serialization* ser, const union node* n, int id) {
       records(ser, n->ncmd.args, -1);
       records(ser, n->ncmd.rdir, -1);
       break;
-    default: break;
+    case N_AND:
+    case N_OR:
+      branch(ser, n->nandor.left);
+      branch(ser, n->nandor.right);
+      break;
+    default:
+      /* the unary operators lie between the two binary ranges */
+      if(n->id >= A_OR && n->id <= A_VBITOR && !(n->id >= A_UNARYMINUS && n->id <= A_POSTINCR)) {
+        branch(ser, n->narithbinary.left);
+        branch(ser, n->narithbinary.right);
+      }
+      break;
   }
 }
 

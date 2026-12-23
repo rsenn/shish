@@ -52,9 +52,12 @@ Modes (the last one given wins):
             one record per node. A reference is shown as @offset, the
             offset of the list it points at. The "list", "cmds" or
             "body" of a node, and the vars, args and rdir of a simple
-            command, follow their record directly. A list is shown as the
+            command, follow their record directly, as do the two branches
+            of a binary node, the test of a loop, and the test, cmd0 and
+            cmd1 of an if (as a list). A list is shown as the
             union node member holding it, like .cmds[2]. Flag bits are
-            shown by name, strings bare, positions as line:column @offset. Names
+            shown by name (those of the record as <name,loc>), strings bare,
+            positions as line:column @offset. Names
             are indented by their nesting. In colour, the kind byte of
             each command has a colour of its own, shared by the words that
             belong to it

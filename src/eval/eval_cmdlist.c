@@ -7,7 +7,7 @@
 
 /* ----------------------------------------------------------------------- */
 int
-eval_cmdlist(struct eval* e, struct ngrp* grp) {
+eval_cmdlist(struct eval* e, struct nlist* grp) {
   int ret = 0;
   union node* cmd;
 

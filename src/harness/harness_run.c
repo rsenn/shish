@@ -97,7 +97,7 @@ harness_scan(union node* list, stralloc* reasons) {
       case N_TIME: n += harness_scan(list->nnot.pipeline, reasons); break;
       case N_LIST: n += harness_scan(list->nlist.cmds, reasons); break;
       case N_SUBSHELL:
-      case N_BRACEGROUP: n += harness_scan(list->ngrp.cmds, reasons); break;
+      case N_BRACEGROUP: n += harness_scan(list->nlist.cmds, reasons); break;
       case N_FOR: n += harness_scan(list->nfor.cmds, reasons); break;
       case N_CASE: n += harness_scan(list->ncase.list, reasons); break;
       case N_CASENODE: n += harness_scan(list->ncasenode.cmds, reasons); break;

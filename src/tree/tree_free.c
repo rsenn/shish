@@ -43,11 +43,11 @@ tree_free(union node* node) {
 
       case N_SUBSHELL:
       case N_BRACEGROUP:
-        if(node->ngrp.rdir)
-          tree_free(node->ngrp.rdir);
+        if(node->nlist.rdir)
+          tree_free(node->nlist.rdir);
 
-        if(node->ngrp.cmds)
-          tree_free(node->ngrp.cmds);
+        if(node->nlist.cmds)
+          tree_free(node->nlist.cmds);
         break;
 
       case N_FOR:

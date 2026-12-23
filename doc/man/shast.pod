@@ -122,11 +122,12 @@ offset of that record, so a child is found in the first column.
 The frames are the magic, the root field, the atom count, one frame per atom
 (C<atom #I<n> len=I<l> "text">), and then the lists: a count, labelled with the
 C<union node> member that holds the list (C<.cmds[2]>, C<root[1]>), and one
-frame per node record. A record shows the node name, C<flags=>, the names of
+frame per node record. A record shows the node name, the flags of the record
+(C<E<lt>name,locE<gt>> for a name and a position, C<E<lt>E<gt>> for none), the names of
 its own flag bits (C<SQUOTED>, C<OUT|DUP>; see F<src/expand.h> and
 F<src/redir.h>), its strings, its other fields as C<key=value>, and its
-position as I<line>:I<column> @I<offset> in the script. B<-k> shows the flag
-bits, strings and positions as C<key=value> too.
+position as I<line>:I<column> @I<offset> in the script. B<-k> shows all of them
+as C<key=value>, the record flags as C<flags=28[has_loc,has_name]>.
 
 Names are indented by nesting: a label starts in the column of the node that
 owns the list, the nodes of the list one column further.
@@ -170,7 +171,12 @@ Each is I<kind>, I<flags>, the fields of that kind, and for the kinds that have
 one a position (I<line>, I<column>, I<offset>). A C<union node> member named
 C<list>, C<cmds> or C<body> is not a reference: its list follows the record in
 place, as count and records. So do the vars, args and rdir of a simple command,
-as one list; the vars are tagged as C<assignment>. The flag bits are C<bgnd>,
+as one list; the vars are tagged as C<assignment>. The C<left> and C<right> of a
+binary node (C<and>, C<or> and the arithmetic operators) follow it as two
+records without a count. So does the C<test> of a C<while> or C<until>, before
+its C<cmds>; an C<if> is followed by a list of C<test>, C<cmd0> and, with an
+C<else>, C<cmd1>. A branch of no or several nodes is written as a C<list> record
+flagged C<wrap>, which the reader removes. The flag bits are C<bgnd>,
 C<posix>, C<has_in>, C<has_loc>, C<has_varn> and C<has_name>.
 
 =back

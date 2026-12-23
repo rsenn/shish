@@ -144,16 +144,6 @@ struct nandor {
 /* the compound list is simply done with node->next, because we don't
    need any further information */
 
-/* 3.9.4.1 - grouping compound
- * ----------------------------------------------------------------------- */
-struct ngrp {
-  enum kind id;
-  unsigned bgnd : 1; /* run in background */
-  union node* next;
-  union node* rdir; /* redirections */
-  union node* cmds;
-} TREE_ATTR;
-
 /* 3.9.4.2 - for loop
  * ----------------------------------------------------------------------- */
 struct nfor {
@@ -222,7 +212,8 @@ struct nfunc {
   struct location loc;
 } TREE_ATTR;
 
-/* command list
+/* 3.9.4.1 - grouping compound
+ * command list
  * ----------------------------------------------------------------------- */
 struct nlist {
   enum kind id;
@@ -346,7 +337,6 @@ union node {
   struct nandor nandor;
   struct nnot nnot;
   struct ntime ntime;
-  struct ngrp ngrp;
   struct nfor nfor;
   struct ncase ncase;
   struct ncasenode ncasenode;

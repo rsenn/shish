@@ -13,6 +13,7 @@ enum {
   NODE_F_HAS_LOC = 1u << 3,
   NODE_F_HAS_VARN = 1u << 4,
   NODE_F_HAS_NAME = 1u << 5,
+  NODE_F_WRAP = 1u << 6, /* a list node around a branch: not part of the tree */
 };
 
 enum tree_ser_flags {
@@ -45,6 +46,14 @@ enum tree_ser_err {
  *
  * a union node member named "list", "cmds" or "body" is no reference: its
  * list sits in place, after the record's other fields, as count, record...
+ * Branches follow their record as records, not references:
+ *
+ *   binary node (and, or, arithmetic)  left, right
+ *   while_clause, until_clause         test, then the cmds list
+ *   if_clause                          a list: test, cmd0 and, with an else, cmd1
+ *
+ * A branch of no or several nodes is written as a list record with NODE_F_WRAP.
+ *
  * So do a simple command's lists, as one:
  *
  *   simple_command    vars, args and rdir together, told apart by kind:

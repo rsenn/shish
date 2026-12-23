@@ -402,6 +402,25 @@ set_source_files_properties(src/builtin/builtin_table.c PROPERTIES COMPILE_FLAGS
 
 install(TARGETS shish DESTINATION bin)
 
+# man pages, from doc/man/*.pod (as doc/man/Makefile.in does); skipped without pod2man
+find_program(POD2MAN_EXECUTABLE pod2man)
+
+if(POD2MAN_EXECUTABLE)
+  foreach(PAGE shish shast)
+    set(MANPAGE "${CMAKE_CURRENT_BINARY_DIR}/${PAGE}.1")
+
+    add_custom_command(
+      OUTPUT "${MANPAGE}"
+      COMMAND "${POD2MAN_EXECUTABLE}" "--release=${PACKAGE_NAME}-${PACKAGE_VERSION}" "--center= " "${CMAKE_CURRENT_SOURCE_DIR}/doc/man/${PAGE}.pod" "${MANPAGE}"
+      DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/doc/man/${PAGE}.pod"
+      COMMENT "Generating ${PAGE}.1")
+    list(APPEND MANPAGES "${MANPAGE}")
+  endforeach()
+
+  add_custom_target(man ALL DEPENDS ${MANPAGES})
+  install(FILES ${MANPAGES} DESTINATION share/man/man1)
+endif()
+
 target_clang_format(${ALL_SOURCES})
 
 file(GLOB TESTS tests/*.sh)

@@ -386,7 +386,7 @@ again:
     /* print grouping compounds */
     case N_SUBSHELL: {
       union node* n;
-      n = node->ngrp.cmds;
+      n = node->nlist.cmds;
 
       if(n->id != N_SIMPLECMD || n->next) {
         if(tree_count(n) > 1)
@@ -400,7 +400,7 @@ again:
 
       stralloc_catc(sa, '(');
 
-      tree_catlist_n(node->ngrp.cmds, sa, sep, depth - 1);
+      tree_catlist_n(node->nlist.cmds, sa, sep, depth - 1);
       stralloc_catc(sa, ')');
 
       /* concatenate redirections */
@@ -418,10 +418,10 @@ again:
       int d = depth < 0 ? -depth : depth;
 
       tree_catseparator(sa, sep == NULL ? "\n  " : sep, d + 1);
-      tree_catlist_n(node->ngrp.cmds, sa, sep == NULL ? "; " : sep, d + 1);
+      tree_catlist_n(node->nlist.cmds, sa, sep == NULL ? "; " : sep, d + 1);
 
       /* "{ x & }": the "&" of the last statement is its terminator */
-      for(n = node->ngrp.cmds; n;) {
+      for(n = node->nlist.cmds; n;) {
         while(n->next)
           n = n->next;
 

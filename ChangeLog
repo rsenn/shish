@@ -1,4 +1,17 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * src/tree.h and users: struct ngrp is gone, groups, subshells and lists share struct nlist.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * CMakeLists.txt: shish.1 and shast.1 are made from doc/man/*.pod by pod2man (target "man", part of all) and
+     installed to share/man/man1; without pod2man they are skipped.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * src/parse/parse_compound_list.c: an if or loop test of several commands is one N_LIST node, so the JSON AST
+     keeps all of them.
+   * src/tree/tree_*.c, tools/shast-lib.js: the test of a loop and the test, cmd0, cmd1 of an if follow the record.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * src/tree/tree_*.c, tools/shast-lib.js: the branches of a binary node follow it in the binary AST, no references.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/shast-lib.js: -d shows the flags of a record as <name,loc>, <> when there are none.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * doc/man/shast.pod, doc/debug-output.md: binary AST version 2 and the new dump.
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * doc/debug-output.md: shast.js -d, with a dump of "echo hi >out" and how to read it.

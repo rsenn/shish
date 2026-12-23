@@ -7565,4 +7565,7 @@ if [ -n "$SHISH_SELF" ]; then
   rm -rf "$DP"
 fi
 
+## fixes/499 (a multi-line if/while test lost all but its first command in the JSON) needs shparse:
+## tests/binary-ast.sh
+
 summary

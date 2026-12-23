@@ -40,8 +40,8 @@ ast_node(struct ast* a, union node* n) {
 
     case N_SUBSHELL:
     case N_BRACEGROUP:
-      ast_kids(a, "cmds", n->ngrp.cmds);
-      ast_rdir(a, n->ngrp.rdir);
+      ast_kids(a, "cmds", n->nlist.cmds);
+      ast_rdir(a, n->nlist.rdir);
       break;
 
     case N_FOR:

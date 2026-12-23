@@ -26,7 +26,7 @@ mod_assign shl_assign shr_assign and_assign xor_assign or_assign`.split(/\s+/);
 const N_ARG = KINDS.indexOf('word');
 
 /* flag bits of a node record (NODE_F_* in src/tree_ser.h) */
-const F_BGND = 1, F_POSIX = 2, F_HAS_IN = 4, F_HAS_LOC = 8, F_HAS_VARN = 16, F_HAS_NAME = 32;
+const F_BGND = 1, F_POSIX = 2, F_HAS_IN = 4, F_HAS_LOC = 8, F_HAS_VARN = 16, F_HAS_NAME = 32, F_WRAP = 64;
 
 /* field types, in the order the fields are stored in a record:
  *   L  child chain, JSON array        N  single child node
@@ -41,9 +41,11 @@ const L = (k, always, nul) => ({ t: 'L', k, always, nul }),
   N = k => ({ t: 'N', k }),
   U = (k, hex, opt) => ({ t: 'u', k, hex, opt }),
   Z = k => ({ t: 'z', k }),
-  S = (k, bit) => ({ t: 's', k, bit });
+  S = (k, bit) => ({ t: 's', k, bit }),
+  B = k => ({ t: 'N', k, inline: 1 });
 
-const binary = [N('left'), N('right')];
+/* the branches of a binary node follow it, two records without a count */
+const binary = [B('left'), B('right')];
 const unary = [N('node')];
 
 const SCHEMA = {
@@ -59,9 +61,10 @@ const SCHEMA = {
   for_clause: { f: [L('rdir'), I('cmds', 1), L('args', 1), S('varn', F_HAS_VARN)], loc: 1 },
   case_clause: { f: [L('rdir'), L('word', 1), I('list', 1)] },
   case_item: { f: [L('pats', 1), I('cmds', 1)] },
-  if_clause: { f: [L('rdir'), L('cmd0', 1), L('cmd1'), N('test')] },
-  while_clause: { f: [L('rdir'), I('cmds', 1), N('test')] },
-  until_clause: { f: [L('rdir'), I('cmds', 1), N('test')] },
+  /* test, cmd0 and maybe cmd1 follow as a list */
+  if_clause: { f: [L('rdir')], branches: 1 },
+  while_clause: { f: [L('rdir'), B('test'), I('cmds', 1)] },
+  until_clause: { f: [L('rdir'), B('test'), I('cmds', 1)] },
   function_definition: { f: [S('name', F_HAS_NAME), I('body', 1)], loc: 1 },
   list: { f: [L('rdir'), I('cmds', 1)] },
   word: { f: [U('flag', 1, 1), I('list')] },
@@ -104,6 +107,9 @@ function quoted(l) {
 
   return r;
 }
+
+/* a branch read back: the list node around no or several nodes is dropped */
+const unwrap = n => (n.wrap ? n.cmds : [n]);
 
 /* "word": null (a ${x} without a word) and a missing list are the same thing */
 const kids = v => (Array.isArray(v) ? v : v ? [v] : []);
@@ -179,6 +185,7 @@ function toBinary(roots, strip, inline) {
     if(id < N_ARG && n.bgnd) flags |= F_BGND;
     if(n.kind == 'time' && n.posix) flags |= F_POSIX;
     if(n.kind == 'for_clause' && n.has_in) flags |= F_HAS_IN;
+    if(n.wrap) flags |= F_WRAP;
 
     for(const d of sch.f)
       switch(d.t) {
@@ -189,7 +196,11 @@ function toBinary(roots, strip, inline) {
           else f.push(emit(l));
           break;
         }
-        case 'N': f.push(emit(kids(n[d.k]))); break;
+        case 'N':
+          if(d.inline) late.push(() => branch(n[d.k]));
+          else f.push(emit(kids(n[d.k])));
+
+          break;
         case 'u': f.push(d.hex ? parseInt(n[d.k] ?? 0) : n[d.k] ?? 0); break;
         case 'z': f.push(zigzag(signed(n[d.k] ?? 0))); break;
         case '0': f.push(0); break;
@@ -211,6 +222,13 @@ function toBinary(roots, strip, inline) {
       f.push([...uleb(l.length), ...l.flatMap(record)]);
     }
 
+    if(sch.branches)
+      late.push(() => {
+        const l = [n.test, n.cmd0, ...(kids(n.cmd1).length ? [n.cmd1] : [])];
+
+        return [...uleb(l.length), ...l.flatMap(branch)];
+      });
+
     const loc = sch.loc && !strip ? parseLoc(n.loc) : null;
 
     if(loc) {
@@ -220,6 +238,13 @@ function toBinary(roots, strip, inline) {
 
     /* an inline string is already bytes */
     return [id, flags, ...f, ...late.map(build => build())].flatMap(v => (Array.isArray(v) ? v : uleb(v)));
+  };
+
+  /* one record; no or several nodes go into a list node */
+  const branch = v => {
+    const l = kids(v);
+
+    return record(l.length == 1 ? l[0] : { kind: 'list', cmds: l, wrap: 1 });
   };
 
   const root = quoted(kids(roots));
@@ -310,7 +335,9 @@ function toJSON(bytes) {
 
     const loc = flags & F_HAS_LOC ? [read(), read(), read()] : null;
 
-    for(const d of sch.f) if(d.inline) v[d.k] = records();
+    for(const d of sch.f) if(d.inline) v[d.k] = d.t == 'N' ? unwrap(node())[0] : records();
+
+    const branches = sch.branches ? records().map(unwrap) : null;
 
     if(sch.inplace) {
       const to = { redirect: 'rdir', assignment: 'vars' };
@@ -344,7 +371,7 @@ function toJSON(bytes) {
           break;
         }
         case 'N':
-          if(x) n[d.k] = list(x)[0];
+          if(x) n[d.k] = d.inline ? x : list(x)[0];
 
           break;
         case 'u': if(!d.hex) n[d.k] = x; else if(x || !d.opt) n[d.k] = '0x' + x.toString(16); break;
@@ -355,6 +382,16 @@ function toJSON(bytes) {
           break;
         case 's': if(x !== undefined) n[d.k] = inline ? x : atoms[x]; break;
       }
+    }
+
+    if(flags & F_WRAP) n.wrap = 1;
+
+    if(branches) {
+      const [test, cmd0, cmd1] = branches;
+
+      if(test.length) n.test = test[0];
+      n.cmd0 = cmd0;
+      if(cmd1) n.cmd1 = cmd1;
     }
 
     if(loc) n.loc = `${loc[0]}:${loc[1]}`;
@@ -397,7 +434,9 @@ function toJSON(bytes) {
 
 /* ---- dump ------------------------------------------------------------- */
 
-const FLAG_NAMES = ['bgnd', 'posix', 'has_in', 'has_loc', 'has_varn', 'has_name'];
+const FLAG_NAMES = ['bgnd', 'posix', 'has_in', 'has_loc', 'has_varn', 'has_name', 'wrap'];
+/* the same without opts.keys, as "<name,loc>", "<>" for none */
+const FLAG_SHORT = ['bgnd', 'posix', 'in', 'loc', 'varn', 'name', 'wrap'];
 
 /* the kind column of a record, as wide as the longest name */
 const KIND_WIDTH = Math.max(...KINDS.map(k => k.length));
@@ -573,7 +612,8 @@ function listing(bytes, opts, labels, owners) {
 
     if(member === undefined) member = labels.get(at);
 
-    if(member === null) text = labels.get(at) ?? '.args[0]';
+    if(member === 'if') text = v == 3 ? '.test .cmd0 .cmd1' : '.test .cmd0';
+    else if(member === null) text = labels.get(at) ?? '.args[0]';
     else text = `${member == 'root' ? '' : '.'}${member ?? '?'}[${v}]`;
 
     /* a label starts in the column of the record that owns the list */
@@ -582,7 +622,15 @@ function listing(bytes, opts, labels, owners) {
   };
 
   while(p < bytes.length) {
-    while(open.length && !open[open.length - 1].left) open.pop();
+    while(open.length && !open[open.length - 1].left) {
+      const { then } = open.pop();
+
+      /* the list after a loop's test */
+      if(then) {
+        owners.set(p, then.owner);
+        count(then.member);
+      }
+    }
 
     if(!open.length) {
       count();
@@ -613,10 +661,11 @@ function listing(bytes, opts, labels, owners) {
     }
 
     const names = FLAG_NAMES.filter((n, i) => flags & (1 << i));
-    const out = [
-      [(' '.repeat(depth(list.at)) + kind).padEnd(KIND_WIDTH + 2), WORDY.has(kind) ? color(list.at) : kindColor(kind), from, idEnd, 0],
-      [`flags=${hex(flags)}${names.length ? '[' + names.join(',') + ']' : ''}`, hue(0), idEnd, flagsEnd],
-    ];
+    const short = FLAG_SHORT.filter((n, i) => flags & (1 << i)).reverse();
+    const out = [[(' '.repeat(depth(list.at)) + kind).padEnd(KIND_WIDTH + 2), WORDY.has(kind) ? color(list.at) : kindColor(kind), from, idEnd, 0]];
+
+    if(opts.keys) out.push([`flags=${hex(flags)}${names.length ? '[' + names.join(',') + ']' : ''}`, hue(0), idEnd, flagsEnd]);
+    else out.push([`<${short.join(',')}>`, hue(0), idEnd, flagsEnd, true]);
     let n = 1;
 
     for(const d of sch.f) {
@@ -670,12 +719,24 @@ function listing(bytes, opts, labels, owners) {
 
     frame(from, out);
 
-    const member = sch.f.find(d => d.inline)?.k;
+    const member = sch.f.find(d => d.inline && d.t == 'L')?.k;
+
+    /* branches without a count: a binary node's two, a loop's test */
+    const branches = sch.f.filter(d => d.inline && d.t == 'N').length;
+
+    if(branches) {
+      const owner = { kind, list: list.at };
+
+      owners.set(p, owner);
+      open.push({ left: branches, at: p, tally: null, then: member && { owner, member } });
+      continue;
+    }
 
     /* p is where the count of an in-place list starts */
-    if(sch.inplace || member) owners.set(p, { kind, list: list.at });
+    if(sch.inplace || sch.branches || member) owners.set(p, { kind, list: list.at });
 
     if(sch.inplace) count(null);
+    else if(sch.branches) count('if');
     else if(member) count(MEMBER[kind]?.[member] ?? member);
   }
 

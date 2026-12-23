@@ -28,7 +28,7 @@ parse_grouping(struct parser* p, int tempflags) {
      compound node if there are commands */
   if((compound_list = parse_compound_list(p, tok << 1))) {
     g = tree_newnode(tok == T_BEGIN ? N_BRACEGROUP : N_SUBSHELL);
-    g->ngrp.cmds = compound_list;
+    g->nlist.cmds = compound_list;
   }
 
   /* expect the appropriate ending token */
@@ -37,7 +37,7 @@ parse_grouping(struct parser* p, int tempflags) {
 
   if(g) {
     TRACE(TRACE_PARSE, "grouping", trace_kind("kind", g->id));
-    tree_init(g->ngrp.rdir, rptr);
+    tree_init(g->nlist.rdir, rptr);
 
     /* now any redirections may follow */
     while(parse_gettok(p, P_DEFAULT) & T_REDIR)

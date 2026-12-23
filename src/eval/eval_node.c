@@ -48,7 +48,7 @@ eval_node(struct eval* e, union node* node) {
     }
 
     case N_LIST: {
-      ret = eval_cmdlist(e, &node->ngrp);
+      ret = eval_cmdlist(e, &node->nlist);
       break;
     }
 

@@ -266,10 +266,10 @@ exec_command(struct command* cmd, int argc, char** argv, enum execflag flag) {
         case N_UNTIL:
         case N_IF:
         case N_CASE: ret = eval_command(&e, cmd->fn, 0); break;
-        case N_LIST: ret = eval_cmdlist(&e, &cmd->fn->ngrp); break;
+        case N_LIST: ret = eval_cmdlist(&e, &cmd->fn->nlist); break;
         default:
           /* Fallback: try eval_cmdlist for other node types */
-          ret = eval_cmdlist(&e, &cmd->fn->ngrp);
+          ret = eval_cmdlist(&e, &cmd->fn->nlist);
           break;
       }
       e.exitcode = ret;

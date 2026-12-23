@@ -50,5 +50,13 @@ parse_compound_list(struct parser* p, enum tok_flag end_tok) {
       tree_skip(nptr);
   }
 
+  /* the test of an if or a loop is one node */
+  if((end_tok == T_THEN || end_tok == T_DO) && list && list->next) {
+    union node* cmds = list;
+
+    list = tree_newnode(N_LIST);
+    list->nlist.cmds = cmds;
+  }
+
   return list;
 }

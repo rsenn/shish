@@ -59,6 +59,13 @@ assert_equal "$want" "$("$SH" "$W/i.ast" 2>&1)" "shish runs a binary AST with in
 cmp -s "$W/direct.json" "$W/iround.json"
 assert_equal 0 "$?" "shparse -I then -D gives the JSON of parsing the script"
 
+## branches: a multi-line test is one list node, empty and multi-command bodies survive
+printf 'if echo a\nfalse\nthen echo yes\n echo y2\nelse echo no\nfi\nif true; then fi\nwhile false\nfalse\ndo :; done\n' >"$W/b.sh"
+assert_match "$("$SHPARSE" -m -P "$W/b.sh")" '*"test":{"kind":"list"*"stra":"false"*' "the JSON keeps every command of a multi-line test"
+"$SHPARSE" -S -o "$W/b.ast" "$W/b.sh"
+assert_equal "$("$SH" "$W/b.sh" 2>&1)" "$("$SH" "$W/b.ast" 2>&1)" "if and while run the same from a binary AST"
+assert_equal "$("$SHFORMAT" "$W/b.sh")" "$("$SHFORMAT" "$W/b.ast")" "their branches read back as parsed"
+
 printf '\0AST\2\377' >"$W/bad.ast"
 OUT=$("$SH" "$W/bad.ast" 2>&1); RC=$?
 assert_equal 2 "$RC" "shish rejects a corrupt blob with status 2"
@@ -78,6 +85,13 @@ if [ -n "$JS" ]; then
 unset x
 set -- "$x"; echo "n=$#"
 A=1 B=2 env true >/dev/null; C=3; echo "$C"
+if false
+true
+then echo t; echo t2
+elif :; then :; else echo e; fi; if true; then fi; until true
+do :; done
+true && false || echo or; echo $(( (C + 2) * C - -C < 1 || C && 2 ))
+: $(( C += 2 << 1 )) $(( C ? C : 0 )); echo "$C"
 set -- "$x" "$x"y a"$x" ''$x a''$x; echo "n=$# [$1] [$2] [$3]"
 (sleep 0.1; echo bg) & wait
 for i in; do echo never; done; for k in 1 2; do echo "k=$k"; done

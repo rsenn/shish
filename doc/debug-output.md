@@ -259,17 +259,17 @@ shparse -S script.sh | shast.js -d       # or: shast.js -d script.ast, or JSON f
 000a  03 6f 75 74              atom #1 len=3 "out"
 000e  04 65 63 68 6f           atom #2 len=4 "echo"
 0013  01                        .word[1]
-0014  13 00 00 01                string               flags=0 "out"
+0014  13 00 00 01                string               <> "out"
 0018  01                       root[1]
-0019  00 00                    simple_command         flags=0
+0019  00 00                    simple_command         <>
 001b  03                       .args[2] .rdir[1]
-001c  10 00 00                  word                  flags=0
+001c  10 00 00                  word                  <>
 001f  01                        .list[1]
-0020  13 00 00 02                string               flags=0 "echo"
-0024  10 00 00                  word                  flags=0
+0020  13 00 00 02                string               <> "echo"
+0024  10 00 00                  word                  <>
 0027  01                        .list[1]
-0028  13 00 00 00                string               flags=0 "hi"
-002c  12 00 06 02 0f 00 00      redirect              flags=0 OUT|OPEN fd=1 word=@0013 unused=0 delim=-
+0028  13 00 00 00                string               <> "hi"
+002c  12 00 06 02 0f 00 00      redirect              <> OUT|OPEN fd=1 word=@0013 unused=0 delim=-
 ```
 
 - The blob is a sequence of lists, each a count followed by its records. The count is labelled

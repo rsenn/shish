@@ -69,6 +69,21 @@ deserialize(serialization* ser, uint64 biased_off) {
   return n;
 }
 
+/* the record at the cursor, without the list node the writer put around it */
+static union node*
+read_branch(serialization* ser) {
+  size_t start = ser->in.p;
+  uint64 kind = 0, flags = 0;
+  union node* n;
+
+  buffer_getuleb128(&ser->in, &kind);
+  buffer_getuleb128(&ser->in, &flags);
+  ser->in.p = start;
+  n = read_node(ser);
+
+  return n && (flags & NODE_F_WRAP) && kind == N_LIST ? n->nlist.cmds : n;
+}
+
 /* the string field at the cursor, NUL-terminated in the arena */
 static int
 string(serialization* ser, strview* sv) {
@@ -194,18 +209,10 @@ read_node(serialization* ser) {
       break;
     }
     case N_AND:
-    case N_OR: {
-      uint64 l = 0, r = 0;
-
-      if(!buffer_getuleb128(&ser->in, &l) || !buffer_getuleb128(&ser->in, &r)) {
-        ser->err = TREE_SER_ERR_VARINT;
-        return NULL;
-      }
-
-      n->nandor.left = deserialize(ser, l);
-      n->nandor.right = deserialize(ser, r);
+    case N_OR:
+      n->nandor.left = read_node(ser);
+      n->nandor.right = read_node(ser);
       break;
-    }
     case N_SUBSHELL:
     case N_BRACEGROUP: {
       uint64 rdir = 0;
@@ -215,8 +222,8 @@ read_node(serialization* ser) {
         return NULL;
       }
 
-      n->ngrp.rdir = deserialize(ser, rdir);
-      in_place = &n->ngrp.cmds;
+      n->nlist.rdir = deserialize(ser, rdir);
+      in_place = &n->nlist.cmds;
       break;
     }
     case N_FOR: {
@@ -277,32 +284,39 @@ read_node(serialization* ser) {
       break;
     }
     case N_IF: {
-      uint64 rdir = 0, c0 = 0, c1 = 0, test = 0;
+      uint64 rdir = 0, count = 0;
 
-      if(!buffer_getuleb128(&ser->in, &rdir) || !buffer_getuleb128(&ser->in, &c0) || !buffer_getuleb128(&ser->in, &c1) ||
-         !buffer_getuleb128(&ser->in, &test)) {
+      if(!buffer_getuleb128(&ser->in, &rdir) || !buffer_getuleb128(&ser->in, &count)) {
         ser->err = TREE_SER_ERR_VARINT;
         return NULL;
       }
 
+      if(count < 2 || count > 3) {
+        ser->err = TREE_SER_ERR_BOUNDS;
+        return NULL;
+      }
+
       n->nif.rdir = deserialize(ser, rdir);
-      n->nif.cmd0 = deserialize(ser, c0);
-      n->nif.cmd1 = deserialize(ser, c1);
-      n->nif.test = deserialize(ser, test);
+      n->nif.test = read_branch(ser);
+      n->nif.cmd0 = read_branch(ser);
+
+      if(count == 3)
+        n->nif.cmd1 = read_branch(ser);
+
       break;
     }
     case N_WHILE:
     case N_UNTIL: {
-      uint64 rdir = 0, test = 0;
+      uint64 rdir = 0;
 
-      if(!buffer_getuleb128(&ser->in, &rdir) || !buffer_getuleb128(&ser->in, &test)) {
+      if(!buffer_getuleb128(&ser->in, &rdir)) {
         ser->err = TREE_SER_ERR_VARINT;
         return NULL;
       }
 
       n->nloop.rdir = deserialize(ser, rdir);
+      n->nloop.test = read_branch(ser);
       in_place = &n->nloop.cmds;
-      n->nloop.test = deserialize(ser, test);
       break;
     }
     case N_FUNCTION: {
@@ -495,15 +509,8 @@ read_node(serialization* ser) {
 
         n->narithunary.node = deserialize(ser, sub);
       } else if(kind >= A_OR && kind <= A_VBITOR) {
-        uint64 l = 0, r = 0;
-
-        if(!buffer_getuleb128(&ser->in, &l) || !buffer_getuleb128(&ser->in, &r)) {
-          ser->err = TREE_SER_ERR_VARINT;
-          return NULL;
-        }
-
-        n->narithbinary.left = deserialize(ser, l);
-        n->narithbinary.right = deserialize(ser, r);
+        n->narithbinary.left = read_node(ser);
+        n->narithbinary.right = read_node(ser);
       } else {
         ser->err = TREE_SER_ERR_KIND;
         return NULL;
