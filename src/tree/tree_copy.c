@@ -168,9 +168,7 @@ tree_copy(union node* node) {
       case A_PREINCR:
       case A_PREDECR:
       case A_POSTINCR:
-      case A_POSTDECR:
-        copy->narithunary.node = node->narithunary.node ? tree_copy(node->narithunary.node) : NULL;
-        break;
+      case A_POSTDECR: copy->narithunary.node = node->narithunary.node ? tree_copy(node->narithunary.node) : NULL; break;
 
       case N_FUNCTION:
         copy->nfunc.name = copy_str(node->nfunc.name);

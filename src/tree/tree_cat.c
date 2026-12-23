@@ -450,8 +450,7 @@ again:
     case N_REDIR: {
       /*      stralloc_catc(sa, ' ');*/
 
-      if(((node->nredir.flag & R_IN) && node->nredir.fdes != 0) ||
-         ((node->nredir.flag & R_OUT) && node->nredir.fdes != 1))
+      if(((node->nredir.flag & R_IN) && node->nredir.fdes != 0) || ((node->nredir.flag & R_OUT) && node->nredir.fdes != 1))
         stralloc_catulong0(sa, node->nredir.fdes, 0);
 
       if(node->nredir.flag & R_IN)
@@ -501,8 +500,7 @@ again:
           /* an unquoted delimiter leaves "$", "`" and "\\" live in the body: literal ones need their backslash */
           int live = 1;
 
-          for(part = node->nredir.delim->id == N_ARG ? node->nredir.delim->narg.list : node->nredir.delim; part;
-              part = part->next)
+          for(part = node->nredir.delim->id == N_ARG ? node->nredir.delim->narg.list : node->nredir.delim; part; part = part->next)
             if(part->nargstr.flag & (S_TABLE | S_ESCAPED))
               live = 0;
 
