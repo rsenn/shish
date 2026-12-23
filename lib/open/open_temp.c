@@ -60,12 +60,8 @@ open_temp(char** pt) {
     }
 
     unlink(tmpl);
-    res = open(tmpl,
-               O_RDWR | O_CREAT | O_TRUNC | O_BINARY
-#if !WINDOWS_NATIVE
-               ,
-               0666
-#endif
+    res = open_file(tmpl,
+               O_RDWR | O_CREAT | O_TRUNC | O_BINARY, 0666
     );
 
     if(res >= 0 || errno != EEXIST)

@@ -1,3 +1,4 @@
+#include "../harness.h"
 #include "../trace.h"
 #include "../eval.h"
 #include "../fd.h"
@@ -179,6 +180,12 @@ sh_loop(void) {
 
     if(EVAL_UNWINDING())
       break;
+
+#ifdef HARNESS_MODE
+    /* a controller that connected meanwhile gets the harness prompt; only between top-level commands */
+    if(!eval_interrupt_frame)
+      harness_poll();
+#endif
 
     /* reset prompt */
     prompt_reset();

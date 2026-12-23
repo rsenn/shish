@@ -1,6 +1,6 @@
 /* shast.js - convert a shish AST between its JSON and binary forms
  *
- *   shast.js [-b | -j | -d | -k | -s | --stats] [-f] [-P] [-I] [-m | -w N] [-o FILE] [FILE | -]
+ *   shast.js [-b | -j | -d | -k | -s | -t | --stats] [-f] [-P] [-I] [-m | -w N] [-o FILE] [FILE | -]
  *
  *   -b      JSON -> binary AST
  *   -j      binary AST -> JSON        (default for binary input)
@@ -8,6 +8,7 @@
  *           like objdump -d (JSON input is converted first)
  *   -k      like -d, every value as key=value
  *   -s      shell source               (default for JSON input)
+ *   -t      trace of "shish -n" on a binary AST or a shell script
  *   --stats what the tree is made of: nodes, commands, atoms, expansions, ...
  *   -P      leave the positions out of the binary AST
  *   -I      strings inline in the binary AST, no atom table
@@ -22,13 +23,14 @@
  * shast-binary.js, shast-json.js, shast-printer.js and shast-lib.js directly.
  */
 
-import { closeSync, fstatSync, openSync, readFileSync, readSync, writeFileSync, writeSync } from 'fs';
+import { spawnSync } from 'child_process';
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, writeFileSync, writeSync } from 'fs';
 import process from 'process';
 import { isBinary, toBinary, toJSON } from './shast-binary.js';
 import { parseText, stringify } from './shast-json.js';
 import { dump } from './shast-lib.js';
 import { blobInfo, format as formatStats, stats } from './shast-stats.js';
-import { print } from './shast-printer.js';
+import { print, layout } from './shast-printer.js';
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 
@@ -72,6 +74,13 @@ Modes (the last one given wins):
               JSON input is converted to binary first.
   -s          Print the tree as shell source, from binary AST or JSON. This is
               the default for JSON input.
+  --layout    With -s: keep each word on its line and column, using the
+              positions in the tree, comments too (shparse -C). What the tree does
+              not hold, such as quote style, is the printer's.
+  -t          Trace: start "shish -n" on FILE, a binary AST or a shell script,
+              with an empty environment (no PATH) and SHISH_TRACE=all, and
+              print the trace. Nothing of the script runs. The shish is $SHISH,
+              else the one on PATH, built with ENABLE_TRACE.
   -k          Like -d, but every value is shown as key=value and every list
               with its member, like .args[3].
   --stats     Summarise the tree: a sorted histogram of its nodes, then
@@ -160,6 +169,32 @@ function writeAll(file, data) {
 
 class UsageError extends Error {}
 
+/* the shish to trace with: the child gets no PATH, so it is looked up here */
+function findShish() {
+  const { SHISH, PATH = '' } = process.env;
+  const found = SHISH || PATH.split(':').map(dir => `${dir || '.'}/shish`).find(existsSync);
+
+  if(!found) throw new Error('no shish on PATH, set SHISH');
+
+  return found;
+}
+
+/* runs "shish -n" with nothing but the trace variables: it writes the trace
+ * itself, to stdout or to outFile */
+function trace(input, outFile) {
+  /* shish appends to its trace file */
+  if(outFile) writeFileSync(outFile, '');
+
+  const r = spawnSync(findShish(), ['-n', ...(input == '-' ? [] : [input.includes('/') ? input : `./${input}`])], {
+    env: { SHISH_TRACE: 'all', SHISH_TRACE_FILE: outFile || '/dev/stdout' },
+    stdio: 'inherit',
+  });
+
+  if(r.error) throw r.error;
+
+  process.exit(r.status ?? 1);
+}
+
 /* colour in the dump: a terminal on stdout, or a pipe (a pager) while the
  * process has a controlling terminal, which opening /dev/tty shows. Not a
  * file, and not with -o */
@@ -178,7 +213,7 @@ function wantColor(outFile) {
 }
 
 function main(args) {
-  let mode = '', top = 10, strip = false, inline = false, keys = false, flags = false, nodeNames = false, numberBranches = false, indent = 2, outFile = '', input = '-', color = null;
+  let mode = '', top = 10, strip = false, inline = false, keys = false, flags = false, nodeNames = false, numberBranches = false, keepLayout = false, indent = 2, outFile = '', input = '-', color = null;
 
   for(let i = 0; i < args.length; i++)
     switch(args[i]) {
@@ -186,14 +221,16 @@ function main(args) {
       case '-j': mode = 'j'; break;
       case '-d': mode = 'd'; break;
       case '-s': mode = 's'; break;
-      case '-k': mode = 'd', keys = true; break;
+      case '-t': mode = 't'; break;
       case '--stats': mode = 'stats'; break;
       case '--stats=json': mode = 'stats-json'; break;
       case '--top': top = +args[++i]; break;
+      case '-k': mode = 'd', keys = true; break;
       case '-f':
       case '--show-flags': flags = true; break;
       case '--node-names': nodeNames = true; break;
       case '--node-names=column': nodeNames = 'column'; break;
+      case '--layout': keepLayout = true; break;
       case '--number-branches': numberBranches = true; break;
       case '-P': strip = true; break;
       case '-I': inline = true; break;
@@ -214,6 +251,9 @@ function main(args) {
   if(Number.isNaN(indent)) throw new UsageError('-w needs a number');
   if(!(top > 0)) throw new UsageError('--top needs a number above 0');
 
+  /* shish reads the input itself */
+  if(mode == 't') return trace(input, outFile);
+
   const data = readAll(input);
   const isBin = isBinary(data);
 
@@ -228,7 +268,7 @@ function main(args) {
 
     writeAll(outFile, enc.encode(dump(bin, { keys, flags, nodeNames, numberBranches, color: color ?? wantColor(outFile) })));
   } else if(mode == 's') {
-    const text = print(isBin ? toJSON(data) : read(data));
+    const text = print(isBin ? toJSON(data) : read(data), keepLayout ? layout() : {});
 
     writeAll(outFile, enc.encode(text + '\n'));
   } else if(mode == 'j') {

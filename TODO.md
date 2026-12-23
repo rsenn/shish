@@ -35,15 +35,6 @@ not a target. Do not add `+=`, not even as an opt-in flag, unless that changes.
 
 ---
 
-## Open: shast-printer.js layout() (2026-12-23)
-
-Uncommitted in `tools/shast-printer.js`, `shast.js -s --layout`: hooks that rebuild the script's white space from
-`loc`, without the printer's indentation or line breaks. Left to do:
-- about 39 of the test/corpus scripts print to a different tree with it (check: the last edit, rank of line-break
-  places, is not tested yet); closing words (`;;`, `)`) still land on the wrong line;
-- check that comments (`shparse -C`) land where they were;
-- man page, tests, commit.
-
 ## In progress: branding, subsystem switches, file moves (2026-12-22)
 
 All done and uncommitted: `PROGRAM_NAME` / `--program-name`; `ENABLE_JOB_CONTROL`, `ENABLE_LINE_EDITING`,
@@ -65,6 +56,41 @@ Taken in this order; each ends with BUGS entry removed, `fixes/NN`, a `tests/fix
    :576 `$(...)` parsed at definition time (needs a parse-time command substitution).
 3. DONE `BUGS: unset-invalid-name-accepted` (`fixes/431`).
 4. NEW, not started: **web demo** (interactive shish on a page with xterm.js): section 22, "Web demo"; design in `doc/wasm.md`.
+
+## Follow-ups of `trap ... EXEC` and the `hash` map (implemented 2026-12-23)
+
+- `command`/`builtin` inner dispatch does not go through the `hash` map (only the command word does).
+- an in-process subshell's `hash A:T B:T` leaks out (the map is not snapshotted like functions).
+- no separate build switch: both live under `BUILTIN_TRAP` / `BUILTIN_HASH`.
+- the `EXEC` handler cannot see the command's type; add `$EXEC_TYPE` if the harness needs it.
+
+## In design: file-access interception and virtual fds for the harness prompt (2026-12-23)
+
+Decided (user): functions defined at the harness prompt go to the harness's own list (the script cannot see
+them); variables and `set -o` persist for the script; persistent redirects are not needed.
+
+Idea (user), not implemented: every open of a path matching a pattern, made by shish's own I/O (redirections and
+in-process builtins: `sed -i`, `cp`, `mv`, `awk`, `touch`, ...; not external programs), is caught. Set up from the
+prompt by a harness-only builtin (`intercept PATTERN [r|w|rw] FD`) or `trap 'script' IO`. The caught fd is a
+virtual device in the fdtable with one of three backends: the real file, a simulation, or a sinkhole
+(/dev/null drain); open/read/write/seek/close are traced and logged, and a filter function may allow, deny or
+rewrite an event. Like a virtual inotify.
+
+Survey (2026-12-23): opens are not centralised. `fdtable_open*` and `fd_open` serve redirections, but builtins
+(`builtin_touch`, `builtin_chmod`, `builtin_find`, `filter_open*`, `arc_*`, `sh_source`, ...) call libc `open()`
+directly. A real hook needs every one of them moved behind one `sh_open()` first; that is the first stage.
+
+Plan (stages, each shippable):
+1. DONE 2026-12-23: `open_file(path, flags, mode)` (lib/open/open_file.c, hook `open_hook`); all in-process opens of a
+   user's file go through it; no behaviour change. Still direct: /dev/tty, /dev/null, /dev/urandom, trace log, `.`.
+2. DONE 2026-12-23: `trap 'handler' IO` (the handler filters by pattern itself, with `case`): allow/deny and the
+   queued events. The `intercept PATTERN [r|w|rw] FD` builtin comes with stage 3, where the fd matters.
+3. backends: real / sink / simulated, and the virtual fd with read/write/seek/close events. Written up in
+   `doc/file-interception.md` (design, steps, tests, open questions).
+
+Open (ask before implementing):
+Decided (user): events are queued and sent at the next prompt; a pattern matches the path as given; `.`/`source`
+are allowed at the prompt (done). Still open: order and removal of several patterns.
 
 ## 0. Next release (0.11): what gates it
 
@@ -2421,6 +2447,22 @@ in this section.
   an `hashmap_entry` embedded in the caller's struct (intrusive, no `void*` value). The first three also help `awk`.
   Open questions: does the shell link `awk` often enough to count the size as free; is a 32-slot chain really worse
   than open addressing at under 30 entries (probably not).
+
+## In progress: harness mode (design sketch 2026-12-23)
+
+Done: the command resolution hook, `--harness SETUP` and `--control SOCKET` (`doc/ast-harness.md`,
+`tests/harness.sh`). Still open:
+
+1. **JSON builtin**: a small, fault-tolerant NDJSON / JSON5 tokenizer (brackets and braces balanced with a
+   bitmap), reading one line or one block, scanning in place, to get the tool calls out of string values.
+   Strings are selected by a criterion (value over N bytes, key in a set of names) and set as variables under a
+   prefix, the name made from the JSON pointer (`TOOLCALL_...`); untrusted keys: mapping, collisions, never
+   exported.
+2. **fd restrictions**: all builtins go through `struct fd`, which can be limited (read only, some
+   directories, to some depth); about 20 builtin files call `open`/`unlink`/`mkdir` themselves, and programs
+   need `no exec` or an OS sandbox. See `doc/fs-layer-plan.md`. The control channel changes those settings.
+3. **`monitor`** (control prompt only): open streams of the AST, the trace or the output.
+4. Harness mode in the autotools build.
 
 ## AST harness follow-ups (`BUILD_AST_HARNESS`, see `doc/ast-harness.md`)
 

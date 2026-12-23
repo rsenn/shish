@@ -44,6 +44,8 @@ hash_print_table(void) {
   }
 }
 
+static void hash_print_map(const char*, const char*, const char*, const char*, void*);
+
 /* -l: print in a form that can be fed straight back in as a script to
  * recreate the table -- only H_PROGRAM entries have a pathname "-p"
  * can reuse, so entries hashed as a builtin/function/special builtin
@@ -59,7 +61,21 @@ hash_print_reusable(void) {
       if(h->cmd.id == H_PROGRAM)
         buffer_putm_internal(fd_out->w, "hash -p ", h->cmd.path, " ", h->name, "\n", NULL);
 
+  exec_map_each(hash_print_map, NULL);
+
   buffer_flush(fd_out->w);
+}
+
+/* a name:type pattern (a command word never has a colon-type suffix) */
+static int
+hash_ismap(const char* s) {
+  return str_chr(s, ':') < str_len(s);
+}
+
+static void
+hash_print_map(const char* fn, const char* ft, const char* tn, const char* tt, void* arg) {
+  (void)arg;
+  buffer_putm_internal(fd_out->w, "hash '", fn, ":", ft, "' '", tn, ":", tt, "'\n", NULL);
 }
 
 /* -r: forget every remembered command location. Unlike
@@ -145,6 +161,10 @@ const char help_hash[] = "    Remember (or forget) resolved command locations.\n
                          "    -d name         forget one remembered command location\n"
                          "    -p pathname name    remember name as located at pathname\n"
                          "    name            look up and remember name's location\n"
+                         "    from:type to:type   run to:type whenever the search finds from:type;\n"
+                         "                    * matches anything; types: function sbuiltin builtin\n"
+                         "                    external (none: not found); e.g. hash 'ls:*' ls:builtin\n"
+                         "    -d from:type    remove such a mapping\n"
                          "\n"
                          "    With no options or names, print the \"hits  command\" table.\n";
 
@@ -196,7 +216,7 @@ builtin_hash(int argc, char* argv[]) {
       return builtin_errmsg(argv, "-d", "requires a name argument");
 
     for(; i < argc; i++) {
-      if(!hash_forget(argv[i])) {
+      if(hash_ismap(argv[i]) ? !exec_map_del(argv[i]) : !hash_forget(argv[i])) {
         builtin_errmsg(argv, argv[i], "not found");
         ret = 1;
       }
@@ -209,6 +229,10 @@ builtin_hash(int argc, char* argv[]) {
     hash_print_reusable();
     return 0;
   }
+
+  /* "from:type to:type": a mapping, not two names */
+  if(argc - i == 2 && hash_ismap(argv[i]) && hash_ismap(argv[i + 1]))
+    return exec_map_add(argv[i], argv[i + 1]) ? 0 : 1;
 
   /* bare names (no options): (re-)hash each, same as the shell would
      do the first time it tries to run them, without actually running

@@ -108,4 +108,32 @@ after-subshell
 outer-trap" "$(cat "$OUTFILE80B")" "an outer EXIT trap still fires at the right time, unaffected by a same-named trap set and already run inside a nested subshell"
 rm -f "$OUTFILE80B"
 
+## trap ... EXEC runs before every command; $@ is its argv; nonzero skips it
+X=$(trap 'echo "[$*]"; return 0' EXEC; echo hi)
+assert_equal "[echo hi]
+hi" "$X" "EXEC trap sees the argv and status 0 lets the command run"
+
+X=$(trap 'case $1 in rm) return 3;; esac' EXEC; rm /nonexistent_zz_file; echo "st=$?")
+assert_equal "st=3" "$X" "a nonzero EXEC status skips the command and becomes \$?"
+
+X=$(trap 'echo T:$1' EXEC; f() { :; }; f; command true)
+assert_equal "T:f
+T::
+T:true" "$X" "EXEC traps functions and builtins, and command/builtin prefixes are looked through"
+
+X=$(trap 'echo T:$1' EXEC; (echo sub) )
+assert_equal "T:echo
+sub" "$X" "EXEC trap is inherited by a subshell"
+
+## trap ... IO: runs before every open of a user's file; "$@" = open PATH MODE; nonzero denies it
+IOD=$(mktemp -d)
+X=$(cd "$IOD" && trap 'echo "[$*]" >&2; case $2 in *.log) return 1;; esac' IO; echo hi > a.txt; echo st=$?; echo hi > b.log 2>/dev/null; echo st=$?; ls)
+assert_equal "st=0
+st=1
+a.txt" "$X" "an IO trap denies the opens its handler fails, and the denied file is not created"
+
+X=$(cd "$IOD" && trap 'return 1' IO; echo data > a.txt 2>/dev/null; cp a.txt z.txt 2>&1 | wc -l | tr -d ' ')
+assert_equal "1" "$X" "the IO trap sees the opens of builtins (cp) too"
+rm -rf "$IOD"
+
 summary

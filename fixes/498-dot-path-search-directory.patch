@@ -1,0 +1,24 @@
+diff --git a/src/builtin/builtin_source.c b/src/builtin/builtin_source.c
+index 6fc7e5b7..246678cd 100644
+--- a/src/builtin/builtin_source.c
++++ b/src/builtin/builtin_source.c
+@@ -27,14 +27,17 @@
+ #define PATH_MAX 4096
+ #endif
+ 
++/* a directory is "readable" too and must not end the search */
+ static int
+ source_readable(const char* path, void* arg) {
++  struct stat st;
++
+   (void)arg;
+-  return access(path, R_OK) == 0;
++  return access(path, R_OK) == 0 && stat(path, &st) == 0 && !S_ISDIR(st.st_mode);
+ }
+ 
+ /* Search PATH for a readable file (for dot/source builtin).
+- * Unlike exec_path, this checks for R_OK not X_OK.
++ * Unlike exec_path, this checks for R_OK not X_OK, on anything but a directory.
+  * Returns allocated path or NULL. */
+ static char*
+ source_search_path(const char* name) {

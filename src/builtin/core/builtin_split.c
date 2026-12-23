@@ -128,7 +128,7 @@ builtin_split(int argc, char* argv[]) {
     return 1;
   }
 
-  if(file && !str_equal(file, "-") && (in = open(file, O_RDONLY)) == -1) {
+  if(file && !str_equal(file, "-") && (in = open_file(file, O_RDONLY, 0)) == -1) {
     builtin_error(argv, (char*)file);
     return 1;
   }

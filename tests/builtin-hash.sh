@@ -50,4 +50,18 @@ assert_equal "1" "$X" "a bare \"hash name\" (no options) hashes that name withou
 
 hash -r
 
+## hash NAME:TYPE NAME:TYPE maps what a command word runs
+f() { echo fn; }
+hash 'f:function' 'echo:builtin'
+X=$(f)
+assert_equal "" "$X" "a mapped function name runs the builtin echo (no arguments: empty line)"
+hash -d 'f:function'
+X=$(f)
+assert_equal "fn" "$X" "hash -d NAME:TYPE removes the mapping"
+
+hash 'g:*' 'echo:*'
+X=$(g mapped)
+assert_equal "mapped" "$X" "a * type finds the target by the normal search"
+hash -d 'g:*'
+
 summary

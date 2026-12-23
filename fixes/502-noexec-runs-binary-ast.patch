@@ -1,0 +1,16 @@
+diff --git a/src/sh/sh_binary.c b/src/sh/sh_binary.c
+--- a/src/sh/sh_binary.c
++++ b/src/sh/sh_binary.c
+@@ sh_binary_run @@
+   struct eval e;
+ 
++  TRACE(TRACE_SH, "binary", trace_nodes("cmds", tree));
++
++  /* "set -n": read, never run */
++  if(sh->opts.noexec) {
++    sh->exitcode = 0;
++    return;
++  }
++
+   eval_push(&e, E_JCTL);
+   eval_tree(&e, tree, E_ROOT | E_LIST);

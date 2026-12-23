@@ -1,3 +1,4 @@
+#include "../../../lib/open.h"
 #include "builtin_config.h"
 #include "../../builtin.h"
 #include "../../fdtable.h"
@@ -219,16 +220,16 @@ cpmv_data(struct cpmv* o, const char* src, const char* dst, const struct stat* s
   struct stat dst_st;
   ssize_t n;
 
-  if((in = open(src, O_RDONLY)) == -1) {
+  if((in = open_file(src, O_RDONLY, 0)) == -1) {
     builtin_error(o->argv, (char*)src);
     return 1;
   }
 
   /* an existing destination keeps its inode and mode; a new one gets the
      mode of the original (the kernel applies the umask) */
-  if((out = open(dst, flags, st->st_mode & 0777)) == -1 && o->force && lstat(dst, &dst_st) == 0) {
+  if((out = open_file(dst, flags, st->st_mode & 0777)) == -1 && o->force && lstat(dst, &dst_st) == 0) {
     unlink(dst);
-    out = open(dst, O_WRONLY | O_CREAT | O_EXCL, st->st_mode & 0777);
+    out = open_file(dst, O_WRONLY | O_CREAT | O_EXCL, st->st_mode & 0777);
   }
 
   if(out == -1) {

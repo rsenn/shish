@@ -15,6 +15,7 @@
 #include "../trace.h"
 #include "../expand.h"
 #include "../fdstack.h"
+#include "../harness.h"
 #include "../fdtable.h"
 #include "../vartab.h"
 
@@ -90,6 +91,12 @@ pipeline_filter_builtin(const char* name) {
   struct builtin_cmd* b = builtin_search((char*)name, B_DEFAULT);
   struct nfunc* fn;
 
+#ifdef HARNESS_MODE
+  /* every stage goes through the hook */
+  if(harness_hooked())
+    return NULL;
+#endif
+
   if(!b || !b->filter || !b->filter->ops)
     return NULL;
 
@@ -125,6 +132,12 @@ pipeline_last_reads_in_process(union node* node) {
 
   byte_copy(name, n, s);
   name[n] = 0;
+
+#ifdef HARNESS_MODE
+  /* the hook is a function, which may run a program */
+  if(harness_hooked())
+    return 0;
+#endif
 
   return builtin_search(name, B_DEFAULT) || builtin_search(name, B_SPECIAL) || builtin_search(name, B_EXEC);
 }

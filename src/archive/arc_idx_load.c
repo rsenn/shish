@@ -1,3 +1,4 @@
+#include "../../lib/open.h"
 #include "../archive.h"
 
 #include <archive.h>
@@ -11,7 +12,7 @@ int
 arc_idx_load(struct arc_idx* ix, const char* path) {
   struct arc_io io = {0};
   struct archive_entry* e;
-  int fd = open(path, O_RDONLY), r;
+  int fd = open_file(path, O_RDONLY, 0), r;
 
   if(fd < 0)
     return 0;

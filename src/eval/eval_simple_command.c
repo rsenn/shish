@@ -14,8 +14,10 @@
 #include "../eval.h"
 #include "builtin_config.h"
 #include "../exec.h"
+#include "../trap.h"
 #include "../expand.h"
 #include "../fdstack.h"
+#include "../harness.h"
 #include "../job.h"
 #include "../parse.h"
 #include "../redir.h"
@@ -30,6 +32,28 @@
 #endif
 #include <errno.h>
 #include <string.h>
+
+#if BUILTIN_TRAP
+/* the command a "trap ... EXEC" sees: "command [-p] [--] ls" and "builtin ls" are
+ * the command ls; NULL when the line only inspects ("command -v ls") */
+static char**
+eval_exec_trap_argv(char** argv, int* argc) {
+  while(*argc > 1 && (str_equal(argv[0], "command") || str_equal(argv[0], "builtin"))) {
+    int n = 1;
+
+    while(n < *argc && (str_equal(argv[n], "-p") || str_equal(argv[n], "--")))
+      n++;
+
+    if(n >= *argc || argv[n][0] == '-')
+      return NULL;
+
+    argv += n;
+    *argc -= n;
+  }
+
+  return argv;
+}
+#endif
 
 /* evaluate a simple command (3.9.1)
  *
@@ -73,6 +97,10 @@ eval_simple_command(struct eval* e, struct ncmd* ncmd) {
   if(argc) {
     cmd = exec_hash(argv[0], 0);
 
+#if BUILTIN_HASH
+    exec_map_apply(&cmd, argv);
+#endif
+
     /* "command [-p] [--] exec ..." runs as "exec ...", so its
        redirections persist. */
 #if BUILTIN_COMMAND
@@ -91,6 +119,14 @@ eval_simple_command(struct eval* e, struct ncmd* ncmd) {
 #endif
   }
 
+#ifdef HARNESS_MODE
+  /* the harness's hook may know a name the search does not */
+  if(argc && !cmd.ptr && harness_hooked()) {
+    cmd.id = H_PROGRAM;
+    cmd.path = argv[0];
+  }
+#endif
+
   /* POSIX 2.8.1: an expansion error means this command does not run at
      all, and its status is nonzero. A non-interactive shell never gets
      here -- expand_param() has already exited it. */
@@ -104,6 +140,20 @@ eval_simple_command(struct eval* e, struct ncmd* ncmd) {
     status = 1;
     goto end;
   }
+
+#if BUILTIN_TRAP
+  /* "trap ... EXEC": before the redirections and assignments, so the
+     handler runs in the caller's environment; nonzero skips the command */
+  if(argc) {
+    int targc = argc;
+    char** targv = eval_exec_trap_argv(argv, &targc);
+
+    if(targv && (status = trap_exec(targc, targv))) {
+      redir = NULL; /* none applied yet, nothing to undo */
+      goto end;
+    }
+  }
+#endif
 
   /* redirections of a command without a name run in a subshell
      environment: "< ${x=y}" must not leave x set. Assignments in the

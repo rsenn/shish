@@ -20,6 +20,7 @@ int trap_exit_running(void);
 int trap_exit_pending(void);
 int trap_exit_set_here(void);
 int trap_return_status(void);
+int trap_exec(int argc, char** argv); /* "trap ... EXEC": 0 = run the command, else its stand-in status */
 int trap_signal_parent(int sig);
 int trap_interrupt(void); /* host Ctrl-C: 0 no trap, 1 trap will run, 2 trap '' INT */
 
@@ -37,6 +38,7 @@ int trap_interrupt(void); /* host Ctrl-C: 0 no trap, 1 trap will run, 2 trap '' 
 #define trap_exit_pending() 0
 #define trap_exit_set_here() 0
 #define trap_return_status() (-1)
+#define trap_exec(argc, argv) 0
 #define trap_signal_parent(sig) 0
 #define trap_interrupt() 0
 

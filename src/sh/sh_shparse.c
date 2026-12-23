@@ -224,7 +224,7 @@ load_tree(arena* ar, const char* file) {
   buffer b;
   char tmp[4096];
   ssize_t n;
-  int fd = file ? open(file, O_RDONLY) : STDIN_FILENO, err = 0;
+  int fd = file ? open_file(file, O_RDONLY, 0) : STDIN_FILENO, err = 0;
   union node* root;
   const char* name;
 

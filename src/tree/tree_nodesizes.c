@@ -8,8 +8,8 @@ const int tree_nodesizes[] = {
     sizeof(struct nnot),          /* N_NOT */
     sizeof(struct ntime),         /* N_TIME */
     sizeof(struct nlist),         /* N_LIST */
-    sizeof(struct nlist),          /* N_SUBSHELL */
-    sizeof(struct nlist),          /* N_BRACEGROUP */
+    sizeof(struct nlist),         /* N_SUBSHELL */
+    sizeof(struct nlist),         /* N_BRACEGROUP */
     sizeof(struct nfor),          /* N_FOR */
     sizeof(struct ncase),         /* N_CASE */
     sizeof(struct ncasenode),     /* N_CASENODE */

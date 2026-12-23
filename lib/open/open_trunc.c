@@ -17,11 +17,7 @@
 
 int
 open_trunc(const char* filename) {
-  return open(filename,
-              O_WRONLY | O_TRUNC | O_CREAT | O_BINARY
-#if !defined(__BORLANDC__)
-              ,
-              0644
-#endif
+  return open_file(filename,
+              O_WRONLY | O_TRUNC | O_CREAT | O_BINARY, 0644
   );
 }

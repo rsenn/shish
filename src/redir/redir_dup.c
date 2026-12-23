@@ -3,6 +3,7 @@
 #include "../expand.h"
 #include "../fd.h"
 #include "../fdtable.h"
+#include "../harness.h"
 #include "../redir.h"
 #include "../../lib/scan.h"
 
@@ -27,7 +28,11 @@ redir_dup(struct nredir* nredir, stralloc* sa, int persistent) {
 
     /* a bogus fd number (e.g. "3<&99999") must not reach fd_dup()'s
        fdtable[fd] lookup unchecked */
-    if(fd < 0 || fd >= FD_MAX) {
+    if(fd < 0 || fd >= FD_MAX
+#ifdef HARNESS_MODE
+       || (harness_control_fd != -1 && fd == harness_control_fd) || (harness_listen_fd != -1 && fd == harness_listen_fd)
+#endif
+    ) {
       fd_error(fd, "bad file descriptor");
       return 1;
     }

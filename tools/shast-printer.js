@@ -1,7 +1,7 @@
 /* shast-printer.js - a shish AST (the JSON tree) back to shell source
  *
- * Exports print(tree, hooks). No file or process I/O, so it runs in a
- * browser too.
+ * Exports print(tree, hooks) and layout(hooks), the hooks that keep the
+ * positions of the script. No file or process I/O, so it runs in a browser too.
  */
 
 /* the tree (the shape toJSON() returns and "shparse" prints) back to shell
@@ -309,4 +309,235 @@ function print(tree, hooks = {}) {
   return hooks.finish?.(all) ?? all;
 }
 
-export { print };
+/* a token in the output: private-use characters around it and its number */
+const MARK = /\uE000\d+\uE001|\uE002/g, PIECE = /\uE000(\d+)\uE001([^\uE002]*)\uE002/g;
+/* after these a line break may stand on its own, and needs no ";" to go */
+const OPEN = /([;&|({]|^then|^do|^else)$/;
+/* the words that close a construct, or divide one, and line up with its start */
+const START = /^(if|for|while|until|case|\{|\()$/, END = /^(fi|done|esac|\}|\))$/, MIDDLE = /^(then|do|else|elif)$/;
+
+/* hooks for print() that write the script's own white space again, from the
+ * "loc" of the nodes. The printer's indentation and line breaks do not apply:
+ * a word goes to its line and column, the rest stays behind the word before.
+ * Other hooks (colours, say) are passed in and kept */
+function layout(hooks = {}) {
+  const tokens = [];
+  const style = hooks.token ?? (t => t);
+  const wrap = (shown, info) => `\uE000${tokens.push(info) - 1}\uE001${shown}\uE002`;
+
+  /* the position a token stands for: the text of a string, the name of the rest */
+  const anchor = ({ role, node }) => {
+    const named = role == 'comment' || (role == 'name' && /^(parameter_expansion|for_clause|function_definition)$/.test(node.kind));
+    const m = (named || (role == 'string' && node.kind == 'string')) && /(\d+):(\d+)$/.exec(node.loc ?? '');
+
+    return m && +m[1] > 0 ? [+m[1], +m[2]] : null;
+  };
+
+  /* a keyword or bracket of the syntax, not a word of the script */
+  const syntax = (t, re) => (t.role == 'keyword' || t.role == 'operator') && re.test(t.text);
+
+  /* a "{", "then" or "|" of the syntax, after which a line may break; a word of
+   * the script that reads the same does not */
+  const opens = t => t.role != 'string' && t.role != 'name' && OPEN.test(t.text);
+
+  /* what takes the place of a line break of the printer */
+  const join = (prev, next) => {
+    if(!prev) return '';
+    if(next.role == 'comment') return ' ';
+    if((opens(prev) && prev.text.endsWith('(')) || (next.role == 'operator' && next.text == ')')) return '';
+    if(opens(prev) || (next.role == 'operator' && /^(;;|\))$/.test(next.text))) return ' ';
+    if(prev.node?.kind == 'case_item' && prev.text == ')') return ' ';
+    if(prev.node?.kind == 'case_clause' && prev.text == 'in') return ' ';
+
+    return '; ';
+  };
+
+  const finish = out => {
+    const items = [];
+    let gap = '', at = 0;
+
+    for(const m of out.matchAll(PIECE)) {
+      items.push({ gap: gap + out.slice(at, m.index), shown: m[2], ...tokens[+m[1]] });
+      at = m.index + m[0].length;
+    }
+
+    /* no line breaks but those a here-document needs */
+    items.forEach((t, i) => {
+      const prev = items[i - 1];
+
+      /* the line break after a comment stays */
+      t.breaks = t.gap.includes('\n') && t.role != 'heredoc' && prev?.role != 'heredoc' && prev?.role != 'comment';
+      if(t.breaks) t.gap = join(prev, t);
+    });
+
+    items.forEach((t, i) => {
+      if(t.role == 'operator' && t.text == ';' && items[i + 1]?.role == 'comment') t.shown = t.text = '';
+    });
+
+    /* the tokens between a "<<" and its body: a new line there would start the body */
+    const pending = new Set();
+
+    items.reduce((waiting, t) => {
+      if(waiting) pending.add(t);
+      if(t.role == 'heredoc') return 0;
+
+      return waiting + (t.role == 'redirect' && /<<-?$/.test(t.text) ? 1 : 0);
+    }, 0);
+
+    let text = '', line = 1, column = 1, indent = 0, last = [1, 0], done = 0;
+    const open = []; /* the constructs not yet closed: line and indentation */
+
+    /* writes the tokens, lining up the closing words that start a line */
+    const emit = list => {
+      for(const t of list) {
+        const starts = t.gap.includes('\n') || !text || text.endsWith('\n');
+        const from = syntax(t, END) || syntax(t, MIDDLE) ? open[open.length - 1] : null;
+
+        if(starts && !t.placed && from) t.gap = t.gap.replace(/[ \t]*$/, ' '.repeat(from.indent));
+        if(starts && !t.placed && t.text == ';;') t.gap = t.gap.replace(/[ \t]*$/, ' '.repeat(indent));
+
+        const rows = (t.gap + t.text).split('\n');
+
+        if(starts) indent = /^ */.exec((t.gap + t.text).split('\n').filter((r, i) => i == t.gap.split('\n').length - 1)[0])[0].length;
+
+        text += t.gap + t.shown;
+        line += rows.length - 1;
+        column = rows.length > 1 ? rows[rows.length - 1].length + 1 : column + rows[0].length;
+
+        if(syntax(t, START)) open.push({ line, indent });
+        else if(syntax(t, END) && !(t.text == ')' && t.node.kind != 'subshell')) open.pop();
+      }
+    };
+
+    for(let i = 0; i < items.length; i++) {
+      const pos = anchor(items[i]);
+
+      /* positions go forward; those in backquotes start over and are skipped */
+      if(!pos || pos[0] < last[0] || (pos[0] == last[0] && pos[1] < last[1])) continue;
+
+      const segment = items.slice(done, i + 1);
+      const inside = segment.slice(0, -1).reduce((n, t) => n + t.text.split('\n').length - 1, 0);
+      const extra = pos[0] - line - inside;
+
+      if(extra > 0) {
+        /* one line to each place the printer breaks at: the one that starts this
+         * command first, then closing words, then the rest; after an opening word last */
+        const rank = (t, i, all) => {
+          const prev = items[items.indexOf(t) - 1];
+
+          if(syntax(t, START) || (t.role == 'keyword' && t.text == 'in')) return 4;
+          if(prev && opens(prev)) return 0;
+
+          return i == all.length - 1 ? 3 : syntax(t, END) || t.text == ';;' ? 2 : 1;
+        };
+        const breakable = segment.filter(t => t.breaks && !pending.has(t));
+
+        /* "; then" and "; do" may have been two lines */
+        for(let k = 0; breakable.length < extra && k + 1 < segment.length; k++) {
+          const t = segment[k];
+
+          if(t.role == 'keyword' && t.text == 'in' && !t.breaks) breakable.push(t);
+
+          if(t.role == 'operator' && t.text == ';' && !pending.has(t) && /^(then|do)$/.test(segment[k + 1].text)) {
+            t.shown = t.text = '';
+            breakable.push(segment[k + 1]);
+          }
+        }
+
+        const places = breakable
+          .sort((a, b) => segment.indexOf(a) - segment.indexOf(b))
+          .map((t, i, all) => [t, rank(t, i, all), segment.indexOf(t)])
+          .sort((a, b) => b[1] - a[1] || b[2] - a[2])
+          .slice(0, extra)
+          .sort((a, b) => a[2] - b[2])
+          .map(x => x[0]);
+
+        /* blank lines go in front of a command, not inside what was just opened */
+        let blank = places.length - 1;
+
+        while(blank > 0 && /([({|]|&&|^then|^do|^else)$/.test(items[items.indexOf(places[blank]) - 1]?.text)) blank--;
+
+        places.forEach((t, k) => (t.gap = '\n'.repeat(k == blank ? extra - places.length + 1 : 1)));
+
+        if(!places.length) {
+          let k = segment.length - 1;
+
+          while(k > 0 && !segment[k].gap) k--;
+
+          const t = segment[k], prev = items[done + k - 1];
+
+          /* only between words, and never in front of a here-document body */
+          if(t.role != 'heredoc' && (t.gap || !prev || prev.role == 'heredoc')) {
+            /* inside a command only a backslash can end a line */
+            const bare = !prev || prev.role == 'comment' || prev.role == 'heredoc' || (opens(prev) && !pending.has(t));
+
+            t.gap = bare ? t.gap.trimEnd() + '\n'.repeat(extra) : ' \\\n' + '\\\n'.repeat(extra - 1);
+          }
+        }
+      }
+
+      /* the word the anchor is in starts at the last gap before it */
+      let word = segment.length - 1;
+
+      while(word > 0 && !segment[word].gap) word--;
+
+      const prefix = segment.slice(word, -1).map(t => t.text).join('');
+      const target = items[i].node.kind == 'string' && /^["']*$/.test(prefix) ? pos[1] : pos[1] - prefix.length;
+      /* the column: indent the line the word is on, or widen the gap before it */
+      let start = word;
+
+      while(start > 0 && !segment[start].gap.includes('\n') && items[done + start - 1].role != 'heredoc') start--;
+
+      const fresh = segment[start].gap.includes('\n') || !(done + start) || items[done + start - 1]?.role == 'heredoc';
+
+      if(fresh && segment[start].role != 'heredoc') {
+        const before = segment.slice(start, word).reduce((n, t, k) => n + t.text.length + (k ? t.gap.length : 0), 0) + (start < word ? segment[word].gap.length : 0);
+
+        segment[start].gap = segment[start].gap.replace(/[ \t]*$/, ' '.repeat(Math.max(0, target - 1 - before)));
+        segment[start].placed = true;
+      }
+
+      emit(segment.slice(0, word));
+
+      const t = segment[word];
+
+      if(!(fresh && start == word) && /^ +$/.test(t.gap)) t.gap = ' '.repeat(Math.max(1, target - column));
+
+      emit(segment.slice(word));
+      done = i + 1;
+      last = pos;
+    }
+
+    /* after the last position: a construct over several lines closes on one of its own */
+    for(const t of items.slice(done)) {
+      if(t.breaks && syntax(t, END) && open.length && open[open.length - 1].line < line) t.gap = '\n';
+
+      emit([t]);
+    }
+
+    return text + out.slice(at);
+  };
+
+  return {
+    ...hooks,
+    indent: '',
+    newline: () => '\n',
+    token(text, role, node) {
+      /* blanks of a string are its own, those of the rest are white space */
+      if(role == 'string') return wrap(style(text, role, node), { text, role, node });
+
+      const [, before, core, after] = /^(\s*)([^]*?)(\s*)$/.exec(text);
+
+      return before + (core && wrap(style(core, role, node), { text: core, role, node })) + after;
+    },
+    heredoc(body) {
+      const bare = body.replace(MARK, '');
+
+      return wrap(bare, { text: bare, role: 'heredoc', node: null });
+    },
+    plain: text => text.replace(MARK, ''),
+    finish,
+  };
+}
+
+export { print, layout };

@@ -1,0 +1,83 @@
+diff --git a/src/source.h b/src/source.h
+index ba3f2cba..2f681079 100644
+--- a/src/source.h
++++ b/src/source.h
+@@ -94,6 +94,7 @@ int source_skipn(int n);
+ int source_fork(buffer* child_source);
+ void source_exec(void);
+ void source_newline(void);
++void source_continuation(void);
+ void source_push(struct source* in);
+ int source_peeknc(unsigned pos);
+ int source_peekc(void);
+diff --git a/src/source/source_peekn.c b/src/source/source_peekn.c
+index 94ee3d87..a8592a90 100644
+--- a/src/source/source_peekn.c
++++ b/src/source/source_peekn.c
+@@ -28,7 +28,7 @@ source_peekn(char* c, unsigned n) {
+       source_alias_pop();
+       par->b->p++;
+       source_verbose('\n');
+-      source_newline();
++      source_continuation();
+       continue;
+     }
+ 
+@@ -89,7 +89,7 @@ source_peekn(char* c, unsigned n) {
+           b->p += 2;
+           source_verbose('\\');
+           source_verbose('\n');
+-          source_newline();
++          source_continuation();
+           ret = buffer_LEN(b);
+         } else
+           pi += 2;
+diff --git a/src/source/source_skip.c b/src/source/source_skip.c
+index 041dbd6b..16a2f2b8 100644
+--- a/src/source/source_skip.c
++++ b/src/source/source_skip.c
+@@ -56,6 +56,8 @@ source_skip(void) {
+   b = source->b;
+ 
+   if(b->p < b->n) {
++    int continued = 0;
++
+     c = b->x[b->p];
+ 
+     b->p++;
+@@ -71,6 +73,7 @@ source_skip(void) {
+         source->b->p++;
+         source_verbose(c);
+         source_bs = 0;
++        continued = 1;
+       } else {
+         c = '\\';
+       }
+@@ -78,7 +81,9 @@ source_skip(void) {
+       source_bs = 0;
+     }
+ 
+-    if(c == '\n') {
++    if(continued) {
++      source_continuation();
++    } else if(c == '\n') {
+       source_newline();
+     } else {
+       source->position.column++;
+diff --git a/src/source/source_continuation.c b/src/source/source_continuation.c
+new file mode 100644
+index 00000000..7465c383
+--- /dev/null
++++ b/src/source/source_continuation.c
+@@ -0,0 +1,11 @@
++#include "../source.h"
++
++/* a "\<newline>" was consumed: the position moves to the next line. The line
++ * of the script goes on, so pending here-documents are not read here
++ * ----------------------------------------------------------------------- */
++void
++source_continuation(void) {
++  source->position.line++;
++  source->position.column = 1;
++  source->position.offset += 2;
++}

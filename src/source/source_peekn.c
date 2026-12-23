@@ -28,7 +28,7 @@ source_peekn(char* c, unsigned n) {
       source_alias_pop();
       par->b->p++;
       source_verbose('\n');
-      source_newline();
+      source_continuation();
       continue;
     }
 
@@ -89,7 +89,7 @@ source_peekn(char* c, unsigned n) {
           b->p += 2;
           source_verbose('\\');
           source_verbose('\n');
-          source_newline();
+          source_continuation();
           ret = buffer_LEN(b);
         } else
           pi += 2;

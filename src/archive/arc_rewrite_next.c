@@ -1,3 +1,4 @@
+#include "../../lib/open.h"
 #include "../archive.h"
 
 #include <fcntl.h>
@@ -16,7 +17,7 @@ arc_rewrite_next(struct arc_rewrite* rw, const char* path) {
 
   rw->pending = rw->open = 0;
 
-  if((rw->rfd = open(path, O_RDONLY)) < 0) {
+  if((rw->rfd = open_file(path, O_RDONLY, 0)) < 0) {
     rw->err = strerror(errno);
     return -1;
   }

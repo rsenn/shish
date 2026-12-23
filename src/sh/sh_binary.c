@@ -6,6 +6,7 @@
 #include "../fdtable.h"
 #include "../sh.h"
 #include "../source.h"
+#include "../trace.h"
 #include "../../lib/arena.h"
 #include "../../lib/buffer.h"
 #include "../../lib/stralloc.h"
@@ -13,6 +14,14 @@
 static void
 sh_binary_run(union node* tree) {
   struct eval e;
+
+  TRACE(TRACE_SH, "binary", trace_nodes("cmds", tree));
+
+  /* "set -n": read, never run */
+  if(sh->opts.noexec) {
+    sh->exitcode = 0;
+    return;
+  }
 
   eval_push(&e, E_JCTL);
   eval_tree(&e, tree, E_ROOT | E_LIST);

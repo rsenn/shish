@@ -34,4 +34,8 @@ int slurp(const char* fn, stralloc* sa);
 
 int open_temp(char** tmpl);
 
+/* open(2) for a user's file: every in-process open goes through here, open_hook may take it over */
+extern int (*open_hook)(const char* path, int flags, int mode);
+int open_file(const char* path, int flags, int mode);
+
 #endif

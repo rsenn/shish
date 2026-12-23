@@ -1,4 +1,5 @@
 #ifdef HAVE_CONFIG_H
+#include "../../lib/open.h"
 #include "config.h"
 #endif
 
@@ -26,7 +27,7 @@ fd_mmap(struct fd* d, const char* fname) {
 
   d->mode |= FD_FILE;
 
-  if((e = open(fname, O_RDONLY | O_LARGEFILE)) == -1) {
+  if((e = open_file(fname, O_RDONLY | O_LARGEFILE, 0)) == -1) {
     sh_error_errno(fname);
     return -1;
   }

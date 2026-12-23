@@ -1,3 +1,4 @@
+#include "../../lib/open.h"
 #include "../archive.h"
 
 #include <archive.h>
@@ -37,7 +38,7 @@ arc_rewrite_open(struct arc_rewrite* rw, struct arc_io* wr, const char* path, in
   rw->path = path;
   rw->rfd = rw->wfd = -1;
 
-  if((rw->rfd = open(path, O_RDONLY)) < 0) {
+  if((rw->rfd = open_file(path, O_RDONLY, 0)) < 0) {
     if(errno != ENOENT) {
       rw->err = strerror(errno);
       return -1;

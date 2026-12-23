@@ -5,6 +5,7 @@
 #include "../fd.h"
 #include "../interrupt.h"
 #include "../fdtable.h"
+#include "../harness.h"
 #include "../job.h"
 #include "../sh.h"
 #include "../fdstack.h"
@@ -53,6 +54,21 @@ exec_command(struct command* cmd, int argc, char** argv, enum execflag flag) {
         trace_argv("argv", argv),
         trace_flags("flag", flag, EXECFLAG_NAMES, 2));
 
+  int hooked = 0;
+
+#ifdef HARNESS_MODE
+  if(harness_restricted && !harness_allowed(cmd, argv))
+    return harness_refuse(argv);
+#endif
+
+#ifdef HARNESS_MODE
+  if(harness_pass) {
+    harness_pass = 0;
+  } else {
+    hooked = harness_hooked();
+  }
+#endif
+
   /* H_PROGRAM handles X_NOWAIT itself below (exec_program() forks and
      registers the job); every other kind (builtin, special builtin,
      function) otherwise just runs in-process regardless of "&", which
@@ -63,7 +79,7 @@ exec_command(struct command* cmd, int argc, char** argv, enum execflag flag) {
      (confirmed crash: "true & echo after", job_pointer still NULL or
      stale from an earlier job). Fork here too, mirroring exactly what
      exec_program()'s X_NOWAIT branch already does. */
-  if((flag & X_NOWAIT) && cmd->id != H_PROGRAM) {
+  if((flag & X_NOWAIT) && (cmd->id != H_PROGRAM || hooked)) {
     struct job* job = job_new(1);
     struct fdstack io;
     struct fd* pipes = NULL;
@@ -122,6 +138,11 @@ exec_command(struct command* cmd, int argc, char** argv, enum execflag flag) {
 
     return 0;
   }
+
+#ifdef HARNESS_MODE
+  if(hooked)
+    return harness_dispatch(argc, argv, flag);
+#endif
 
   switch(cmd->id) {
     case H_SBUILTIN:

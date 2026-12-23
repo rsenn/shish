@@ -1,3 +1,4 @@
+#include "../../../lib/open.h"
 #include "builtin_config.h"
 
 #if BUILTIN_TOUCH
@@ -188,7 +189,7 @@ builtin_touch(int argc, char* argv[]) {
       if(nocreate)
         continue;
 
-      fd = open(path, O_WRONLY | O_CREAT, 0666);
+      fd = open_file(path, O_WRONLY | O_CREAT, 0666);
 
       if(fd == -1 || close(fd) == -1 || stat(path, &st) == -1) {
         builtin_error(argv, path);

@@ -17,11 +17,7 @@
 
 int
 open_append(const char* filename) {
-  return open(filename,
-              O_WRONLY | O_APPEND | O_CREAT | O_BINARY
-#if !defined(__BORLANDC__)
-              ,
-              0600
-#endif
+  return open_file(filename,
+              O_WRONLY | O_APPEND | O_CREAT | O_BINARY, 0600
   );
 }

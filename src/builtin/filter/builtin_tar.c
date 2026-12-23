@@ -483,7 +483,7 @@ tar_diff(struct tar_ctx* t, struct archive_entry* e, const char** unit, size_t* 
       if(archive_entry_size(e) != (int64_t)st.st_size) {
         tar_dmsg(t, name, "Size differs");
       } else if(st.st_size > 0) {
-        int fd = open(t->pb.s, O_RDONLY);
+        int fd = open_file(t->pb.s, O_RDONLY, 0);
         char fbuf[16384];
         const void* b;
         size_t n;
@@ -1157,7 +1157,7 @@ tar_setup(void* ctxv) {
   if(t->archive_path && !tar_rewrites(t)) {
     int fl = t->mode == 'c' ? O_WRONLY | O_CREAT | O_TRUNC : O_RDONLY;
 
-    if((t->afd = open(t->archive_path, fl, 0666)) < 0) {
+    if((t->afd = open_file(t->archive_path, fl, 0666)) < 0) {
       tar_error(t, t->archive_path, ": ", strerror(errno));
       t->afd = 0;
       return -1;

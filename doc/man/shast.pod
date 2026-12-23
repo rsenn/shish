@@ -4,7 +4,7 @@ shast.js - convert a shish syntax tree between JSON and the binary AST form, or 
 
 =head1 SYNOPSIS
 
-B<shast.js> [B<-b> | B<-j> | B<-d> | B<-k> | B<-s> | B<--stats>] [B<-f>] [B<--node-names>[B<=column>]] [B<--number-branches>] [B<-P>] [B<-I>] [B<-m> | B<-w> I<N>] [B<--color> | B<--no-color>] [B<-o> I<FILE>] [I<FILE> | B<->]
+B<shast.js> [B<-b> | B<-j> | B<-d> | B<-k> | B<-s> | B<-t> | B<--stats>] [B<-f>] [B<--node-names>[B<=column>]] [B<--number-branches>] [B<--layout>] [B<-P>] [B<-I>] [B<-m> | B<-w> I<N>] [B<--color> | B<--no-color>] [B<-o> I<FILE>] [I<FILE> | B<->]
 
 B<shast.js> B<-h> | B<--help>
 
@@ -62,6 +62,37 @@ binary first.
 
 Like B<-d>, with every value as C<key=value>.
 
+=item B<-f>, B<--show-flags>
+
+Show the flags of each record in the dump of B<-d>, as C<name,loc>.
+
+=item B<--node-names>[B<=column>]
+
+Name the nodes of the dump as C<enum kind> (F<src/tree.h>) does, C<N_SIMPLECMD>
+instead of C<simple_command>. With B<=column> the names stay, and the
+C<enum kind> name of each node is added as a third column, after the bytes;
+the count of a list is shown in that column too, as C<3 records follow> in
+place of C<(3)>.
+
+=item B<--number-branches>
+
+Number the nodes of the dump that share a list, or are the two branches of a
+node: C<E<0x2500>1E<0x2500>>, C<E<0x2500>2E<0x2500>>. The tree below a numbered node starts under its name.
+
+=item B<-s>
+
+Print the tree as shell source, one command a line. Comments and the layout of
+the script are not in the tree. This is the default for JSON input.
+
+=item B<-t>
+
+Trace: start C<shish -n> on I<FILE>, a binary AST or a shell script, with an
+empty environment (so no C<PATH>) and C<SHISH_TRACE=all>, and print the trace
+or write it to the B<-o> file. With B<-n> the script is read but not run, so the
+trace shows startup, parsing and the commands of each list, not evaluation. The
+shish is C<$SHISH>, else the one on C<PATH>; it has to be built with
+C<ENABLE_TRACE>.
+
 =item B<--stats>[B<=json>]
 
 Summarise the tree instead of printing it, for a binary AST or for JSON. The
@@ -92,27 +123,13 @@ With B<=json> the same numbers are written as JSON (see B<-m> and B<-w>).
 
 With B<--stats>: how many rows each list shows. The default is 10.
 
-=item B<-f>, B<--show-flags>
+=item B<--layout>
 
-Show the flags of each record in the dump of B<-d>, as C<name,loc>.
-
-=item B<--node-names>[B<=column>]
-
-Name the nodes of the dump as C<enum kind> (F<src/tree.h>) does, C<N_SIMPLECMD>
-instead of C<simple_command>. With B<=column> the names stay, and the
-C<enum kind> name of each node is added as a third column, after the bytes;
-the count of a list is shown in that column too, as C<3 records follow> in
-place of C<(3)>.
-
-=item B<--number-branches>
-
-Number the nodes of the dump that share a list, or are the two branches of a
-node: C<E<0x2500>1E<0x2500>>, C<E<0x2500>2E<0x2500>>. The tree below a numbered node starts under its name.
-
-=item B<-s>
-
-Print the tree as shell source, one command a line. Comments and the layout of
-the script are not in the tree. This is the default for JSON input.
+With B<-s>, put each word and comment back on its line and column, by the
+positions in the tree (not there after B<shparse -P>). Keywords and brackets
+have no position and go where one is likely; what the tree does not hold, such
+as quote style or C<1E<gt>&2> for C<E<gt>&2>, is the printer's. The tree of the
+printed script is the same.
 
 =item B<-I>
 
@@ -342,9 +359,9 @@ When set, the dump is not coloured unless B<--color> is given.
 
 B<shast.js> is an ES module that runs on QuickJS (B<qjsm>), Node.js, Bun and
 Deno. F<tools/shast-binary.js> reads and writes the binary AST,
-F<tools/shast-json.js> the JSON, F<tools/shast-stats.js> counts what a tree is
-made of, F<tools/shast-printer.js> prints a tree as shell
-source and F<tools/shast-lib.js> dumps a blob. None of them uses files or
+F<tools/shast-json.js> the JSON, F<tools/shast-printer.js> prints a tree as shell
+source, F<tools/shast-lib.js> dumps a blob and F<tools/shast-stats.js> counts what a
+tree is made of. None of them uses files or
 processes, so a browser can import them.
 
 =head1 SEE ALSO

@@ -12,12 +12,17 @@
 #include "../eval.h"
 #include "../exec.h"
 #include "../fdtable.h"
+#include "../fdstack.h"
+#include "../harness.h"
 #include "../expand.h"
 #include "../job.h"
 #include "../../lib/sig.h"
 #include "../../lib/scan.h"
 #include "../../lib/str.h"
+#include "../../lib/open.h"
 #include <assert.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <unistd.h>
 
@@ -35,12 +40,14 @@ typedef struct trap_s {
 
 trap* traps = 0;
 
-enum { TRAP_DEBUG = 254, TRAP_RETURN = 255, TRAP_EXIT = 0 };
+enum { TRAP_IO = 252, TRAP_EXEC = 253, TRAP_DEBUG = 254, TRAP_RETURN = 255, TRAP_EXIT = 0 };
 
 static const char*
 trap_name(int sig) {
   switch((unsigned char)sig) {
     case TRAP_RETURN: return "RETURN";
+    case TRAP_IO: return "IO";
+    case TRAP_EXEC: return "EXEC";
     case TRAP_DEBUG: return "DEBUG";
     case TRAP_EXIT: return "EXIT";
     default: return sig_name(sig);
@@ -63,6 +70,12 @@ trap_byname(const char* name) {
 
   if(!str_case_diff(name, "DEBUG"))
     return TRAP_DEBUG;
+
+  if(!str_case_diff(name, "EXEC"))
+    return TRAP_EXEC;
+
+  if(!str_case_diff(name, "IO"))
+    return TRAP_IO;
 
   if(!str_case_diff(name, "EXIT"))
     return TRAP_EXIT;
@@ -118,8 +131,24 @@ trap_return_status(void) {
   return trap_in_signal ? trap_prior_status : -1;
 }
 
+static void trap_run(int sig);
+
+/* a trap is the script's: its functions, and its commands go through the hook */
 static void
 trap_handler(int sig) {
+#ifdef HARNESS_MODE
+  int inside = harness_swap(0);
+#endif
+
+  trap_run(sig);
+
+#ifdef HARNESS_MODE
+  harness_swap(inside);
+#endif
+}
+
+static void
+trap_run(int sig) {
   trap* tr;
   struct eval e;
   int was_async, was_exitcode, was_prior, was_in;
@@ -370,6 +399,117 @@ trap_debug(union node* tree) {
   }
 }
 
+/* a handler of the EXEC or IO trap: runs with "$@" = argv, its own commands are not trapped.
+ * Returns 0 to go on, else the status that stands in for the command or the open.
+ * ----------------------------------------------------------------------- */
+static int trap_busy;
+
+static int
+trap_invoke(int sig, int argc, char** argv) {
+  trap* tr;
+  struct env inst;
+  struct eval e;
+  struct fd* fds[3];
+  int n;
+  int ret, optind_was = shell_optind, optofs_was = shell_optofs;
+
+  if(trap_busy || !(tr = trap_find(sig)) || !tr->tree)
+    return 0;
+
+  trap_busy = 1;
+  tr->running = 1;
+
+  /* a redirection of the command this runs in front of may not be opened yet: the handler's
+     own commands must not open it for real, so they see the descriptor underneath */
+  for(n = 0; n < 3; n++) {
+    fds[n] = fdtable[n];
+
+    while(fdtable[n] && (fdtable[n]->mode & FD_OPEN) && fdtable[n]->parent)
+      fdtable[n] = fdtable[n]->parent;
+  }
+
+  sh_push(&inst);
+  inst.arg.v = argv;
+  inst.arg.c = argc;
+
+  eval_push(&e, E_FUNCTION);
+  sh->eval = &e;
+  e.jump = 1;
+
+  ret = eval_tree(&e, tr->tree, 0);
+
+  /* "return N" ends the handler with N; any other jump (exit) stops the command too */
+  if(EVAL_UNWINDING() && eval_pending.target == &e) {
+    ret = eval_pending.value;
+    eval_pending_clear();
+  } else if(EVAL_UNWINDING() && !ret)
+    ret = 1;
+
+  eval_pop(&e);
+  sh_pop(&inst);
+
+  for(n = 0; n < 3; n++)
+    fdtable[n] = fds[n];
+
+  tr->running = 0;
+
+  if(tr->orphan) {
+    tree_free(tr->tree);
+    alloc_free(tr);
+  }
+
+  /* the handler's own builtins reset the option scan of the one this runs inside of */
+  shell_optind = optind_was;
+  shell_optofs = optofs_was;
+
+  trap_busy = 0;
+  return ret & 0xff;
+}
+
+/* "trap 'HANDLER' EXEC": before every simple command, argv in "$@" */
+int
+trap_exec(int argc, char** argv) {
+  return trap_invoke(TRAP_EXEC, argc, argv);
+}
+
+/* "trap 'HANDLER' IO": before every open of a user's file the shell does itself,
+ * "$@" = open PATH MODE (r, w, rw, with an a for O_APPEND); nonzero denies it (EACCES).
+ * Installed as open_hook while the trap is set; the real open follows an allow.
+ * ----------------------------------------------------------------------- */
+static int
+trap_io_open(const char* path, int flags, int mode) {
+  char m[4], *argv[4];
+  int acc = flags & O_ACCMODE, n = 0, deny;
+
+  if(acc != O_WRONLY)
+    m[n++] = 'r';
+
+  if(acc != O_RDONLY)
+    m[n++] = 'w';
+
+  if(flags & O_APPEND)
+    m[n++] = 'a';
+
+  m[n] = '\0';
+  argv[0] = (char*)"open";
+  argv[1] = (char*)path;
+  argv[2] = m;
+  argv[3] = 0;
+
+  deny = trap_invoke(TRAP_IO, 3, argv);
+
+#ifdef HARNESS_MODE
+  harness_event(path, m, deny);
+#endif
+
+  if(deny) {
+    errno = EACCES;
+    return -1;
+  }
+
+  return open(path, flags, mode);
+}
+
 int
 trap_return(int result) {
   trap* tr;
@@ -533,6 +673,9 @@ trap_uninstall(int sig) {
     }
   }
 
+  if((unsigned char)sig == TRAP_IO)
+    open_hook = 0;
+
   trap_reset_entry_ignore(sig);
 
   TRACE(TRACE_SIG, "trap.uninstall", trace_int("sig", sig));
@@ -596,6 +739,10 @@ trap_install(int sig, union node* tree) {
       trap_arm(sig);
     TRACE(TRACE_SIG, "push", trace_int("sig", sig), trace_str("handler", tree ? "trap_relay" : "SIG_IGN"));
 
+  } else if((unsigned char)sig == TRAP_EXEC) {
+    /* nothing to arm: trap_exec() looks the entry up before each command */
+  } else if((unsigned char)sig == TRAP_IO) {
+    open_hook = tree ? trap_io_open : 0;
   } else if((unsigned char)sig == TRAP_DEBUG) {
     e = eval_find(E_ROOT);
 
@@ -839,7 +986,9 @@ const char help_trap[] = "    Run a command when the shell receives a signal.\n"
                          "    -p              print traps currently set for signal_spec (or all)\n"
                          "    arg             command to run when signal_spec is received;\n"
                          "                    '-' restores the signal's default action\n"
-                         "    signal_spec     signal name/number, or EXIT/DEBUG/RETURN\n";
+                         "    signal_spec     signal name/number, or EXIT/DEBUG/RETURN/EXEC/IO\n"
+                         "                    EXEC runs before each command with its argv in \"$@\";\n"
+                         "                    a nonzero status skips the command and becomes its status\n";
 
 int
 builtin_trap(int argc, char* argv[]) {
@@ -863,7 +1012,7 @@ builtin_trap(int argc, char* argv[]) {
     const char* name;
     unsigned char num, count = 0;
 
-    for(num = TRAP_DEBUG; (name = trap_name(num)); num++, count++) {
+    for(num = TRAP_IO; (name = trap_name(num)); num++, count++) {
       if(count && (count % 5) == 0)
         buffer_putc(fd_out->w, '\n');
 
@@ -883,7 +1032,7 @@ builtin_trap(int argc, char* argv[]) {
       const char* name;
       unsigned char num;
 
-      for(num = TRAP_DEBUG; (name = trap_name(num)); num++) {
+      for(num = TRAP_IO; (name = trap_name(num)); num++) {
         if((tr = trap_find(num)))
           trap_print(tr);
       }

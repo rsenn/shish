@@ -94,6 +94,7 @@ int source_skipn(int n);
 int source_fork(buffer* child_source);
 void source_exec(void);
 void source_newline(void);
+void source_continuation(void);
 void source_push(struct source* in);
 int source_peeknc(unsigned pos);
 int source_peekc(void);

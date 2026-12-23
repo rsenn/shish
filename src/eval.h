@@ -35,10 +35,10 @@ struct eval {
   struct fdstack* fdstack;
   struct vartab* varstack;
   struct source* source; /* source stack at push time */
-  arena_pos apos; /* expand_arena at push time: break/return/exit rewind it to here */
-  size_t pool;    /* wordlist buffers in use at push time, likewise */
+  arena_pos apos;        /* expand_arena at push time: break/return/exit rewind it to here */
+  size_t pool;           /* wordlist buffers in use at push time, likewise */
 
-  int jump;        /* break/continue/return/exit may target this frame */
+  int jump; /* break/continue/return/exit may target this frame */
 
   debug_callback* debug;
   exit_callback* destructor;

@@ -1,3 +1,4 @@
+#include "../../../lib/open.h"
 #include "builtin_config.h"
 
 #if BUILTIN_TAIL
@@ -288,7 +289,7 @@ static int
 tail_each(void* ctx, const char* src) {
   struct tail* t = ctx;
   char rbuf[4096];
-  int fd = (src && !str_equal(src, "-")) ? open(src, O_RDONLY) : 0;
+  int fd = (src && !str_equal(src, "-")) ? open_file(src, O_RDONLY, 0) : 0;
   ssize_t n;
 
   if(fd == -1) {

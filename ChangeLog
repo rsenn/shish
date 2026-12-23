@@ -1,6 +1,55 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * src/builtin/builtin_source.c, tests/fixed.sh, fixes/498: "." goes on to a readable file down PATH when an
+     earlier entry holds a directory of that name. TODO.md: no match (BUGS entry removed).
+   * cfg-autotools.sh: a comment in front of every function (target, toolchain, layout, quirks) and the targets
+     of cfg-cmake.sh it lacked: linux32, mingw32/64, musl32/64, msys, msys32/64, termux, emscripten, wasm, wasi,
+     wasi-web, cosmo. TODO.md: no match.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * doc/file-interception.md: stage 3 of the file-access interception written down (rules, backends, the
+     virtual fd, events, filter functions, steps, tests, open questions).
    * src/sh/sh_shparse.c, tests/binary-ast.sh: shparse takes its options after the script name too ("shparse
      f.sh -n -m"); what follows "--" stays an operand.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * src/builtin/builtin_trap.c, src/harness/harness_event.c, src/harness/harness_poll.c, src/harness.h: "trap
+     'HANDLER' IO" runs before every open_file() with "$@" = open PATH MODE (r, w, rw, plus a for append); a nonzero
+     status denies the open (EACCES). The handler's own opens and the builtin it interrupts keep their getopt state
+     and pending redirections. In harness mode every open the trap saw is queued ("event open PATH MODE
+     allow|deny") and sent when the next controller connects (stage 2 of the file-access interception).
+   * lib/scan/scan_ulongn.c: include uint64.h; the 32-bit branch did not compile (Emscripten).
+   * CMakeLists.txt: src/shutil/ stays out of libshell, else shish has duplicate symbols under Emscripten.
+   * lib/open/open_file.c, lib/open.h, lib/open/open_*.c, src/fdtable/fdtable_open.c, src/redir/redir_preopen.c,
+     src/fd/fd_mmap.c, src/sh/sh_shparse.c, src/archive/arc_*.c, src/builtin/{core,filter}/builtin_{touch,cp,tar,
+     tail,split}.c: every in-process open of a user's file goes through open_file(), with a hook (open_hook) for
+     the harness; no behaviour change (stage 1 of the file-access interception, see TODO.md).
+   * src/harness/harness_allowed.c: "." and "source" are allowed at the harness prompt.
+   * src/harness/harness_apply.c, src/harness/harness_allowed.c, src/exec/exec_command.c, src/harness.h,
+     doc/ast-harness.md, tests/harness.sh: a message at the harness prompt is run as ordinary commands (output to
+     the controller, "$?" of the script untouched) but only with alias, break, command, dump, eval, exit, export,
+     hash, help, local, readonly, return, "set -o", shift, trap, true, type, ulimit, umask, unset and the functions
+     it defined; anything else says "not allowed at the harness prompt" (126). A syntax error runs nothing.
+   * src/harness/harness_listen.c, src/harness/harness_poll.c, src/sh/sh_loop.c, src/exec/exec_command.c,
+     src/redir/redir_dup.c, doc/ast-harness.md, tests/harness.sh: "--control SOCKET" binds a non-blocking socket
+     and does not wait for a controller: accept() at startup and after every top-level command; a connection is
+     made blocking and serves the harness prompt (shell suspended) until an empty message or a disconnect, then
+     the script goes on. The socket stays until exit; no polling inside command dispatch any more.
+   * src/builtin/builtin_trap.c, src/trap.h, src/eval/eval_simple_command.c: "trap 'CMD' EXEC" runs before every
+     simple command (function, builtin, external) with its argv in "$@"; status 0 runs the command, nonzero
+     skips it and becomes "$?". The handler runs with EXEC off; "command"/"builtin" prefixes are looked through.
+   * src/exec/exec_map.c, src/builtin/builtin_hash.c, src/eval/eval_simple_command.c: "hash from:type to:type"
+     maps what a command word runs (types function, sbuiltin, builtin, external; * wildcards); "hash -d from:type"
+     removes it; "hash -l" prints it. tests/builtin-trap.sh, tests/builtin-hash.sh.
+   * src/sh/shutil*.c, src/sh/shutil.h, src/sh/sh_util_wasm.c moved to src/shutil/; CMakeLists.txt, src/sh/Makefile.in,
+     src/harness/harness_*.c follow.
+   * src/shutil/sh_util_wasm.c renamed to src/shutil/shutil_wasm.c.
+   * src/harness/, src/sh/sh_main.c, src/exec/exec_command.c, src/eval/, src/builtin/builtin_trap.c,
+     src/redir/redir_dup.c: "shish --harness SETUP [--control SOCKET]" (BUILD_AST_HARNESS): a hook on command
+     resolution the script cannot reach, and a control socket for assignments and definitions.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/shast.js: -t prints the trace of "shish -n" on the input, run with an empty environment.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * src/sh/sh_binary.c: "shish -n" ran a binary AST; it now only reads it.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * src/source/: a "\<newline>" no longer reads pending here-documents, and counts two bytes in the offset.
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * tools/shast-stats.js, shast.js, doc/man/shast.pod, CMakeLists.txt, tests/binary-ast.sh: shast.js --stats
      summarises a tree: node histogram, commands, redirections, atoms by use and quoting, parameter expansions,
@@ -10,12 +59,6 @@
      src/sh/sh_binary.c, sh_shparse.c, doc/binary-ast.md, tests/binary-ast.sh: a binary AST stream, "\0AST\4",
      one inline blob per command (shparse -T); shish runs each as it arrives in a reused arena, shformat and
      shparse -D read it as one list.
-2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
-   * lib/scan/scan_ulongn.c: include uint64.h; the 32-bit branch did not compile (Emscripten).
-   * CMakeLists.txt: src/shutil/ stays out of libshell, else shish has duplicate symbols under Emscripten.
-   * src/sh/shutil*.c, src/sh/shutil.h, src/sh/sh_util_wasm.c moved to src/shutil/; CMakeLists.txt, src/sh/Makefile.in,
-     src/harness/harness_*.c follow.
-   * src/shutil/sh_util_wasm.c renamed to src/shutil/shutil_wasm.c.
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * doc/binary-ast.md: the binary AST format.
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
@@ -29,6 +72,9 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * tools/shast-binary.js, shast-json.js: the binary reader and writer and the JSON text handling, moved out
      of shast-lib.js, which keeps the dump.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/shast-printer.js: hooks heredoc, plain and finish; layout() puts every node with a "loc" back at its
+     line and column, comments included (shast.js -s --layout). The printed script has the same tree.
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * tools/shast-lib.js, shast.js: JSON input may be JSON5 and one value a line, as "shparse -5" and "-n"
      write; the parsers of Bun or qjsm are used where there are any.

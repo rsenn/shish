@@ -163,6 +163,9 @@ main(int argc, char** argv) {
 #ifdef AST_HARNESS
   int ast_harness = 0;
 #endif
+#ifdef HARNESS_MODE
+  const char *harness_script = NULL, *control_path = NULL;
+#endif
   int monitor_off = 0; /* "+m" given: interactive must not turn it on */
   int read_stdin = 0;
   const char *input_kind = "stdin", *script = NULL;
@@ -261,6 +264,18 @@ main(int argc, char** argv) {
       argv[1] = argv[0];
       argv++;
       argc--;
+    }
+#endif
+#ifdef HARNESS_MODE
+    while(argc > 2 && (str_equal(argv[1], "--harness") || str_equal(argv[1], "--control"))) {
+      if(argv[1][2] == 'h')
+        harness_script = argv[2];
+      else
+        control_path = argv[2];
+
+      argv[2] = argv[0];
+      argv += 2;
+      argc -= 2;
     }
 #endif
 
@@ -517,6 +532,11 @@ main(int argc, char** argv) {
       fd_setfd(fd, e);
       fdtable_track(e, FDTABLE_LAZY);
     }*/
+
+#ifdef HARNESS_MODE
+  if(harness_script)
+    harness_setup(harness_script, control_path);
+#endif
 
 #ifdef AST_HARNESS
   if(ast_harness) {

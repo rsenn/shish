@@ -93,6 +93,10 @@ uint32 exec_hashstr(const char* s);
 struct exechash* exec_create(char* name, uint32 hash);
 struct exechash* exec_lookup(char* name, uint32* hashptr);
 struct command exec_hash(char* name, int mask);
+int exec_map_add(const char* from, const char* to); /* "hash NAME:TYPE NAME:TYPE" */
+int exec_map_del(const char* from);
+void exec_map_each(void (*fn)(const char*, const char*, const char*, const char*, void*), void* arg);
+void exec_map_apply(struct command* cmd, char** argv); /* a command word's lookup result through the maps */
 void exec_hash_invalidate_all(void); /* forget every remembered command location */
 struct command exec_search(char* name, int mask);
 void exec_function_enter(void);

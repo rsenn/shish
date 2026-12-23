@@ -185,6 +185,20 @@ __EOF__
   printf 'if a; then # x\n  b\n  # y\nfi\n' >"$W/i.sh"
   "$SHPARSE" -C -P "$W/i.sh" | "$JS" "$SHAST" >"$W/i2.sh"
   assert_match "$(cat "$W/i2.sh")" '*then*# x*b*# y*fi*' "shast.js -s keeps a comment inside its list"
+  printf 'a  b   c\n\n\nif d; then e   # f\nfi\ncat <<A; \\\ncat <<B\none\nA\ntwo\nB\n' >"$W/l.sh"
+  assert_equal "$(head -5 "$W/l.sh")" "$("$SHPARSE" -C "$W/l.sh" | "$JS" "$SHAST" --layout | head -5)" "shast.js --layout puts the words back on their lines and columns"
+  "$SHPARSE" -C -P "$W/l.sh" >"$W/l.json"
+  "$SHPARSE" -C "$W/l.sh" | "$JS" "$SHAST" --layout >"$W/l2.sh"
+  assert_equal "$(cat "$W/l.json")" "$("$SHPARSE" -C -P "$W/l2.sh")" "shast.js --layout keeps the tree"
+  echo 'echo ran >"$1"' >"$W/n.sh"
+  "$SHPARSE" -S -o "$W/n.ast" "$W/n.sh"
+  "$SH" -n "$W/n.ast" "$W/ran"
+  assert_equal "" "$(cat "$W/ran" 2>/dev/null)" "shish -n runs nothing of a binary AST"
+  # only a shish with ENABLE_TRACE writes a trace
+  SHISH="$SH" "$JS" "$SHAST" -t -o "$W/n.trace" "$W/n.ast"
+  if [ -s "$W/n.trace" ]; then
+    assert_match "$(cat "$W/n.trace")" "*sh.binary*echo ran*" "shast.js -t traces the commands of a binary AST"
+  fi
   echo keep >"$W/keep"
   assert_match "$("$SHPARSE" -o "$W/keep" "$W/m.sh" --help)" "usage:*-C*" "shparse --help works after the script name"
   assert_equal keep "$(cat "$W/keep")" "shparse --help leaves the -o file alone"
@@ -221,12 +235,6 @@ __EOF__
   LAST=$(sed -n "s/^\($ROOT\) .* root\\[[0-9]*\\]\$/\1/p" "$W/q.dump")
   assert_match "$(head -1 "$W/q.dump")" '0000  000 101 123 124 002 *magic' "shast.js -d starts with the magic frame"
   assert_equal "$ROOT" "$LAST" "shast.js -d: the root field points at a list"
-else
-  report "shast.js (no node, qjsm or bun to run it)" 0
-fi
-
-rm -rf "$W"
-summary
   ## --stats: a summary of the tree, the same for the binary AST and for its JSON
   "$JS" "$SHAST" --stats "$W/s.ast" >"$W/stats.bin"
   "$SHPARSE" "$W/s.sh" | "$JS" "$SHAST" --stats >"$W/stats.json"
@@ -239,3 +247,9 @@ summary
   assert_match "$(cat "$W/stats.js")" '{"info":{"bytes":*"nodes":*"kinds":[[][[]"*' "shast.js --stats=json writes JSON"
   "$JS" "$SHAST" --stats --top 0 "$W/s.ast" >/dev/null 2>&1
   assert_equal 2 "$?" "shast.js --top 0 is a usage error"
+else
+  report "shast.js (no node, qjsm or bun to run it)" 0
+fi
+
+rm -rf "$W"
+summary

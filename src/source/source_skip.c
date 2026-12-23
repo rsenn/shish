@@ -56,6 +56,8 @@ source_skip(void) {
   b = source->b;
 
   if(b->p < b->n) {
+    int continued = 0;
+
     c = b->x[b->p];
 
     b->p++;
@@ -71,6 +73,7 @@ source_skip(void) {
         source->b->p++;
         source_verbose(c);
         source_bs = 0;
+        continued = 1;
       } else {
         c = '\\';
       }
@@ -78,7 +81,9 @@ source_skip(void) {
       source_bs = 0;
     }
 
-    if(c == '\n') {
+    if(continued) {
+      source_continuation();
+    } else if(c == '\n') {
       source_newline();
     } else {
       source->position.column++;

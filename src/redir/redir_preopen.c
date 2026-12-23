@@ -1,3 +1,4 @@
+#include "../../lib/open.h"
 #include "../fd.h"
 #include <errno.h>
 #include <sys/stat.h>
@@ -65,7 +66,7 @@ redir_preopen(struct nredir* nredir, stralloc* sa) {
   fd_init(&probe, nredir->fdes, nredir->flag & (R_IN | R_OUT));
   fd_open(&probe, sa->s, mode);
 
-  e = open(probe.name, probe.fl, (0666 & ~sh->umask));
+  e = open_file(probe.name, probe.fl, (0666 & ~sh->umask));
 
   /* the fd number being replaced can be free at the kernel level
      while the shell still lists an entry for it, and open() then

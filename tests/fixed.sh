@@ -7565,7 +7565,20 @@ if [ -n "$SHISH_SELF" ]; then
   rm -rf "$DP"
 fi
 
+## a "\<newline>" between two commands of a line does not start the pending here-document
+HC=${TMPDIR:-/tmp}/fixed-herecont.$$
+printf 'cat <<A; \\\ncat <<B\none\nA\ntwo\nB\n' >"$HC"
+if [ -n "$SHISH_SELF" ]; then
+  assert_equal "one
+two" "$("$SHISH_SELF" "$HC" 2>&1)" "a continuation does not start a pending here-document"
+fi
+rm -f "$HC"
+
 ## fixes/499 (a multi-line if/while test lost all but its first command in the JSON) needs shparse:
 ## tests/binary-ast.sh
+## fixes/502 ("shish -n" ran a binary AST) needs shparse too: tests/binary-ast.sh
+
+## fixes/503 (scan-ulongn-32bit-uint64): no assertion, only a 32-bit build compiles
+## that branch; check with an Emscripten (cfg-emscripten) build.
 
 summary

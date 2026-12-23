@@ -54,7 +54,7 @@ enum subst_type {
   S_HEREDOC = 0x80000,
   /* an empty chunk that was written ("" after the empty chunk a closing quote already leaves behind):
      "$@" is no field without positional parameters, "$@""" is one empty field */
-  S_QUOTEDEMPTY = 0x100000
+  S_QUOTEDEMPTY = 0x100000,
 };
 
 /* expansion modes: X_* bits, see wordlist.h */
