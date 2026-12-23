@@ -365,24 +365,55 @@ function toJSON(bytes) {
 
 const FLAG_NAMES = ['bgnd', 'posix', 'has_in', 'has_loc', 'has_varn', 'has_name'];
 
+/* the kind column of a record, as wide as the longest name */
+const KIND_WIDTH = Math.max(...KINDS.map(k => k.length));
+
 const hex = (v, w = 1) => v.toString(16).padStart(w, '0');
+
+/* ANSI colours: the kind is bold, the fields of a record walk once round
+ * the rainbow in steps of 5 of its 12 hues (xterm-256 cube colours at
+ * medium lightness): flags red, next cyan, then violet, yellow, ... */
+const BOLD = '1', DIM = '90';
+const HUES = [203, 215, 227, 155, 83, 79, 80, 75, 105, 141, 207, 205];
+/* every 5th hue of 12, so neighbours are far apart on the wheel and all 12 get used */
+const hue = i => `38;5;${HUES[(i * 5) % HUES.length]}`;
 
 /* an objdump-like listing: offset from the start of the blob, the bytes of
  * one frame (the magic, the root field, the atom table, then each node
  * record), and what the frame means. A reference is shown as @offset, the
- * offset of the record it points at */
-function dump(bytes) {
+ * offset of the record it points at. With opts.color the bytes of a field
+ * and the name of the key that describes it get the same colour */
+function dump(bytes, opts = {}) {
   const lines = [];
   const origin = MAGIC.length;
   const width = Math.max(4, hex(bytes.length).length);
+  const paint = (c, t) => (opts.color && c ? `\x1b[${c}m${t}\x1b[0m` : t);
   let p = 0;
 
-  /* a frame from `from` to p: its bytes, 8 to a row, the text on the first */
-  const frame = (from, text) => {
-    for(let o = from; o < p || o == from; o += 8) {
-      const row = [...bytes.subarray(o, Math.min(o + 8, p))].map(b => hex(b, 2)).join(' ');
+  /* a frame is a list of [text, color, from, to]: the text of one field,
+   * its colour and the bytes it was read from. Bytes go 8 to a row, the
+   * text on the first row */
+  const frame = (from, parts) => {
+    const col = [];
 
-      lines.push(`${hex(o, width)}  ${row.padEnd(23)}  ${o == from ? text : ''}`.trimEnd());
+    for(const [, c, f, t] of parts) for(let i = f; i < t; i++) col[i] = c;
+
+    /* key=value: only the key is coloured */
+    const text = parts
+      .map(([t, c]) => {
+        const m = /^(\w+)(=.*)$/s.exec(t);
+
+        /* a bare value (@0094, 9, "text") has no name to colour */
+        return m ? paint(c, m[1]) + m[2] : c == BOLD || c == DIM ? paint(c, t) : t;
+      })
+      .join(' ');
+
+    for(let o = from; o < p || o == from; o += 8) {
+      const end = Math.min(o + 8, p);
+      const row = [...bytes.subarray(o, end)].map((b, i) => paint(col[o + i], hex(b, 2))).join(' ');
+      const pad = ' '.repeat(23 - Math.max(0, (end - o) * 3 - 1));
+
+      lines.push(`${hex(o, width)}  ${row}${pad}  ${o == from ? text : ''}`.trimEnd());
     }
   };
 
@@ -405,61 +436,74 @@ function dump(bytes) {
   if(!MAGIC.every((b, i) => bytes[i] == b)) throw new Error('not a binary AST');
 
   p = origin;
-  frame(0, 'magic');
+  frame(0, [['magic', DIM, 0, p]]);
 
   let from = p;
   const rootOff = read();
 
-  frame(from, `root ${ref(rootOff)}`);
+  frame(from, [['root', BOLD, 0, 0], [ref(rootOff), hue(1), from, p]]);
 
   from = p;
 
   const natoms = read();
 
-  frame(from, `atoms ${natoms}`);
+  frame(from, [['atoms', BOLD, 0, 0], [`${natoms}`, hue(2), from, p]]);
 
   const atoms = [];
 
   for(let i = 0; i < natoms; i++) {
     from = p;
 
-    const len = read();
+    const len = read(), at = p;
     const text = dec.decode(bytes.subarray(p, p + len));
 
     p += len;
     atoms.push(text);
-    frame(from, `atom #${i}  ${JSON.stringify(text.length > 40 ? text.slice(0, 40) + '...' : text)}`);
+    frame(from, [[`atom #${i}`, BOLD, 0, 0], [`len=${len}`, hue(3), from, at], [JSON.stringify(text.length > 40 ? text.slice(0, 40) + '...' : text), hue(9), at, p]]);
   }
 
   while(p < bytes.length) {
     from = p;
 
-    const id = read(), flags = read(), next = read();
+    const id = read(), idEnd = p, flags = read(), flagsEnd = p, next = read(), nextEnd = p;
     const kind = KINDS[id], sch = SCHEMA[kind];
 
     if(!sch) throw new Error(`bad node kind ${id} at ${hex(from, width)}`);
 
     const names = FLAG_NAMES.filter((n, i) => flags & (1 << i));
-    const out = [`${kind} flags=${hex(flags)}${names.length ? '[' + names.join(',') + ']' : ''}`, `next=${ref(next)}`];
+    const out = [
+      [kind.padEnd(KIND_WIDTH), BOLD, from, idEnd],
+      [`flags=${hex(flags)}${names.length ? '[' + names.join(',') + ']' : ''}`, hue(0), idEnd, flagsEnd],
+      [`next=${ref(next)}`, hue(1), flagsEnd, nextEnd],
+    ];
+    let n = 2;
 
     for(const d of sch.f) {
       if(d.bit && !(flags & d.bit)) continue;
 
-      const v = read();
+      const f = p, v = read(), c = hue(n++);
+      let t = '';
 
       switch(d.t) {
         case 'L':
-        case 'N': out.push(`${d.k}=${ref(v)}`); break;
-        case 'u': out.push(`${d.k}=${d.hex ? '0x' + hex(v) : v}`); break;
-        case 'z': out.push(`${d.k}=${unzigzag(v)}`); break;
-        case 's': out.push(`${d.k}=#${v} ${JSON.stringify(atoms[v] ?? '?')}`); break;
-        case '0': break;
+        case 'N': t = `${d.k}=${ref(v)}`; break;
+        case 'u': t = `${d.k}=${d.hex ? '0x' + hex(v) : v}`; break;
+        case 'z': t = `${d.k}=${unzigzag(v)}`; break;
+        case 's': t = `${d.k}=#${v} ${JSON.stringify(atoms[v] ?? '?')}`; break;
+        case '0': t = 'unused=0'; break;
       }
+
+      out.push([t, c, f, p]);
     }
 
-    if(flags & F_HAS_LOC) out.push(`loc=${read()}:${read()} offset=${read()}`);
+    if(flags & F_HAS_LOC) {
+      const f = p, line = read(), column = read(), c = hue(n++), at = p, offset = read();
 
-    frame(from, out.join(' '));
+      out.push([`loc=${line}:${column}`, c, f, at]);
+      out.push([`offset=${offset}`, hue(n++), at, p]);
+    }
+
+    frame(from, out);
   }
 
   return lines.join('\n') + '\n';

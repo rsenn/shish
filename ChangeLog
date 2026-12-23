@@ -1,4 +1,7 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/shast.js, tools/shast-lib.js: -d colours each field, its bytes and the name of its key alike, in interleaved rainbow hues (xterm-256, medium lightness), red first, when stdout
+     is a terminal (--color, --no-color, NO_COLOR); atom rows show len=; the node name is a padded column; shast.js has a detailed --help.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * tools/shast.js, tools/shast-lib.js: -d dumps a binary AST like objdump -d: offset from the blob start, the
      bytes of each frame (magic, root, atoms, node records), and the frame decoded with @offset references.
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>

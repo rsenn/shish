@@ -24,6 +24,71 @@ import { MAGIC, toBinary, toJSON, dump } from './shast-lib.js';
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 
+const HELP = `usage: shast.js [-b | -j | -d] [-P] [-m | -w N] [--color | --no-color]
+                [-o FILE] [FILE | -]
+       shast.js -h | --help
+
+Convert a shish syntax tree between its two forms:
+
+  JSON    what "shparse" prints; easy to read, to diff and to transform
+  binary  what "shparse -S" writes; "shish FILE" runs it without parsing
+          and "shformat FILE" prints it as script text. It starts with the
+          magic bytes 00 41 53 54 01 ("\\0AST\\1"), which no script text does
+
+FILE is the input, "-" or no FILE reads standard input. The kind of the
+input is told by the magic, so the direction needs no option: a binary AST
+becomes JSON, anything else is taken as JSON and becomes a binary AST.
+
+Modes (the last one given wins):
+  -b        JSON -> binary AST. The result is byte-identical to what
+            "shparse -S" writes for the same script
+  -j        binary AST -> JSON, the same document "shparse -D" prints
+  -d        dump a binary AST, like objdump -d: offset from the start of the
+            blob, the bytes of one frame, and what the frame means. The
+            frames are the magic, the root field, the atom table and then
+            one record per node, children before their parent. A reference
+            is shown as @offset, the offset of the record it points at.
+            JSON input is converted to binary first
+
+Options:
+  -P        leave the positions out of a binary AST (also with -d on JSON),
+            as "shparse -S -P" does
+  -m        minified JSON output, on one line
+  -w N      indent JSON output by N spaces (default 2)
+  -o FILE   write to FILE instead of standard output
+  --color, --no-color
+            -d colours each field: its bytes and the name of the key
+            that describes it (not its value) get the same colour.
+            The default is colour when standard output is a terminal,
+            NO_COLOR is not set and there is no -o
+  -h, --help  this text
+
+Examples:
+  shparse script.sh | shast.js -o script.ast     script text -> binary
+  shast.js -j script.ast | jq '...' | shast.js -o new.ast
+                                                 transform a tree and run it
+  shish new.ast
+  shast.js -d script.ast                         look at the bytes
+  shast.js -j -m script.ast | wc -c              size of the JSON
+
+The JSON must have the shape "shparse" writes: node objects with "kind",
+the fields of that kind, and "loc"/"range" when positions are wanted. An
+empty double-quoted chunk next to a double-quoted substitution ("$x") is
+not in the JSON and is put back. Positions given as "line:col" or
+"file:line:col" are stored; "range" adds the byte offset.
+
+Limits:
+  - numbers above 2^53 lose precision (JSON.parse)
+  - strings that are not valid UTF-8 do not survive the JSON
+  - a node of an unknown kind is an error, not skipped
+
+Exit status: 0 on success, 1 on an input error (not an AST, truncated,
+unknown node kind), 2 on a bad option.
+
+Runs on qjsm, node, bun and deno (deno needs --import-map for the bare
+names). The conversion itself is in shast-lib.js, which a browser can use.
+`;
+
 function readAll(file) {
   if(file != '-') return new Uint8Array(readFileSync(file));
 
@@ -56,8 +121,10 @@ function writeAll(file, data) {
     }
 }
 
+class UsageError extends Error {}
+
 function main(args) {
-  let mode = '', strip = false, indent = 2, outFile = '', input = '-';
+  let mode = '', strip = false, indent = 2, outFile = '', input = '-', color = null;
 
   for(let i = 0; i < args.length; i++)
     switch(args[i]) {
@@ -68,8 +135,18 @@ function main(args) {
       case '-m': indent = 0; break;
       case '-w': indent = +args[++i]; break;
       case '-o': outFile = args[++i]; break;
-      default: input = args[i];
+      case '--color': color = true; break;
+      case '--no-color': color = false; break;
+      case '-h':
+      case '--help': writeAll('', enc.encode(HELP)); return;
+      default:
+        if(args[i].length > 1 && args[i][0] == '-') throw new UsageError(`unknown option ${args[i]}`);
+
+        input = args[i];
     }
+
+  if(!outFile && args.includes('-o')) throw new UsageError('-o needs a file name');
+  if(Number.isNaN(indent)) throw new UsageError('-w needs a number');
 
   const data = readAll(input);
   const isBin = MAGIC.every((b, i) => data[i] == b);
@@ -79,7 +156,7 @@ function main(args) {
   if(mode == 'd') {
     const bin = isBin ? data : toBinary(JSON.parse(dec.decode(data)), strip);
 
-    writeAll(outFile, enc.encode(dump(bin)));
+    writeAll(outFile, enc.encode(dump(bin, { color: color ?? (!outFile && !process.env.NO_COLOR && !!process.stdout.isTTY) })));
   } else if(mode == 'j') {
     if(!isBin) throw new Error('not a binary AST');
 
@@ -97,5 +174,11 @@ try {
   main(process.argv.slice(2));
 } catch(e) {
   process.stderr.write(`shast: ${e.message}\n`);
+
+  if(e instanceof UsageError) {
+    process.stderr.write('try "shast.js --help"\n');
+    process.exit(2);
+  }
+
   process.exit(1);
 }
