@@ -161,6 +161,8 @@ file(GLOB LIBSHELL_SOURCES src/*.h src/*/*.c)
 # needs third_party/, so only built when the digest builtin is on (BUILTIN_SOURCES)
 list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "builtin_digest\\.c")
 list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "src/debug[\._]")
+# the WASM library entry points, compiled into shutil and shish-reactor only
+list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "src/shutil/")
 
 # the archive layer (src/archive/) needs libarchive, which only BUILTIN_TAR pulls in
 if(NOT BUILTIN_TAR)
@@ -169,7 +171,7 @@ endif()
 
 # sources named in src/builtin/builtins.map are compiled only while their builtin is on
 list(REMOVE_ITEM LIBSHELL_SOURCES ${BUILTIN_MANAGED})
-list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(sh_fmt\\.c|sh_shparse\\.c|sh_init\\.c|sh_main\\.c|sh_util_wasm\\.c|shutil_[a-z_]*\\.c|phalanx_[a-z_]*\\.c)")
+list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(sh_fmt\\.c|sh_shparse\\.c|sh_init\\.c|sh_main\\.c|phalanx_[a-z_]*\\.c)")
 
 option(BUILD_AST_HARNESS "Build the shish --ast-harness mode (parse, block, confirm on stdin, run; see doc/ast-harness.md)" OFF)
 
@@ -329,7 +331,7 @@ if(BUILD_SHUTIL_WASM)
     message(FATAL_ERROR "BUILD_SHUTIL_WASM requires an Emscripten toolchain")
   endif()
 
-  file(GLOB SHUTIL_SOURCES src/*.h src/debug/*.c src/ast/*.c src/sh/sh_util_wasm.c src/sh/shutil_*.c)
+  file(GLOB SHUTIL_SOURCES src/*.h src/debug/*.c src/ast/*.c src/shutil/*.c)
   list(FILTER SHUTIL_SOURCES EXCLUDE REGEX "dump")
   set_add(ALL_SOURCES ${SHUTIL_SOURCES})
 
@@ -360,7 +362,7 @@ if(BUILD_HARNESS_REACTOR)
     message(FATAL_ERROR "BUILD_HARNESS_REACTOR requires the WASI toolchain (cfg-wasi)")
   endif()
 
-  file(GLOB REACTOR_SOURCES src/*.h src/debug/*.c src/ast/*.c src/sh/sh_util_wasm.c src/sh/shutil_*.c src/harness/harness_*.c src/sh/sh_init.c)
+  file(GLOB REACTOR_SOURCES src/*.h src/debug/*.c src/ast/*.c src/shutil/*.c src/harness/harness_*.c src/sh/sh_init.c)
   list(FILTER REACTOR_SOURCES EXCLUDE REGEX "dump|harness_run")
   set_add(ALL_SOURCES ${REACTOR_SOURCES})
 

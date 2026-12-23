@@ -1,5 +1,5 @@
 #include "../harness.h"
-#include "../sh/shutil.h"
+#include "../shutil/shutil.h"
 
 #ifdef HARNESS_REACTOR
 #include "../../lib/byte.h"

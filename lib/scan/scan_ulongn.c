@@ -2,6 +2,7 @@
 #include "config.h"
 #endif
 
+#include "../uint64.h"
 #include "../scan.h"
 
 #if LONG_MAX == 2147483647 || defined(__i386__) || POINTER_SIZE == 4

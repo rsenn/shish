@@ -1,4 +1,10 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * lib/scan/scan_ulongn.c: include uint64.h; the 32-bit branch did not compile (Emscripten).
+   * CMakeLists.txt: src/shutil/ stays out of libshell, else shish has duplicate symbols under Emscripten.
+   * src/sh/shutil*.c, src/sh/shutil.h, src/sh/sh_util_wasm.c moved to src/shutil/; CMakeLists.txt, src/sh/Makefile.in,
+     src/harness/harness_*.c follow.
+   * src/shutil/sh_util_wasm.c renamed to src/shutil/shutil_wasm.c.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * doc/binary-ast.md: the binary AST format.
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * cfg-cmake.sh: a long comment in front of every function: target, toolchain, layout, build dir, quirks.
