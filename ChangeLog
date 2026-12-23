@@ -1,4 +1,17 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/shast.js, doc/man/shast.pod: -d is also coloured when stdout is a pipe and /dev/tty can be opened
+     (shast.js -d | less -R); still not into a file, with -o or with NO_COLOR.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * src/tree_ser.h, src/tree/tree_*.c, tools/shast-lib.js: binary AST version 2 ("\0AST\2"): no "next" field,
+     a reference points at a list (count, records). Blobs are 9-11% smaller. References only point
+     backwards, so the reader needs no offset table and loops over lists instead of recursing.
+   * The same, src/sh/sh_shparse.c, tools/shast.js: second string mode "\0AST\3", strings inline in their records
+     and no atom table (shparse -I, shast.js -I); readers tell the two apart by the magic.
+   * The same: a word or assignment has no list reference, its list follows the record in place.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * doc/man/shast.pod, doc/man/Makefile.in: man page for tools/shast.js (modes, options, the dump, the binary
+     format, examples, limits); the autotools build makes shish.1 and shast.1 with one pattern rule.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * tools/shast.js, tools/shast-lib.js: -d colours each field, its bytes and the name of its key alike, in interleaved rainbow hues (xterm-256, medium lightness), red first, when stdout
      is a terminal (--color, --no-color, NO_COLOR); atom rows show len=; the node name is a padded column; shast.js has a detailed --help.
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>

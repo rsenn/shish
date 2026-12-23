@@ -1,0 +1,234 @@
+=head1 NAME
+
+shast.js - convert a shish syntax tree between JSON and the binary AST form, or dump it
+
+=head1 SYNOPSIS
+
+B<shast.js> [B<-b> | B<-j> | B<-d>] [B<-P>] [B<-m> | B<-w> I<N>] [B<--color> | B<--no-color>] [B<-o> I<FILE>] [I<FILE> | B<->]
+
+B<shast.js> B<-h> | B<--help>
+
+=head1 DESCRIPTION
+
+B<shast.js> works on the syntax tree of a shell script in its two stored forms.
+
+=over 4
+
+=item JSON
+
+What B<shparse> prints. It is easy to read, to compare and to transform with
+tools such as B<jq>.
+
+=item binary AST
+
+What B<shparse -S> writes. B<shish> I<FILE> runs it without parsing it and
+B<shformat> I<FILE> prints it as script text. It is only available in a build
+with C<BUILD_BINARY_AST=ON>.
+
+=back
+
+The shell cannot turn JSON back into a binary AST; B<shast.js> does. That makes it
+possible to parse a script, change the tree with a JSON tool, and hand the
+changed tree to the shell again.
+
+The input is I<FILE>, or standard input when there is no I<FILE> or it is
+B<->. Its kind is told by the first five bytes (the magic, see L</BINARY FORMAT>), so the
+direction needs no option: a binary AST becomes JSON, anything else is taken
+as JSON and becomes a binary AST. A binary AST made by B<shast.js> from the
+JSON of a script is byte-identical to the one B<shparse -S> writes for that
+script.
+
+=head1 OPTIONS
+
+=over 4
+
+=item B<-b>
+
+JSON to binary AST. This is the default for JSON input.
+
+=item B<-j>
+
+Binary AST to JSON, the document B<shparse -D> prints. This is the default for
+binary input.
+
+=item B<-d>
+
+Dump a binary AST, like B<objdump -d>. See L</DUMP>. JSON input is converted to
+binary first.
+
+=item B<-P>
+
+Leave the positions out of the binary AST (also with B<-d> on JSON input), as
+B<shparse -S -P> does.
+
+=item B<-m>
+
+Minified JSON output, on one line.
+
+=item B<-w> I<N>
+
+Indent JSON output by I<N> spaces. The default is 2.
+
+=item B<-o> I<FILE>
+
+Write to I<FILE> instead of standard output.
+
+=item B<--color>, B<--no-color>
+
+Force colour in the dump on or off. The default is on when standard output is
+a terminal, or a pipe while F</dev/tty> can be opened (the process has a
+terminal), so that C<shast.js -d | less -R> is coloured; it is off with B<-o>,
+when standard output is a file, and when B<NO_COLOR> is set.
+
+=item B<-h>, B<--help>
+
+Print the usage and exit.
+
+=back
+
+When several of B<-b>, B<-j> and B<-d> are given, the last one wins.
+
+=head1 DUMP
+
+B<-d> prints one frame per line, with three columns:
+
+=over 4
+
+=item offset
+
+The position of the frame, in hexadecimal, from the start of the blob.
+
+=item bytes
+
+The bytes of the frame, eight to a row. A longer frame goes on in the next row,
+at its own offset, without text.
+
+=item text
+
+What the frame means. A reference to another record is shown as I<@offset>, the
+offset of that record, so a child is found in the first column.
+
+=back
+
+The frames are the magic, the root field, the atom count, one frame per atom
+(C<atom #I<n> len=I<l> "text">), and then one per node record: the node name in
+a padded column, C<flags=>, C<next=>, and the fields of that kind, such as
+C<rdir=>, C<args=>, C<stra=#I<n> "text">, C<loc=I<line>:I<col>> and C<offset=>.
+
+On a terminal every field is coloured: its bytes and the name of its key (not
+its value) get the same colour, taken from 12 rainbow hues of the xterm 256
+colour palette, every fifth one, so neighbours differ. The node name is bold.
+
+=head1 BINARY FORMAT
+
+All numbers are unsigned LEB128 (7 bits a byte, low part first, bit 7 set when
+more follow). A signed number is stored zigzag: C<(v << 1) ^ (v >> 63)>.
+
+=over 4
+
+=item magic
+
+C<00 41 53 54 01>, that is C<\0AST\1>. The NUL byte keeps script text from ever
+matching it.
+
+=item root
+
+The reference of the first node. A reference is the offset of a record, counted
+from the end of the magic, plus one; 0 is no node.
+
+=item atoms
+
+The count, then each string as its length and its bytes. The most used
+strings come first, so they get one-byte indices.
+
+=item node records
+
+Each is I<kind>, I<flags>, I<next>, the fields of that kind, and for the kinds
+that have one a position (I<line>, I<column>, I<offset>). Children are written
+before their parent, so a record only refers backwards, and I<next> chains a
+list of nodes. The flag bits are C<bgnd>, C<posix>, C<has_in>, C<has_loc>,
+C<has_varn> and C<has_name>.
+
+=back
+
+The kinds and their fields are in F<src/tree_ser.h>, F<src/tree/tree_serialize.c> and
+the table at the top of F<tools/shast-lib.js>.
+
+=head1 EXAMPLES
+
+Script text to binary AST, then run it without parsing:
+
+    shparse script.sh | shast.js -o script.ast
+    shish script.ast
+
+Change a tree with B<jq> and run the result:
+
+    shparse script.sh | jq '(.. | select(.stra? == "echo")).stra = "printf"' |
+      shast.js -o changed.ast
+    shish changed.ast
+
+Look at the bytes of a binary AST:
+
+    shast.js -d script.ast | less -R
+
+The same, without positions, from JSON:
+
+    shparse -P script.sh | shast.js -d -P
+
+=head1 LIMITS
+
+=over 4
+
+=item *
+
+Numbers above 2^53 lose precision, because the JSON is read by C<JSON.parse>.
+
+=item *
+
+Strings that are not valid UTF-8 do not survive the JSON.
+
+=item *
+
+A node of an unknown kind is an error, not skipped.
+
+=item *
+
+The JSON of B<shparse> leaves out the empty double-quoted chunk the parser puts
+next to a double-quoted substitution (C<"$x">). B<shast.js> puts it back,
+whatever made the JSON.
+
+=item *
+
+Byte offsets are in the binary AST only when the JSON has C<range> fields
+(B<shparse -r range>).
+
+=back
+
+=head1 EXIT STATUS
+
+0 on success, 1 on an input error (not an AST, truncated, unknown node kind),
+2 on a bad option.
+
+=head1 ENVIRONMENT
+
+=over 4
+
+=item B<NO_COLOR>
+
+When set, the dump is not coloured unless B<--color> is given.
+
+=back
+
+=head1 PORTABILITY
+
+B<shast.js> is an ES module that runs on QuickJS (B<qjsm>), Node.js, Bun and
+Deno. The conversion code is in F<tools/shast-lib.js>, which uses neither files
+nor processes, so a browser can import it.
+
+=head1 SEE ALSO
+
+L<shish(1)>, B<shparse>, B<shformat>, F<doc/ast-serialization.md>
+
+=head1 AUTHOR
+
+Roman Senn
