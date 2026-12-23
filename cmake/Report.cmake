@@ -34,7 +34,7 @@ function(print_report)
   report_source("link-time optimization" USE_LTO "on" "off")
 
   set(PROGRAMS shish)
-  foreach(P SHFORMAT SHPARSE2AST SHUTIL_WASM HARNESS_REACTOR)
+  foreach(P SHFORMAT SHPARSE SHUTIL_WASM HARNESS_REACTOR)
     if(BUILD_${P})
       string(TOLOWER ${P} L)
       list(APPEND PROGRAMS ${L})

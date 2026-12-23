@@ -20,6 +20,10 @@
 #include "../../lib/open.h"
 #include "../../lib/buffer.h"
 
+#ifdef BINARY_AST
+#include "../tree_ser.h"
+#include "../../lib/arena.h"
+#endif
 #include <stdlib.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -39,6 +43,9 @@ fmt_usage(void) {
               " [-c command_string] [-i] [-w NUM] [-l COLS] [script]\n"
               "\n"
               "    -c command_string   format command_string instead of a script/stdin\n"
+#ifdef BINARY_AST
+              "                        (a binary AST, see shparse -S, is read as such)\n"
+#endif
               "    -i                  rewrite the input file in place\n"
               "    -w NUM              indent width, in spaces (default 2)\n"
               "    -l COLS             wrap long lines at COLS columns\n");
@@ -160,6 +167,29 @@ main(int argc, char** argv, char** envp) {
 
   buffer_init(&out_buf, &buffer_op_write, out_fd, alloca(1024), 1024);
 
+#ifdef BINARY_AST
+  /* a binary AST has no text to parse: print its tree */
+  if(tree_sniff(source->b)) {
+    arena ar;
+    union node* tree;
+    int err = 0;
+
+    arena_init(&ar, &arena_heap, 0);
+    tree = tree_load(&ar, source->b, &err);
+
+    if(err) {
+      buffer_puts(fd_err->w, "shformat: not a valid binary AST\n");
+      buffer_flush(fd_err->w);
+      return 1;
+    }
+
+    if(tree) {
+      tree_catlist(tree, &cmd, "\n");
+      buffer_putsa(&out_buf, &cmd);
+      buffer_putnlflush(&out_buf);
+    }
+  } else
+#endif
   while(!(((tok = parse_gettok(&p, P_DEFAULT)) & T_EOF))) {
     union node* list;
     stralloc* sa = tok == -2 ? &p.sa : &cmd;

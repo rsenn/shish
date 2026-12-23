@@ -235,8 +235,10 @@ a descriptor on request: `-v` the root variable table, `-l` the innermost local 
 the defined functions, and with `ENABLE_TRACE` `-t` the descriptor table, `-s` the descriptor
 stack, `-f` the descriptor list, `-j` the jobs. `-u fd` chooses where the dump goes.
 
-**`shparse2ast`** (`-DBUILD_SHPARSE2AST=ON`) prints the full syntax tree of a script as JSON.
+**`shparse`** (`-DBUILD_SHPARSE=ON`) prints the full syntax tree of a script as JSON.
 The trace only names node kinds and source text; use this when the whole tree matters.
+With `-DBUILD_BINARY_AST=ON`, `shparse -S script > script.ast` saves the tree in the binary format (`src/tree_ser.h`) and
+`shparse -D script.ast` (or stdin) prints that tree as JSON, the same text as parsing the script. `shish script.ast` runs it without parsing, `shformat script.ast` prints it as script text.
 
 **ASan and UBSan** (`-DCMAKE_C_FLAGS="-fsanitize=address,undefined"`, run with
 `ASAN_OPTIONS=detect_leaks=0` unless hunting leaks) find memory errors; `valgrind` does for a

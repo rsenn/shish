@@ -134,6 +134,16 @@ diagram is, not something they have to read start to end to parse.
   "used to X / now Y" history — state the current behavior and, if it's
   not obvious, the one reason it has to be that way.
 
+## JavaScript
+
+Every JS file in this repo (`tools/`, `tests/*.js`, ...) is an ES module that runs unchanged under Bun,
+Node and Deno, and in a browser wherever it does no file or process I/O.
+
+- Comments are C-style `/* ... */`, never `//`. A multi-line comment is `/*`, ` * ` per line, ` */`.
+- Keep the logic in pure functions on values and `Uint8Array`/`TextEncoder` (no `fs`, `process`, `Buffer`)
+  in a library file a browser can import; the command line (`fs`, `process.argv`) is a thin second file.
+- Check a new script with `skills/quickjs-scripting/scripts/portable-check.sh` (qjsm, node, bun, deno).
+
 ## Shell scripts
 
 Every script in this repo (`scripts/`, `tests/`, build helpers) is POSIX `sh`: `#!/bin/sh`, and nothing
@@ -158,7 +168,7 @@ codebase is "proof-of-concept" quality per the project's own README and is
 Two build executables are produced:
 - `shish` — the shell (`src/sh/sh_main.c`)
 - `shformat` — pretty-printer that reuses the parser (`src/sh/sh_fmt.c`)
-- `shparse2ast` — optional AST dumper (off by default; `BUILD_SHPARSE2AST=ON`)
+- `shparse` — optional parser tool: script to JSON AST, `-S` script to binary AST, `-D` binary AST to JSON (off by default; `BUILD_SHPARSE=ON`; formerly `shparse2ast`)
 
 `text/` holds larger, self-contained text-processing engines (`text/dfa` is
 the first: a POSIX BRE/ERE matcher) meant to back builtins like `expr`/
@@ -201,7 +211,8 @@ to `cmake`):
 - `ENABLE_LTO=ON`, `USE_EFENCE=ON` (debug builds), `WARN_WERROR=ON`.
 - `ENABLE_TRACE=ON` — compile in the evaluator trace, in any build type; it is
   selected at run time with `SHISH_TRACE` (see `doc/debug-output.md`).
-- `BUILD_SHFORMAT=ON` (default), `BUILD_SHPARSE2AST=OFF`.
+- `BUILD_SHFORMAT=ON` (default), `BUILD_SHPARSE=OFF`.
+- `BUILD_BINARY_AST=OFF` — gate for `tree_serialize`/`tree_deserialize`/`tree_load`, `sh_binary()` (shish runs a binary AST), shformat reading one and `shparse -S/-D`; defines `BINARY_AST=1`.
 - Builtins are individually toggleable. `cmake/Builtins.cmake` enumerates
   `MINIMAL_BUILTINS`, `DEFAULT_BUILTINS`, `EXTRA_BUILTINS`. `-DBUILTIN_<NAME>=ON/OFF`
   sets one builtin and is permanent (it stays in the cache); `-DENABLE_ALL_BUILTINS=ON`

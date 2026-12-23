@@ -4663,7 +4663,7 @@ if [ -n "$X218_SELF" ] && [ -x "$X218_SELF" ]; then
   assert_equal "1" "$?" "a syntax error in a -c command string must exit nonzero, not 0"
 fi
 
-## fixes/219: shformat and shparse2ast (parser/formatter-only tools that
+## fixes/219: shformat and shparse (parser/formatter-only tools that
 ## never execute a command) statically linked the *entire* interpreter --
 ## eval/exec/builtin/job/redir, ~522 symbols -- because parse_simpletok.c
 ## called prompt_show() directly (pulling in term_*/job_*/builtin_trap.c.o
@@ -4671,13 +4671,13 @@ fi
 ## sh_exit() directly (pulling in the same chain via trap_exit/eval_exit).
 ## Both are now indirect calls through parse_prompt_hook/parse_exit_hook
 ## function pointers (src/parse/parse_hooks.c, src/parse.h), left unset by
-## shformat/shparse2ast and set by sh_main.c for the real shell -- so the
+## shformat/shparse and set by sh_main.c for the real shell -- so the
 ## linker no longer has a reason to pull the interpreter into either tool.
 ## This has no user-visible effect on `shish` itself (already covered by
 ## the interactive PS2-prompt path and by fixes/217/218's own assertions
 ## above, which exercise parse_exit_hook indirectly) and is not something
 ## a tests/*.sh script can assert -- ctest only runs scripts through the
-## `shish` binary, never through `shformat`/`shparse2ast` (see CMakeLists
+## `shish` binary, never through `shformat`/`shparse` (see CMakeLists
 ## test registration). Verified instead by build + `nm`/`size`:
 ##   nm shformat | grep " T " | grep -icE "exec_|eval_|builtin_|job_|redir_"
 ## dropped from 100 to 3 (the 3 remaining are redir_parse/redir_addhere/
@@ -4721,19 +4721,19 @@ if [ -n "$X221_SELF" ] && [ -x "$X221_SELF" ]; then
     "a command-not-found error on a \$var-held command name must point at the START of the variable name, not its second character"
 fi
 
-## fixes/222: shformat and shparse2ast accepted (and silently ignored)
+## fixes/222: shformat and shparse accepted (and silently ignored)
 ## interpreter-only flags -- -x/-e do nothing since neither tool executes
-## a command, and shparse2ast's -l consumed an argument for a
+## a command, and shparse's -l consumed an argument for a
 ## tree_columnwrap variable it never used. Their "-h"/bad-flag usage text
 ## also called the shared sh_usage(), printing shish's full interpreter
 ## option list (-a/-f/-m/-n/-u/-B/-C/-H/-s/-p/-h/...) instead of anything
 ## relevant to a non-executing parser/formatter. Both tools now have their
-## own scoped getopt string (shformat: "c:iw:l:", shparse2ast:
+## own scoped getopt string (shformat: "c:iw:l:", shparse:
 ## "c:o:q:w:Pr:") and their own usage() function. Like fixes/219/220
 ## above, this can only be exercised through the separate shformat/
-## shparse2ast binaries, so it's verified by direct invocation instead:
+## shparse binaries, so it's verified by direct invocation instead:
 ##   shformat -x           # now rejected (was silently accepted)
-##   shparse2ast -e        # now rejected (was silently accepted)
+##   shparse -e        # now rejected (was silently accepted)
 ##   shformat -h           # prints only shformat's own options, not shish's
 
 ## fixes/223: tree_cat.c's N_LIST case (a ";"-joined command sequence,
@@ -4841,14 +4841,14 @@ if [ -n "$X226_SELF" ] && [ -x "$X226_SELF" ]; then
     "the explicit numbered-fd redirect must actually deliver the write to the target file"
 fi
 
-## fixes/227: debug_list() (shared by "dump"/BUILD_DEBUG and shparse2ast's
+## fixes/227: debug_list() (shared by "dump"/BUILD_DEBUG and shparse's
 ## JSON AST) printed an empty N_ARGSTR chunk that the parser inserts
 ## around every substitution inside quotes (e.g. "$x") purely to carry
 ## quoting state -- pure noise once a sibling node already shows that
-## same bit. Like fixes/222 above, only shparse2ast's own JSON output
+## same bit. Like fixes/222 above, only shparse's own JSON output
 ## shows this, so it's verified by direct invocation instead:
-##   cmake -DBUILD_SHPARSE2AST=ON ...
-##   printf 'host="$host"\n' | shparse2ast /dev/stdin
+##   cmake -DBUILD_SHPARSE=ON ...
+##   printf 'host="$host"\n' | shparse /dev/stdin
 ##   # before: two extra {"kind":"string","stra":""} chunks bracketing
 ##   #         the parameter_expansion node
 ##   # after:  only the "host=" string chunk and the parameter_expansion
@@ -7008,7 +7008,7 @@ fi
 
 # fmt_location() overflowing its buffer (long script path in trace/AST positions) and the
 # no-HAVE_ALLOCA crash in eval_command() have no check here: the first needs the optional
-# shparse2ast or a ENABLE_TRACE build, the second a build without alloca (not the CMake default).
+# shparse or a ENABLE_TRACE build, the second a build without alloca (not the CMake default).
 
 ## find -user/-group/-nouser/-nogroup/-ok, sed -i 'bak_*' / -s / --follow-symlinks
 if have find; then
@@ -7555,6 +7555,14 @@ if [ -n "$SHISH_SELF" ]; then
   assert_equal "126" "$?" "a directory given as script exits 126"
   "$SHISH_SELF" ./no-such-script.$$ >/dev/null 2>&1
   assert_equal "127" "$?" "a missing script exits 127"
+fi
+
+## "." looking up a name in PATH goes past a directory of that name
+DP=${TMPDIR:-/tmp}/fixed-dot.$$
+if [ -n "$SHISH_SELF" ]; then
+  mkdir -p "$DP/p1/x" "$DP/p2" && echo 'echo found' >"$DP/p2/x"
+  assert_equal "found" "$("$SHISH_SELF" -c "PATH='$DP/p1:$DP/p2'; . x" 2>&1)" '". name" skips a directory on PATH'
+  rm -rf "$DP"
 fi
 
 summary

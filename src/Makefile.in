@@ -29,7 +29,7 @@ RECURSIVE = 1
 SUBDIRS   = ast builtin eval exec expand expr fd fdstack fdtable filter history interrupt harness \
   job parse prompt redir sh source term trace tree var vartab wordlist
 
-PROGRAMS = $(PROGRAM_NAME)$(EXEEXT) @SHFORMAT_PROGRAM@ @SHPARSE2AST_PROGRAM@
+PROGRAMS = $(PROGRAM_NAME)$(EXEEXT) @SHFORMAT_PROGRAM@ @SHPARSE_PROGRAM@
 LIB     = $(top_builddir)/lib/libowfat.a
 LDADD   = $(top_builddir)/src/libshell.a \
           $(top_builddir)/text/libtext.a
@@ -51,13 +51,13 @@ sh_main.o: $(srcdir)/sh/sh_main.c
 	@$(ECHO_CC)
 	@$(COMPILE) -MMD -c -o $@ $<
 
-sh_parse2ast.o: $(srcdir)/sh/sh_parse2ast.c
+sh_shparse.o: $(srcdir)/sh/sh_shparse.c
 	@$(ECHO_CC)
-	@$(COMPILE) -DSHPARSE2AST=1 -MMD -c -o $@ $<
+	@$(COMPILE) -DSHPARSE=1 -MMD -c -o $@ $<
 
-sh_parse2ast_ast_init.o sh_parse2ast_ast_pos.o sh_parse2ast_ast_node.o sh_parse2ast_ast_list.o sh_parse2ast_ast_tree.o sh_parse2ast_ast_ndjson.o sh_parse2ast_ast_names.o: sh_parse2ast_%.o: $(srcdir)/ast/%.c
+sh_shparse_ast_init.o sh_shparse_ast_pos.o sh_shparse_ast_node.o sh_shparse_ast_list.o sh_shparse_ast_tree.o sh_shparse_ast_ndjson.o sh_shparse_ast_names.o: sh_shparse_%.o: $(srcdir)/ast/%.c
 	@$(ECHO_CC)
-	@$(COMPILE) -DSHPARSE2AST=1 -MMD -c -o $@ $<
+	@$(COMPILE) -DSHPARSE=1 -MMD -c -o $@ $<
 
 sh_fmt.o: $(srcdir)/sh/sh_fmt.c
 	@$(ECHO_CC)
@@ -67,8 +67,8 @@ $(PROGRAM_NAME)$(EXEEXT):
 $(PROGRAM_NAME)$(EXEEXT): sh_main.o
 	$(LINK) -o $@ $< $(LDADD) $(LIB) $(LIBS)
 
-shparse2ast$(EXEEXT):
-shparse2ast$(EXEEXT): sh_parse2ast.o sh_parse2ast_ast_init.o sh_parse2ast_ast_pos.o sh_parse2ast_ast_node.o sh_parse2ast_ast_list.o sh_parse2ast_ast_tree.o sh_parse2ast_ast_ndjson.o sh_parse2ast_ast_names.o
+shparse$(EXEEXT):
+shparse$(EXEEXT): sh_shparse.o sh_shparse_ast_init.o sh_shparse_ast_pos.o sh_shparse_ast_node.o sh_shparse_ast_list.o sh_shparse_ast_tree.o sh_shparse_ast_ndjson.o sh_shparse_ast_names.o
 	$(LINK) -o $@ $^ $(LDADD) $(LIB) $(LIBS)
 
 shformat$(EXEEXT):

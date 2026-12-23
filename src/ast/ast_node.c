@@ -45,6 +45,9 @@ ast_node(struct ast* a, union node* n) {
       break;
 
     case N_FOR:
+      if(n->nfor.has_in)
+        json_kuint(j, "has_in", 1);
+
       json_kstr(j, "varn", n->nfor.varn);
       ast_pos(a, &n->nfor.loc, str_len(n->nfor.varn));
       ast_kids(a, "cmds", n->nfor.cmds);
@@ -102,6 +105,9 @@ ast_node(struct ast* a, union node* n) {
       json_kuint(j, "flag", n->nredir.flag);
       ast_kids(a, "word", n->nredir.word);
       json_kuint(j, "fdes", n->nredir.fdes);
+
+      if(n->nredir.delim)
+        ast_kids(a, "delim", n->nredir.delim);
       break;
 
     case N_ARGSTR:
@@ -195,8 +201,32 @@ ast_node(struct ast* a, union node* n) {
     case A_POSTDECR: ast_kid(a, "node", n->narithunary.node); break;
 
     case N_NOT: ast_kids(a, "cmds", n->nnot.pipeline); break;
-    case N_TIME: ast_kids(a, "cmds", n->ntime.pipeline); break;
-    case N_LIST: ast_kids(a, "cmds", n->nlist.cmds); break;
+    case N_TIME:
+      if(n->ntime.posix)
+        json_kuint(j, "posix", 1);
+
+      ast_kids(a, "cmds", n->ntime.pipeline);
+      break;
+    case N_LIST:
+      ast_rdir(a, n->nlist.rdir);
+      ast_kids(a, "cmds", n->nlist.cmds);
+      break;
+  }
+
+  /* the kinds above that print no "bgnd" of their own; 0 is left out, as the default */
+  switch(n->id) {
+    case N_SUBSHELL:
+    case N_BRACEGROUP:
+    case N_FOR:
+    case N_NOT:
+    case N_TIME:
+    case N_LIST:
+      if(n->ncmd.bgnd)
+        ast_bgnd(a, 1);
+
+      break;
+
+    default: break;
   }
 
   json_close(j, '}');

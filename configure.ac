@@ -402,10 +402,10 @@ AC_SUBST([BUILTIN_OFF],[$builtin_off])
 dnl AC_CONFIG_LIBRARIES([lib/libowfat])
 dnl AC_CONFIG_PROGRAMS([src/shish], [lib/libowfat.a])
 
-dnl shparse2ast, the AST dumper: off by default like BUILD_SHPARSE2AST in CMake
-AC_ARG_ENABLE([shparse2ast],[AC_HELP_STRING([--enable-shparse2ast], [also build the shparse2ast AST dumper])],[],[enable_shparse2ast=no])
-AS_IF([test "x$enable_shparse2ast" = xyes],[SHPARSE2AST_PROGRAM='shparse2ast$(EXEEXT)'],[SHPARSE2AST_PROGRAM=])
-AC_SUBST([SHPARSE2AST_PROGRAM])
+dnl shparse, the AST dumper: off by default like BUILD_SHPARSE in CMake
+AC_ARG_ENABLE([shparse],[AC_HELP_STRING([--enable-shparse], [also build shparse, the AST dumper and binary-AST tool])],[],[enable_shparse=no])
+AS_IF([test "x$enable_shparse" = xyes],[SHPARSE_PROGRAM='shparse$(EXEEXT)'],[SHPARSE_PROGRAM=])
+AC_SUBST([SHPARSE_PROGRAM])
 
 # ---------------------------------------------------------------------------
 # the switches of the CMake build (cmake/Options.cmake, CMakeLists.txt); off unless said otherwise

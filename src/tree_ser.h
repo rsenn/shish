@@ -27,9 +27,15 @@ enum tree_ser_err {
   TREE_SER_ERR_KIND,
   TREE_SER_ERR_CYCLE,
   TREE_SER_ERR_IO,
+  TREE_SER_ERR_MAGIC,
 };
 
-/* blob: root_off, atom count, { len, bytes }..., node records; all ULEB128.
+/* a blob starts with this magic. The NUL byte keeps it from being mistaken for
+ * script text, so shish and shformat can tell a binary AST from a script. */
+#define TREE_SER_MAGIC "\0AST\1"
+#define TREE_SER_MAGIC_LEN 5
+
+/* blob: magic, root_off, atom count, { len, bytes }..., node records; all ULEB128.
  * node: kind, flags, next, fields. a node reference is blob offset + 1, 0 = NULL */
 
 /* Serialize AST rooted at root into out using uleb128 primitives.
@@ -41,5 +47,13 @@ int tree_serialize(buffer*, const union node* root, unsigned int flags, int* err
  * cursor and ends at its fill; the buffer itself is left as it was.
  * Returns root node (or NULL on empty/error; check *err if provided). */
 union node* tree_deserialize(arena*, buffer*, int* err);
+
+/* 1 when the buffer's unread input starts with the magic; nothing is consumed.
+ * Blocks like a read for the first TREE_SER_MAGIC_LEN bytes, so not for a terminal. */
+int tree_sniff(buffer*);
+
+/* Read the buffer to its end (feeding it as needed), then tree_deserialize() that.
+ * Returns the root (NULL on empty/error; check *err if provided). */
+union node* tree_load(arena*, buffer*, int* err);
 
 #endif /* TREE_SER_H */

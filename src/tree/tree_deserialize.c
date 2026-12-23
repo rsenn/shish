@@ -536,6 +536,16 @@ tree_deserialize(arena* a, buffer* b, int* err) {
     return NULL;
   }
 
+  if(blob_len < TREE_SER_MAGIC_LEN || byte_diff(ser.in.x, TREE_SER_MAGIC_LEN, TREE_SER_MAGIC)) {
+    ser.err = TREE_SER_ERR_MAGIC;
+    goto done;
+  }
+
+  /* offsets in the blob count from the end of the magic */
+  ser.in.x += TREE_SER_MAGIC_LEN;
+  ser.in.n -= TREE_SER_MAGIC_LEN;
+  blob_len -= TREE_SER_MAGIC_LEN;
+
   if(!buffer_getuleb128(&ser.in, &root_off) || !buffer_getuleb128(&ser.in, &atom_count)) {
     ser.err = TREE_SER_ERR_VARINT;
     goto done;

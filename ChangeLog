@@ -1,9 +1,34 @@
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/shast.js, tools/shast-lib.js: JSON AST <-> binary AST in JS (qjsm, node, bun, deno; the library also in
+     a browser). JSON -> binary is byte-identical to "shparse -S -P" over tests/*.sh and examples/*.
+   * src/ast/ast_node.c, ast_list.c: the JSON now has what the binary AST needs: "bgnd" on subshell, brace_group,
+     for_clause, not, time and list when set, "has_in" on for_clause, "posix" on time, "delim" on a here-doc
+     redirect, "rdir" on list. Only the empty double-quoted chunk next to a double-quoted substitution is left
+     out; an empty '' written in the script was dropped before, and set -- ''$x lost its field.
+   * CLAUDE.md: JavaScript rules (C-style comments, portable, library plus thin command line).
+   * tests/binary-ast.sh: shast.js cases.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * src/builtin/builtin_source.c, tests/fixed.sh: ". name" goes past a directory of that name on PATH.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * src/sh/sh_main.c, tests/fixed.sh: a script that cannot be read exits 126, a missing one 127 (both 0 before).
    * src/fd/fd_mmap.c: a directory is reported as "Is a directory", not "No such device".
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * tests/binary-ast.sh, CMakeLists.txt: shparse -S, then shish, shformat and shparse -D on the blob, and corrupt
+     blobs; registered only with BUILD_BINARY_AST, BUILD_SHPARSE and BUILD_SHFORMAT on.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * CMakeLists.txt: option BUILD_BINARY_AST (BINARY_AST=1) gates src/tree/tree_{serialize,deserialize,load}.c,
+     src/sh/sh_binary.c, tests/lib/tree_serialize_test.c and the -S/-D options of shparse.
+   * src/tree_ser.h, src/tree/tree_*.c: a blob starts with the magic "\0AST\1" (NUL so script text never matches);
+     new tree_sniff() and tree_load(); error TREE_SER_ERR_MAGIC.
+   * src/sh/sh_binary.c, sh_main.c: shish runs a non-interactive source that starts with the magic without parsing it.
+   * src/sh/sh_fmt.c: shformat prints a binary AST as script text.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * src/fd/fd_mmap.c, tests/fixed.sh: a script or "." file that is a fifo or has no size runs, instead of
      being mapped as empty; a directory given as script no longer executes leftover memory.
+2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
+   * shparse2ast is now shparse (BUILD_SHPARSE, --enable-shparse, SHPARSE=1, src/sh/sh_shparse.c). New -S saves the
+     parse tree as a binary AST (tree_serialize; -P strips positions), new -D reads a binary AST from a file or
+     stdin and prints the JSON (tree_deserialize). Docs and CLAUDE.md follow the new name.
 2026-12-23  Roman Senn  <roman.l.senn@gmail.com>
    * src/filter/filter_open_file.c, src/builtin/extra/builtin_xargs.c: open a file once; "cat fifo" lost what
      a waiting writer sent (grouping-p.tst hung or failed), "xargs -a fifo" read nothing.

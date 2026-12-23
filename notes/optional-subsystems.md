@@ -93,7 +93,7 @@ functions instead of externs). **Not recommended:**
 - at least six public functions in one file break the one-function-per-file rule;
 - the parser and the input layer would depend on a builtin file; `builtin.h` does carry helper prototypes
   (`builtin_rm_tree()`, `chmod_symbolic()`), but a parser including `builtin.h` inverts the layering;
-- the parser-only tools `shformat` and `shparse2ast` link no builtins and would need stubs.
+- the parser-only tools `shformat` and `shparse` link no builtins and would need stubs.
 
 **Scenario 3: a module `src/alias/` with `src/alias.h`** (about 350 mostly mechanical moved lines in about 16
 files; do it after scenario 1, it is then a move). Follows the `history` pattern, so there is no

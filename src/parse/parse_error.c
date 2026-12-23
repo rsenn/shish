@@ -26,7 +26,7 @@ parse_error(struct parser* p, enum tok_flag toks) {
     /* POSIX: a non-interactive shell exits on a syntax error.
      *   sh_interactive      the session decides, not the source type
      *   parse_exit_hook     may return: the parser then unwinds with NULL
-     *                       (unset in shformat/shparse2ast: exit(1)) */
+     *                       (unset in shformat/shparse: exit(1)) */
     if(!sh_interactive) {
       if(!parse_exit_hook)
         exit(1);

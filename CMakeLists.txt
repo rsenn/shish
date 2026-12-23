@@ -169,13 +169,19 @@ endif()
 
 # sources named in src/builtin/builtins.map are compiled only while their builtin is on
 list(REMOVE_ITEM LIBSHELL_SOURCES ${BUILTIN_MANAGED})
-list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(sh_fmt\\.c|sh_parse2ast\\.c|sh_init\\.c|sh_main\\.c|sh_util_wasm\\.c|shutil_[a-z_]*\\.c|phalanx_[a-z_]*\\.c)")
+list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(sh_fmt\\.c|sh_shparse\\.c|sh_init\\.c|sh_main\\.c|sh_util_wasm\\.c|shutil_[a-z_]*\\.c|phalanx_[a-z_]*\\.c)")
 
 option(BUILD_AST_HARNESS "Build the shish --ast-harness mode (parse, block, confirm on stdin, run; see doc/ast-harness.md)" OFF)
 
 # the WASM/WASI library targets call the harness scan
 if(BUILD_SHUTIL_WASM OR BUILD_HARNESS_REACTOR)
   set(BUILD_AST_HARNESS ON CACHE BOOL "Build the shish --ast-harness mode" FORCE)
+endif()
+
+option(BUILD_BINARY_AST "Binary AST: tree_serialize/tree_deserialize; shish and shformat read a binary AST, shparse -S/-D write and print one" OFF)
+
+if(NOT BUILD_BINARY_AST)
+  list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX "(tree_(serialize|deserialize|load)|sh_binary)\\.c")
 endif()
 
 if(NOT BUILD_AST_HARNESS)
@@ -214,6 +220,11 @@ set_target_properties(libshell PROPERTIES OUTPUT_NAME shell)
 if(BUILD_AST_HARNESS)
   # PUBLIC: sh_main.c and sh_usage.c are compiled into shish, the rest into libshell
   target_compile_definitions(libshell PUBLIC AST_HARNESS=1)
+endif()
+
+if(BUILD_BINARY_AST)
+  # PUBLIC: sh_main.c, sh_fmt.c and sh_shparse.c are compiled outside libshell
+  target_compile_definitions(libshell PUBLIC BINARY_AST=1)
 endif()
 
 set_add(SHISH_SOURCES src/sh/sh_init.c src/sh/sh_main.c)
@@ -294,21 +305,21 @@ if(BUILD_SHFORMAT)
   install(TARGETS shformat DESTINATION bin)
 endif()
 
-option(BUILD_SHPARSE2AST "Build shformat program" OFF)
+option(BUILD_SHPARSE "Build shparse program" OFF)
 
-if(BUILD_SHPARSE2AST)
-  file(GLOB SHPARSE2AST_SOURCES src/*.h src/debug/*.c src/ast/*.c src/sh/sh_parse2ast.c)
+if(BUILD_SHPARSE)
+  file(GLOB SHPARSE_SOURCES src/*.h src/debug/*.c src/ast/*.c src/sh/sh_shparse.c)
 
-  list(FILTER SHPARSE2AST_SOURCES EXCLUDE REGEX "dump")
-  set_add(ALL_SOURCES ${SHPARSE2AST_SOURCES})
+  list(FILTER SHPARSE_SOURCES EXCLUDE REGEX "dump")
+  set_add(ALL_SOURCES ${SHPARSE_SOURCES})
 
-  add_executable(shparse2ast ${SHPARSE2AST_SOURCES})
-  target_link_libraries(shparse2ast PRIVATE libshell ${LIBOWFAT_LIBRARY} ${MATH_LIBRARY} ${ELECTRICFENCE_LIBRARY})
+  add_executable(shparse ${SHPARSE_SOURCES})
+  target_link_libraries(shparse PRIVATE libshell ${LIBOWFAT_LIBRARY} ${MATH_LIBRARY} ${ELECTRICFENCE_LIBRARY})
 
-  target_compile_definitions(shparse2ast PUBLIC SHPARSE2AST=1)
+  target_compile_definitions(shparse PUBLIC SHPARSE=1)
 
-  strip_minsize(shparse2ast)
-  install(TARGETS shparse2ast DESTINATION bin)
+  strip_minsize(shparse)
+  install(TARGETS shparse DESTINATION bin)
 endif()
 
 option(BUILD_SHUTIL_WASM "Build shutil, a WASM-only library module (format + AST dump, no CLI, no main loop)" OFF)
@@ -325,9 +336,9 @@ if(BUILD_SHUTIL_WASM)
   add_executable(shutil ${SHUTIL_SOURCES})
   target_link_libraries(shutil PRIVATE libshell ${LIBOWFAT_LIBRARY} ${MATH_LIBRARY})
 
-  # SHPARSE2AST=1 gates the JSON debug-tree code in src/debug/*.c on; SHFORMAT=1 keeps parse_simpletok.c's PS2-prompt call site
+  # SHPARSE=1 gates the JSON debug-tree code in src/debug/*.c on; SHFORMAT=1 keeps parse_simpletok.c's PS2-prompt call site
   # (still dead here regardless, via parse_prompt_hook -- see fixes/219) consistent with the other parser-only tools.
-  target_compile_definitions(shutil PUBLIC SHFORMAT=1 SHPARSE2AST=1)
+  target_compile_definitions(shutil PUBLIC SHFORMAT=1 SHPARSE=1)
 
   set_target_properties(shutil PROPERTIES SUFFIX ".js")
   target_link_options(
@@ -356,7 +367,7 @@ if(BUILD_HARNESS_REACTOR)
   add_executable(shish-reactor ${REACTOR_SOURCES})
   set_target_properties(shish-reactor PROPERTIES OUTPUT_NAME "${PROGRAM_NAME}-reactor")
   target_link_libraries(shish-reactor PRIVATE libshell ${LIBOWFAT_LIBRARY} ${MATH_LIBRARY})
-  target_compile_definitions(shish-reactor PUBLIC HARNESS_REACTOR=1 SHFORMAT=1 SHPARSE2AST=1)
+  target_compile_definitions(shish-reactor PUBLIC HARNESS_REACTOR=1 SHFORMAT=1 SHPARSE=1)
   # setjmp is lowered when compiling (-mllvm), which LTO would postpone
   set_target_properties(shish-reactor PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
   set_target_properties(shish-reactor PROPERTIES SUFFIX ".wasm")
@@ -396,6 +407,11 @@ target_clang_format(${ALL_SOURCES})
 file(GLOB TESTS tests/*.sh)
 list(FILTER TESTS EXCLUDE REGEX "bourne-compat.sh|builtin-matrix.sh|common.sh|run-tst.sh")
 
+# needs shparse -S and the readers of a binary AST
+if(NOT (BUILD_BINARY_AST AND BUILD_SHPARSE AND BUILD_SHFORMAT))
+  list(FILTER TESTS EXCLUDE REGEX "binary-ast\\.sh")
+endif()
+
 relative_paths(TESTS "${CMAKE_CURRENT_SOURCE_DIR}" ${TESTS})
 
 option(DO_TESTS "Perform tests" ON)
@@ -420,10 +436,19 @@ if(DO_TESTS)
       COMMAND "${SHISH_PATH}" "${TEST}")
   endforeach()
 
+  if(BUILD_BINARY_AST AND BUILD_SHPARSE AND BUILD_SHFORMAT)
+    set_tests_properties(binary-ast.sh PROPERTIES ENVIRONMENT
+      "SHISH_BIN=${SHISH_PATH};SHPARSE_BIN=$<TARGET_FILE:shparse>;SHFORMAT_BIN=$<TARGET_FILE:shformat>")
+  endif()
+
   file(GLOB LIB_TESTS tests/lib/*.c)
 
   if(NOT BUILD_AST_HARNESS)
     list(FILTER LIB_TESTS EXCLUDE REGEX "splice_test\\.c")
+  endif()
+
+  if(NOT BUILD_BINARY_AST)
+    list(FILTER LIB_TESTS EXCLUDE REGEX "tree_serialize_test\\.c")
   endif()
 
   foreach(SRC ${LIB_TESTS})
@@ -436,7 +461,9 @@ if(DO_TESTS)
   endforeach()
 
   # this one tests code in src/, on trees built by the parser
-  target_link_libraries(tree_serialize_test PRIVATE libshell ${LIBOWFAT_LIBRARY})
+  if(BUILD_BINARY_AST)
+    target_link_libraries(tree_serialize_test PRIVATE libshell ${LIBOWFAT_LIBRARY})
+  endif()
 
   # tests/posix/*.tst and tests/yash/*.tst: yash's own POSIX/self conformance suite 
   # yash's run-test.sh harness interprets each *.tst file's test_oE/ test_x/... cases). 

@@ -27,18 +27,18 @@ const inputTmp = join(tmpdir(), `shparse-in-${id}.sh`);
 const outputTmp = join(tmpdir(), `shparse-out-${id}.json`);
 
 try {
-  console.log(`\x1b[1m\x1b[32mRunning shparse2ast via shell redirection...\x1b[0m`);
+  console.log(`\x1b[1m\x1b[32mRunning shparse via shell redirection...\x1b[0m`);
   
   // Write script content to temp input file
   writeFileSync(inputTmp, script, 'utf-8');
 
   // Launch via sh -c to let the shell handle stdout redirection entirely
-  const result = spawnSync('sh', ['-c', `shparse2ast < "${inputTmp}" > "${outputTmp}"`], {
+  const result = spawnSync('sh', ['-c', `shparse < "${inputTmp}" > "${outputTmp}"`], {
     encoding: 'utf-8'
   });
 
   if (result.error || result.status !== 0) {
-    console.error('Error running shparse2ast:');
+    console.error('Error running shparse:');
     console.error(result.stderr || result.error?.message);
     process.exit(1);
   }
@@ -101,7 +101,7 @@ try {
   }
 
   // --- Run ---
-  console.log(`\x1b[1m\x1b[32mAST Tree View (via shparse2ast):\x1b[0m\n`);
+  console.log(`\x1b[1m\x1b[32mAST Tree View (via shparse):\x1b[0m\n`);
   prettyPrintAst(ast);
 
 } finally {

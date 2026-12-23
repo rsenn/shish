@@ -528,6 +528,9 @@ main(int argc, char** argv) {
     harness_run();
   } else
 #endif
+#ifdef BINARY_AST
+      if(!sh_binary())
+#endif
     sh_loop();
 
   if(source->mode & SOURCE_IACTIVE) {

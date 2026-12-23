@@ -293,7 +293,7 @@ tree_serialize(buffer* b, const union node* root, unsigned int flags, int* err) 
     ser.base = base;
   }
 
-  if(!ser.err && (buffer_putuleb128(b, root_off) || buffer_putsa(b, &atoms) || buffer_putsa(b, &ser.out)))
+  if(!ser.err && (buffer_put(b, TREE_SER_MAGIC, TREE_SER_MAGIC_LEN) || buffer_putuleb128(b, root_off) || buffer_putsa(b, &atoms) || buffer_putsa(b, &ser.out)))
     ser.err = TREE_SER_ERR_IO;
 
   alloc_free(ser.atoms);

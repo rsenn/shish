@@ -276,12 +276,12 @@ extern struct token parse_tokens[];
 
 /* PS2 continuation-prompt callback, or 0 for none.
  * Set by an interactive shell entry point (sh_main.c) to prompt_show();
- * left unset by parser-only tools (shformat, shparse2ast) so the parser
+ * left unset by parser-only tools (shformat, shparse) so the parser
  * carries no link-time dependency on the terminal/prompt subsystem. */
 extern void (*parse_prompt_hook)(void);
 
 /* syntax-error exit callback, or 0 for a plain exit(1). sh_main.c sets it to sh_raise_exit() (ends
- * subshell/source frames); shformat/shparse2ast leave it unset so they link no eval/exec code. */
+ * subshell/source frames); shformat/shparse leave it unset so they link no eval/exec code. */
 extern void (*parse_exit_hook)(int);
 
 /* what the last parse_error() that gave up saw, set just before parse_exit_hook runs

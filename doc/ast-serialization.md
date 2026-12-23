@@ -16,16 +16,16 @@ format) expensive to add and make `debug_node()` longer than it needs to be:
   name or word breaks the document. Control characters and non-UTF-8 bytes are unhandled.
 - **Global state.** Output goes through `debug_output`, indent through `debug_nindent`, quote char
   through `debug_quote`, position mode through `debug_emit_loc/range`. All `debug_*` macros vanish
-  without `ENABLE_TRACE`/`SHPARSE2AST`, so the serializer can't be linked into a release `shish`.
+  without `ENABLE_TRACE`/`SHPARSE`, so the serializer can't be linked into a release `shish`.
 - **Colour and syntax mixed** (`COLOR_*` in `debug_str`, `debug_ulong`, `debug_begin`). The new
   module has no colour at all: it never includes `debug.h`.
 - **Position boilerplate repeated** 4× in `debug_node()` (`sh_no_position` + `debug_emit_loc` +
   `debug_emit_range` with the end offset computed per kind).
 
 Goal: a small writer API that tracks commas/indent itself, plus a node layer in which each `case`
-of `debug_node()` is 1–3 lines, without changing the JSON that `shparse2ast` / `wasm` emit today.
+of `debug_node()` is 1–3 lines, without changing the JSON that `shparse` / `wasm` emit today.
 
-Consumers today: `sh_parse2ast.c:198` (`debug_list(script, 1)`), `sh_util_wasm.c:243`,
+Consumers today: `sh_shparse.c:198` (`debug_list(script, 1)`), `sh_util_wasm.c:243`,
 `trace_value.c` (reads `debug_nodes[]` names). Design order (CLAUDE.md): binary size, LOC,
 fragmentation, speed.
 
@@ -104,7 +104,7 @@ All are `static inline`; `json_break()` (newline + indent, or one space when `in
 - Size rule: `json_str` is the one function with a loop (~20 lines). `static inline` in a header
   is emitted once per translation unit that calls it, so only `ast_node.c` and `ast_pos.c`
   call it (directly or through `json_kstr`); every other file goes through `ast.h`. Check with
-  `nm -S` on `shparse2ast` that `json_str` appears at most twice; if more, move the string path
+  `nm -S` on `shparse` that `json_str` appears at most twice; if more, move the string path
   into one `.c` file.
 
 ### `src/ast.h` and `src/ast/` — serializer
@@ -129,7 +129,7 @@ extern const unsigned ast_names_count;
 ```
 
 The options that were globals (`debug_emit_loc`, `debug_emit_range`, `sh_no_position`) become
-fields of `struct ast`, set by `sh_parse2ast.c` and `sh_util_wasm.c` after `ast_init`.
+fields of `struct ast`, set by `sh_shparse.c` and `sh_util_wasm.c` after `ast_init`.
 
 Helpers in `ast.h`, `static inline`, one to three lines each — they are what keep the `switch`
 short:
@@ -155,7 +155,7 @@ src/ast/ast_init.c  ast_node.c  ast_list.c  ast_tree.c  ast_ndjson.c  ast_pos.c 
 `ast_list.c` keeps the empty-placeholder filter (an empty `N_ARGSTR` that only carries quoting
 state is dropped, unless it is the only element). `ast_names.c` is the only file that is also
 built into the release `shish` (the `trace` module reads kind names through it); the rest is
-linked only into `shparse2ast` and the wasm build.
+linked only into `shparse` and the wasm build.
 
 Resulting shape:
 
@@ -185,41 +185,41 @@ case N_IF:
 
 ### Compatibility
 
-- Output of `shparse2ast` stays byte-identical in indented mode for ASTs that contain no `"`/`\`
+- Output of `shparse` stays byte-identical in indented mode for ASTs that contain no `"`/`\`
   (diff against the current binary on `tests/*.sh` and `examples/`); the escaping fix is an
   intentional change and gets a `BUGS`-style note + `tests/fixed.sh` case.
 - `debug_list`/`debug_node` remain as thin wrappers (`ast_init` on `debug_output`, call
-  `ast_list`) until `sh_parse2ast.c`/`sh_util_wasm.c` are ported, then are deleted along with
+  `ast_list`) until `sh_shparse.c`/`sh_util_wasm.c` are ported, then are deleted along with
   `debug_sublist/subnode/field/begin/end/ulong/xlong/str/stralloc/position/range/location` that
   only they use. `debug_str`, `debug_unquoted`, `debug_flags` etc. used by the
   non-AST debug output are untouched.
-- CLI: `shparse2ast -j` (indented, today's default), `-n` (NDJSON: one compact object per
+- CLI: `shparse -j` (indented, today's default), `-n` (NDJSON: one compact object per
   top-level command), `-w N` indent kept, `-q` (quote char) dropped (JSON only allows `"`),
   `-l loc|range|both` kept.
 
 ## Migration steps
 
-1. Add `src/json.h`; unit test in `tests/` (compile a small program or run through `shparse2ast`:
+1. Add `src/json.h`; unit test in `tests/` (compile a small program or run through `shparse`:
    escaping, nesting, comma placement, compact mode, empty containers).
 2. Add `src/ast.h` and `src/ast/ast_*.c`; move `debug_nodes[]` to `ast_names.c` as `ast_names[]`
    and update `src/trace/trace_value.c`.
-3. Port `sh_parse2ast.c` and `sh_util_wasm.c`; make `debug_list/node` wrappers, then delete them
+3. Port `sh_shparse.c` and `sh_util_wasm.c`; make `debug_list/node` wrappers, then delete them
    and the `debug_*` helpers nothing else uses.
 4. Update `BUGS` / `TODO.md` / `fixes/NN-*.patch` / `tests/fixed.sh` for the escaping fix; update
-   `doc/debug-output.md` if it documents `shparse2ast` output.
+   `doc/debug-output.md` if it documents `shparse` output.
 5. Register the new files: `CMakeLists.txt` (explicit `LIBSHELL_SOURCES` lists near the `debug_*`
-   entries; `ast_names.c` in every build, the rest with `shparse2ast`/wasm) and `src/Makefile.in`.
+   entries; `ast_names.c` in every build, the rest with `shparse`/wasm) and `src/Makefile.in`.
 
 ## Verification
 
-- Before/after `size` on a `MinSizeRel` build of `shish` and `shparse2ast` (design metric 1);
-  the writer must not grow `shish` (the AST code is only linked into `shparse2ast`/wasm).
-- Byte-for-byte diff of old vs new `shparse2ast` output over `tests/*.sh`, `examples/*` (indented
+- Before/after `size` on a `MinSizeRel` build of `shish` and `shparse` (design metric 1);
+  the writer must not grow `shish` (the AST code is only linked into `shparse`/wasm).
+- Byte-for-byte diff of old vs new `shparse` output over `tests/*.sh`, `examples/*` (indented
   and `-w0`), excluding inputs with `"`/`\`.
 - New escaping test: a script with `echo "a\"b"` and a function named with a backslash round-trips
   through `jq .` (or `python3 -m json.tool`) — fails before, passes after.
-- NDJSON: `shparse2ast -n script | while read l; do echo "$l" | jq -e . >/dev/null; done`; line
+- NDJSON: `shparse -n script | while read l; do echo "$l" | jq -e . >/dev/null; done`; line
   count equals top-level command count.
-- `nm -S shparse2ast | grep json_`: no function emitted more than twice.
+- `nm -S shparse | grep json_`: no function emitted more than twice.
 - `grep -rn "COLOR_\|debug.h" src/ast src/ast.h src/json.h` is empty (no colour, no debug macros).
 - `ctest` (tests/*.sh via shish) plus the new json unit test; wasm build via `cfg-wasm` still links.

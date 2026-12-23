@@ -166,6 +166,7 @@ void sh_push(struct env* env);
 void sh_pushargs(struct arg* arg);
 void sh_setargs(char** argv, int dup);
 void sh_source(const char* path);
+int sh_binary(void); /* BINARY_AST: run a binary AST source without parsing; 1 if it was one */
 size_t sh_unescape(const char* src, size_t len, char* dst);
 void sh_usage(void);
 

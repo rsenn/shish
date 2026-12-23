@@ -1,13 +1,13 @@
-# WASM playground: shformat + shparse2ast modules, linker-bloat fix, AST schema
+# WASM playground: shformat + shparse modules, linker-bloat fix, AST schema
 
 ## Context
 
 The gh-pages playground currently only runs `shish.wasm` (execute). The user
 wants to extend it with a shell-script formatter/syntax-checker and an
-AST explorer + refactoring demo built on `shparse2ast`, both compiled to
+AST explorer + refactoring demo built on `shparse`, both compiled to
 WASM. While investigating, the user asked whether these two parser-only
 tools are linker-optimized — they are not: both `shformat` and
-`shparse2ast` link in the *entire* interpreter (eval/exec/builtin/job/redir,
+`shparse` link in the *entire* interpreter (eval/exec/builtin/job/redir,
 522 symbols) despite calling none of it. That bloat needs fixing before
 shipping two more multi-hundred-KB WASM modules to a browser.
 
@@ -20,7 +20,7 @@ already targets) instead.
 ## Root cause of the linker bloat (confirmed via `-Wl,-Map`)
 
 `src/parse/parse_simpletok.c.o` — the tokenizer, used by every consumer of
-the parser including `shparse2ast`/`shformat` — calls `prompt_show()`
+the parser including `shparse`/`shformat` — calls `prompt_show()`
 (PS2 continuation-prompt display). That single reference chains:
 
 ```
@@ -30,7 +30,7 @@ parse_simpletok.c.o -> prompt_show.c.o -> term_init.c.o -> term_read.c.o
 
 pulling the whole interpreter into any binary that links the tokenizer,
 whether or not it ever runs a command. This is the entire explanation for
-the ~522 unwanted symbols in `shparse2ast`/`shformat`.
+the ~522 unwanted symbols in `shparse`/`shformat`.
 
 ### Fix: break the static reference with a function-pointer hook
 
@@ -42,7 +42,7 @@ the ~522 unwanted symbols in `shparse2ast`/`shformat`.
   with `if(parse_prompt_hook) parse_prompt_hook(...);`.
 - `src/sh/sh_main.c` (the only real interactive shell entry point): set
   `parse_prompt_hook = prompt_show;` once at startup, before the main loop.
-- `src/sh/sh_fmt.c` and `src/sh/sh_parse2ast.c`: do NOT set the hook — they
+- `src/sh/sh_fmt.c` and `src/sh/sh_shparse.c`: do NOT set the hook — they
   never reference `prompt_show` by name, so the linker drops
   `prompt_show.c.o` and everything it pulls (`term_*`, `job_init.c.o`,
   `builtin_trap.c.o`, `eval_tree.c.o`, and therefore `exec_*`/`builtin_*`)
@@ -54,13 +54,13 @@ abstraction beyond the one indirection needed to cut the reference.
 ### Verification
 
 - Native: rebuild `build/x86_64-linux-gnu`, re-run
-  `nm shparse2ast | grep " T " | grep -iE "exec_|eval_|builtin_|job_|redir_"`
+  `nm shparse | grep " T " | grep -iE "exec_|eval_|builtin_|job_|redir_"`
   — should now be empty (or reduced to only genuinely-referenced misc
   helpers, if any remain investigate further before considering this done).
-  Compare `size shish shformat shparse2ast` before/after.
+  Compare `size shish shformat shparse` before/after.
 - WASM: rebuild `build/emscripten-all`, compare `.wasm` code-section size
   via `wasm-objdump -h` before/after; expect a substantial drop for
-  `shformat`/`shparse2ast` (they were only 2-8% smaller than `shish`
+  `shformat`/`shparse` (they were only 2-8% smaller than `shish`
   before the fix).
 - Run full `ctest -j4` in the native build to confirm zero regressions
   (the hook must still make `shish` show PS2 prompts correctly —
@@ -115,7 +115,7 @@ Implement in this order, each step verified before starting the next:
 
 1. Linker untangling (`parse_prompt_hook`, see above) — land as its own
    fix/commit, verified with `nm`/`size` and `ctest` on native
-   `shformat`/`shparse2ast`, before touching WASM or the playground.
+   `shformat`/`shparse`, before touching WASM or the playground.
 2. Build `shutil.wasm` (the merged module, see below).
 3. Wire it into the gh-pages playground, **Format tab first**: a "Format"
    demo using deliberately badly-formatted example shell scripts (mixed
@@ -129,22 +129,22 @@ Implement in this order, each step verified before starting the next:
 
 ## One combined WASM module instead of two
 
-`shformat` and `shparse2ast` both do exactly one parse and then only
+`shformat` and `shparse` both do exactly one parse and then only
 differ in what they do with the tree (print reformatted shell text vs.
 dump JSON). Once the linker fix lands, both are just "parser + one small
 printer" — small enough, and similar enough, that shipping two separate
 `.wasm` files to a browser (two fetches, two copies of the deduplicated
 parser code) is wasted weight for the playground. Merge them into a
-single **`shutil` WASM-only target** (native `shformat`/`shparse2ast`
+single **`shutil` WASM-only target** (native `shformat`/`shparse`
 stay as they are — separate, documented CLI executables; nothing about
 their existing behavior, flags, or tests changes):
 
 - New file `src/sh/sh_util_wasm.c`, built only when `EMSCRIPTEN` and
   `BUILD_SHUTIL_WASM=ON` (new CMake option, off by default like
-  `BUILD_SHPARSE2AST`). No `main()` / no `callMain` usage at all — this
+  `BUILD_SHPARSE`). No `main()` / no `callMain` usage at all — this
   is a library-style module, not a CLI re-skinned for the browser.
 - Two `EMSCRIPTEN_KEEPALIVE` exported functions operating on in-memory
-  strings (reusing the same parse setup `sh_parse2ast.c` already does,
+  strings (reusing the same parse setup `sh_shparse.c` already does,
   minus its CLI arg handling):
   - `char* shutil_format(const char* src)` — parse + reuse `shformat`'s
     existing tree-printer, return the formatted text (or an error
@@ -225,7 +225,7 @@ refactoring tool even after it exists.
 
 - `doc/wasm.md`: document the new `shutil` WASM-only target (its
   `BUILD_SHUTIL_WASM` option, exported functions, and that it has no
-  native/CLI counterpart — `shformat`/`shparse2ast` remain the CLI tools).
+  native/CLI counterpart — `shformat`/`shparse` remain the CLI tools).
 - `TODO.md`: add the deferred "full AST→text regeneration in C" item.
 - `BUGS`: any bug found in `shformat`'s printer while reusing it for
   `shutil_format` (e.g. the known `shformat -c` CLI bug, which is
@@ -236,7 +236,7 @@ refactoring tool even after it exists.
 
 1. Native build + `ctest -j4`: zero regressions from the prompt-hook
    change; PS2 prompt still works interactively in `shish`.
-2. `nm`/`size` diff on native `shparse2ast`/`shformat` before/after the
+2. `nm`/`size` diff on native `shparse`/`shformat` before/after the
    linker fix — interpreter symbols gone. Land and verify this stage on
    its own before starting the `shutil` merge.
 3. WASM build of `shutil` (`build/emscripten-all` or equivalent), confirm

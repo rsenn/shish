@@ -82,7 +82,8 @@ to build it on. Every job runs synchronously in the foreground instead
 | `WARN_WERROR` | `OFF` | warnings are errors |
 | `USE_EFENCE` | `OFF` | link Electric Fence (debug builds) |
 | `BUILD_SHFORMAT` | `ON` | build the pretty-printer |
-| `BUILD_SHPARSE2AST` | `OFF` | build the AST dumper |
+| `BUILD_SHPARSE` | `OFF` | build `shparse`, the AST dumper and binary-AST tool |
+| `BUILD_BINARY_AST` | `OFF` | binary AST: `shish` and `shformat` read a file or stdin that starts with the binary AST magic (no parsing), `shparse -S`/`-D` write and print one; about 8.5 KB more in `shish` |
 | `DO_CONFORMANCE_TESTS` | `ON` | register `tests/posix/*.tst` with CTest |
 | `DO_YASH_TESTS` | `OFF` | register `tests/yash/*.tst` too |
 | `ENABLE_TRACE` | `OFF` | the `SHISH_TRACE` evaluator trace, in any build type (see [Tracing](debug-output.md)) |
@@ -137,7 +138,7 @@ CMake's defaults apply to CMake only: with `./configure` everything below is off
 | `USE_SYSTEM_REGEX` | `--enable-system-regex` |
 | `BUILD_AST_HARNESS` | `--enable-ast-harness` |
 | `BUILD_SHFORMAT` | `--disable-shformat` |
-| `BUILD_SHPARSE2AST` | `--enable-shparse2ast` |
+| `BUILD_SHPARSE` | `--enable-shparse` |
 | `USE_EFENCE` | `--with-efence` |
 | `LIBARCHIVE_GZIP`, `_BZIP2`, `_LZ4`, `_LZMA`, `_ZSTD`, `_LZO` | `--without-zlib`, `-bzip2`, `-lz4`, `-lzma`, `-zstd`, `-lzo2` |
 | `ENABLE_POSIX_BUILTINS`, `ENABLE_MINIMAL_BUILTINS` | `--enable-posix-builtins`, `--enable-minimal-builtins` |

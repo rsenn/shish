@@ -1,0 +1,94 @@
+DIR=$(dirname "${0}")
+. "$DIR/common.sh"
+
+## Only registered for -DBUILD_BINARY_AST=ON -DBUILD_SHPARSE=ON builds (CMakeLists.txt), which also
+## pass SHISH_BIN, SHPARSE_BIN and SHFORMAT_BIN. A binary AST is made by "shparse -S", run by
+## shish, printed back as script text by shformat and as JSON by "shparse -D".
+SH=${SHISH_BIN:?}
+SHPARSE=${SHPARSE_BIN:?}
+SHFORMAT=${SHFORMAT_BIN:?}
+W=${TMPDIR:-/tmp}/binary-ast.$$
+mkdir -p "$W" || exit 1
+
+cat >"$W/s.sh" <<'__EOF__'
+f() { echo "f1 $1"; }
+f a
+f() { echo "f2 $1"; }
+f b
+unset -f f
+for i in 1 2 3; do echo "i=$i"; done | tr i I
+x=$(echo sub); echo "x=$x"
+trap 'echo bye' EXIT
+case $x in s*) echo matched;; esac
+exit 7
+__EOF__
+
+"$SHPARSE" -S -o "$W/s.ast" "$W/s.sh"
+assert_equal 0 "$?" "shparse -S writes the binary AST"
+
+printf '\0AST\1' >"$W/magic"
+dd if="$W/s.ast" bs=5 count=1 2>/dev/null | cmp -s - "$W/magic"
+assert_equal 0 "$?" "the blob starts with the magic"
+
+want=$("$SH" "$W/s.sh" 2>&1); want_rc=$?
+got=$("$SH" "$W/s.ast" 2>&1); got_rc=$?
+assert_equal "$want" "$got" "shish runs a binary AST file like the script"
+assert_equal "$want_rc" "$got_rc" "shish passes the exit status of the binary AST"
+assert_equal 7 "$got_rc" "the exit status is the script's"
+
+got=$("$SHPARSE" -S "$W/s.sh" | "$SH" 2>&1)
+assert_equal "$want" "$got" "shish runs a binary AST from stdin"
+
+got=$("$SH" -c 'echo plain' 2>&1)
+assert_equal plain "$got" "a script is still parsed as text"
+
+assert_equal "$("$SHFORMAT" "$W/s.sh")" "$("$SHFORMAT" "$W/s.ast")" "shformat prints a binary AST like the script"
+
+"$SHPARSE" -P "$W/s.sh" >"$W/direct.json"
+"$SHPARSE" -S -P "$W/s.sh" | "$SHPARSE" -D -P >"$W/round.json"
+cmp -s "$W/direct.json" "$W/round.json"
+assert_equal 0 "$?" "shparse -S then -D gives the JSON of parsing the script"
+
+printf '\0AST\1\377' >"$W/bad.ast"
+OUT=$("$SH" "$W/bad.ast" 2>&1); RC=$?
+assert_equal 2 "$RC" "shish rejects a corrupt blob with status 2"
+assert_match "$OUT" '*not a valid binary AST*' "shish says why"
+"$SHFORMAT" "$W/bad.ast" >/dev/null 2>&1
+assert_equal 1 "$?" "shformat rejects a corrupt blob"
+"$SHPARSE" -D "$W/s.sh" >/dev/null 2>&1
+assert_equal 1 "$?" "shparse -D rejects script text"
+
+## tools/shast.js: the JSON of "shparse" back to the bytes of "shparse -S", needs a JS runtime
+JS=$(command -v node || command -v qjsm || command -v bun)
+
+if [ -n "$JS" ]; then
+  SHAST=$DIR/../tools/shast.js
+
+  cat >"$W/q.sh" <<'__EOF__'
+unset x
+set -- "$x"; echo "n=$#"
+set -- "$x" "$x"y a"$x" ''$x a''$x; echo "n=$# [$1] [$2] [$3]"
+(sleep 0.1; echo bg) & wait
+for i in; do echo never; done; for k in 1 2; do echo "k=$k"; done
+cat <<EOF
+here $x
+EOF
+__EOF__
+
+  "$SHPARSE" -S -P -o "$W/q.ast" "$W/q.sh"
+  "$SHPARSE" -P -o "$W/q.json" "$W/q.sh"
+  "$JS" "$SHAST" -o "$W/q2.ast" "$W/q.json"
+  assert_equal 0 "$?" "shast.js turns the JSON into a binary AST"
+  cmp -s "$W/q.ast" "$W/q2.ast"
+  assert_equal 0 "$?" "it is byte-identical to the one shparse -S writes"
+  assert_equal "$("$SH" "$W/q.sh" 2>&1)" "$("$SH" "$W/q2.ast" 2>&1)" "shish runs it like the script, quoted empties included"
+
+  "$JS" "$SHAST" -j -m "$W/q.ast" | "$JS" "$SHAST" >"$W/q3.ast"
+  cmp -s "$W/q.ast" "$W/q3.ast"
+  assert_equal 0 "$?" "binary -> JSON -> binary gives the same bytes"
+else
+  report "shast.js (no node, qjsm or bun to run it)" 0
+fi
+
+rm -rf "$W"
+summary
