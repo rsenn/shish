@@ -118,7 +118,7 @@ assert_match "$OUT" "*echo .cf_hidden *" "dotfiles are offered once a leading do
 
 OUT=$(complete 'echo .' '\t' '\x03')
 assert_match "$OUT" "*.cf_hidden*" "a bare dot lists the dotfiles"
-assert_match "$OUT" "* .. *" "and .. (which readdir would give)"
+assert_match "$OUT" "* ../ *" "and .. (which readdir would give)"
 
 OUT=$(complete 'echo "qw fi' '\t' '\n')
 assert_match "$OUT" '*echo "qw file" *qw file*' "a word inside double quotes completes and closes the quote"
@@ -160,6 +160,28 @@ assert_match "$OUT" '*echo many/fdone*' "and the line is as it was"
 
 OUT=$(complete 'echo many/f' '\t' 'y' '\x03')
 assert_match "$OUT" '*f105  *' "y lists them"
+
+## redirection targets, the listing, and when it is shown
+OUT=$(complete 'echo x >cf_al' '\t' '\n' 'echo ok\n')
+assert_match "$OUT" '*echo x >cf_alpha.txt *' "a redirection target completes without a blank"
+
+OUT=$(complete 'cd . >cf_al' '\t' '\x03')
+assert_match "$OUT" '*cd . >cf_alpha.txt *' "a redirection after cd takes a file"
+
+OUT=$(complete 'echo >ech' '\t' '\x03')
+assert_nomatch "$OUT" '*>echo*' "a redirection target is not a command"
+
+OUT=$(complete 'echo cf_' '\t' '\x03')
+assert_match "$OUT" '*cf_dir/ *' "directories are listed with a slash"
+
+OUT=$(complete 'echo cf_al' '\t' '\x03')
+assert_nomatch "$OUT" '*possibilities*' "a unique match asks nothing"
+
+: >lst_same_a
+: >lst_same_b
+OUT=$(complete 'echo lst' '\t' '\x03')
+assert_match "$OUT" '*echo lst_same_*' "TAB adds what the candidates share"
+assert_nomatch "$OUT" '*lst_same_a*' "and shows no list then"
 
 ## $PATH commands, directories for cd, variable names, the "in" of a for
 mkdir bin

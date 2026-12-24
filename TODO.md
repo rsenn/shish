@@ -958,7 +958,9 @@ Steps, in order:
 3. [ ] Chain words with expansions: expand in pipeline order, decline on `$( )` and side effects.
 4. [ ] `awk` and `tee` as streaming filters; `filter_eager` (below) for finite producers. To settle
    first: a chained stage is pulled on demand, so `echo x | tee f | true` would never write `f` (the
-   same for `awk`'s `print > file` and `system()`).
+   same for `awk`'s `print > file` and `system()`). Decided 2026-12-24: `tee` and `awk` keep forking.
+   Fork-less builds run each stage to completion, so nothing is lost there today (checked on WASI); if
+   they ever chain such a stage, warn the user that what is never read is never processed.
 5. [ ] Poll Ctrl-C in the step loop, so an endless chain can be stopped.
 6. [ ] Open: compound commands, functions and external commands as stages. The evaluator recurses on
    the C stack, so suspending a stage needs a resumable evaluator or one stack per stage
@@ -1083,7 +1085,7 @@ returning NULL, nothing printed) for anything that changes shell state, which is
 
 - [x] Phase 1: all reserved words at command position (the closers `done`, `esac`, `fi` too).
 - [ ] Phase 0: refactor `term_complete.c` and add a test switch.
-- [ ] Phase 2 rest: quote/escape-aware listing and insertion rules.
+- [x] Phase 2 rest: `<` and `>` end a word; directories listed with `/`; the list only when TAB inserts nothing.
 - [ ] Phase 3: context and sources. Done 2026-12-24: `$PATH` commands at the command word, directories for `cd`/`pushd`,
   variable names (`$HO`, `${HO`, `unset`/`export`/`readonly`), `in` after `for NAME`/`case WORD`. Also done: `kill -SIG`, `%N` jobs (`fg bg wait kill jobs`), the signal after a `trap` action. Also done: `$VAR/` and `${VAR}/` in a path (`~user/x` always worked). Open: user names after `~`, a `$PATH` index. "Display all N?" is asked above 100 candidates.
 - [ ] Phase 4: valid reserved words across lines.

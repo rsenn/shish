@@ -1,4 +1,8 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/term/term_complete.c: redirection targets complete ("echo x >fi"); directories are listed with "/"; the
+     list is shown only when TAB cannot add to the word.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/term/term_complete.c: more than 100 candidates ask "Display all N possibilities?"; duplicates are dropped
      after one sort instead of by a scan per candidate.
 

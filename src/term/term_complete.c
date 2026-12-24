@@ -67,7 +67,21 @@ static const char* const term_complete_leaders[] = {
 
 static int
 term_complete_is_delim(char c) {
-  return c == ' ' || c == '\t' || c == ';' || c == '&' || c == '|' || c == '(' || c == '`';
+  return c == ' ' || c == '\t' || c == ';' || c == '&' || c == '|' || c == '(' || c == '`' || c == '<' || c == '>';
+}
+
+/* is the word starting at 'start' the file of a redirection?  ">f|"  "2>> f|"  ">| f|"  ">& f|" */
+static int
+term_complete_is_target(unsigned long start) {
+  const char* s = term_cmdline.s;
+
+  while(start > 0 && (s[start - 1] == ' ' || s[start - 1] == '\t'))
+    start--;
+
+  if(start > 1 && (s[start - 1] == '|' || s[start - 1] == '&') && s[start - 2] == '>')
+    return 1;
+
+  return start > 0 && (s[start - 1] == '<' || s[start - 1] == '>');
 }
 
 /* is the word starting at 'start' in command position?
@@ -138,6 +152,23 @@ term_complete_add(const char* name,
   (*names)[*nmatch - 1] = (char*)name;
 }
 
+/* is <name> below <dir> a directory, or a link to one? */
+static int
+term_complete_isdir(const stralloc* dir, const char* name) {
+  struct stat st;
+  stralloc path;
+  int ret;
+
+  stralloc_init(&path);
+  stralloc_copyb(&path, dir->s, str_len(dir->s));
+  stralloc_catb(&path, "/", 1);
+  stralloc_cats(&path, name);
+  stralloc_nul(&path);
+  ret = stat(path.s, &st) == 0 && S_ISDIR(st.st_mode);
+  stralloc_free(&path);
+  return ret;
+}
+
 /* sorts the candidates and drops the repeated ones; returns how many are left */
 static unsigned int
 term_complete_uniq(char** names, unsigned int n) {
@@ -179,9 +210,10 @@ term_complete_confirm(unsigned int n) {
  * arrangement `ls`/bash use -- then redraws the in-progress line
  * underneath it since the listing has scrolled past it. */
 static void
-term_complete_list(char** names, unsigned int nmatch) {
+term_complete_list(char** names, unsigned int nmatch, const stralloc* dir) {
   unsigned long maxlen = 0, colwidth, i;
   unsigned int ncols, nrows, row, col;
+  int slash;
 
   if(!term_complete_confirm(nmatch)) {
     buffer_puts(term_output, "\r\n");
@@ -196,7 +228,7 @@ term_complete_list(char** names, unsigned int nmatch) {
       maxlen = l;
   }
 
-  colwidth = maxlen + 2;
+  colwidth = maxlen + 3; /* a "/" and two blanks */
 #ifdef HAVE_WINSIZE
   ncols = term_size.ws_col / colwidth;
 #else
@@ -218,12 +250,16 @@ term_complete_list(char** names, unsigned int nmatch) {
         continue;
 
       buffer_puts(term_output, names[idx]);
+      slash = dir && term_complete_isdir(dir, names[idx]);
+
+      if(slash)
+        buffer_putc(term_output, '/');
 
       /* pad out to the column width, but only if this row actually
        * continues into the next column -- no trailing spaces on the
        * last entry of a row */
       if(idx + nrows < nmatch) {
-        unsigned long pad = colwidth - str_len(names[idx]);
+        unsigned long pad = colwidth - str_len(names[idx]) - slash;
 
         while(pad--)
           buffer_putc(term_output, ' ');
@@ -541,13 +577,15 @@ term_complete(void) {
   unsigned int nfile, nargs = 0;
   int hascmd, varmode = 0, dirsonly = 0, nofiles = 0, braced = 0, sigmode = 0, jobmode = 0;
   stralloc cmd;
-  int baddir = 0;
+  int baddir = 0, target;
 
   stralloc_init(&cooked);
   term_complete_word(&start, &cooked, &quote);
   stralloc_nul(&cooked);
   stralloc_init(&cmd);
-  hascmd = term_complete_cmdname(start, &cmd, &nargs);
+  /* a redirection takes a file, whatever the command is */
+  target = term_complete_is_target(start);
+  hascmd = !target && term_complete_cmdname(start, &cmd, &nargs);
 
   word = cooked.s;
   wlen = cooked.len;
@@ -656,24 +694,10 @@ term_complete(void) {
   if(dl.s)
     dirlist_foreach(rec, dl) {
       /* "cd": directories only (a link or an unknown type is looked at) */
-      if(dirsonly && dirlist_type(rec) != DL_DIR) {
-        struct stat st;
-        stralloc path;
-        int isdir = 0;
-
-        if(dirlist_type(rec) == DL_LNK || dirlist_type(rec) == DL_UNKNOWN) {
-          stralloc_init(&path);
-          stralloc_cat(&path, &realdir);
-          stralloc_catb(&path, "/", 1);
-          stralloc_cats(&path, dirlist_name(rec));
-          stralloc_nul(&path);
-          isdir = stat(path.s, &st) == 0 && S_ISDIR(st.st_mode);
-          stralloc_free(&path);
-        }
-
-        if(!isdir)
-          continue;
-      }
+      if(dirsonly && dirlist_type(rec) != DL_DIR &&
+         !((dirlist_type(rec) == DL_LNK || dirlist_type(rec) == DL_UNKNOWN) &&
+           term_complete_isdir(&realdir, dirlist_name(rec))))
+        continue;
 
       term_complete_add(dirlist_name(rec), &base, &common, &names, &nmatch, &nalloc);
     }
@@ -683,7 +707,7 @@ term_complete(void) {
   /* first word of a command, and something typed: also offer the
      reserved words, builtins and functions (not for a bare TAB, which
      would list every one of them) */
-  if(!dlen && !varmode && base.len && term_complete_is_command(start)) {
+  if(!dlen && !varmode && !target && base.len && term_complete_is_command(start)) {
     union node* f;
     struct builtin_cmd* b;
 
@@ -740,8 +764,8 @@ term_complete(void) {
     }
 
     stralloc_free(&full);
-  } else if(nmatch > 1) {
-    term_complete_list(names, nmatch);
+  } else if(nmatch > 1 && common.len <= base.len) {
+    term_complete_list(names, nmatch, nfile ? &realdir : NULL);
   }
 
   alloc_free(names);
