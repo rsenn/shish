@@ -1,4 +1,8 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/expand/expand_arith_expr.c: a $((...)) nested in an arithmetic expression is evaluated instead of
+     failing.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/builtin/filter/builtin_tar.c: an empty archive file is status 2, and --help names every long option
      in full.
 

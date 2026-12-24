@@ -7772,4 +7772,10 @@ assert_equal "A C still" "$("$SHISH_SELF" -c 'f() { echo A; (f() { echo C; }; f)
 ## fixes/547: autotools "make distclean" removes the objects and archives of src/ and text/; checked by
 ## hand with an out-of-tree configure, not from this file
 
+## fixes/548: "help grep" says that -P is not supported
+assert_match "$("$SHISH_SELF" -c "help grep")" "*-P*not supported*" "help grep names the missing -P"
+
+## fixes/550: a "$((...))" nested in an expression is a number
+assert_equal "3 6 7" "$("$SHISH_SELF" -c 'echo $(($((1))+2)) $(($((1+2))*2)) $(($((2*3))+1))')" "nested arithmetic expansion"
+
 summary

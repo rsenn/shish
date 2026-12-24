@@ -1,0 +1,12 @@
+diff --git a/src/expand/expand_arith_expr.c b/src/expand/expand_arith_expr.c
+index d01569c2..c852bd1f 100644
+--- a/src/expand/expand_arith_expr.c
++++ b/src/expand/expand_arith_expr.c
+@@ -68,6 +68,7 @@ expand_arith_expr(union node* expr, int64* r) {
+     return 1;
+ 
+   switch(expr->id) {
++    case N_ARGARITH: /* "$((...))" inside an expression */
+     case N_ARGCMD: {
+       stralloc sa;
+       stralloc_init(&sa);
