@@ -7792,4 +7792,9 @@ rm -rf "$CPF"
 ## fixes/554: each harness_eval() call runs and drops its EXIT trap; only in the WASI reactor, whose
 ## policy gate blocks "trap", so it was checked by hand with the gate switched off
 
+## fixes/555: an EXIT trap set in a pipeline's last stage runs once, when the stage ends
+assert_equal "bye x" "$("$SHISH_SELF" -c 'true | { trap "echo bye" EXIT; :; }; echo x' | tr '\n' ' ' | sed 's/ $//')" "the stage's trap runs at its end"
+assert_equal "bye x" "$("$SHISH_SELF" -c 'true | { trap "echo bye" EXIT; exit 3; }; echo x' | tr '\n' ' ' | sed 's/ $//')" "an exit does not run it twice"
+assert_equal "bye x" "$("$SHISH_SELF" -c '(true | { trap "echo bye" EXIT; :; }); echo x' | tr '\n' ' ' | sed 's/ $//')" "nor is it lost inside a subshell"
+
 summary

@@ -776,19 +776,32 @@ eval_pipeline(struct eval* e, struct npipe* npipe) {
       {
         struct eval en;
         int exited = 0;
+#if BUILTIN_TRAP
+        void* traps_snap = trap_snapshot_save(); /* the stage's traps end with it */
+#endif
 
         eval_push(&en, E_ROOT);
         en.jump = 1;
         eval_tree(&en, node, 0);
 
-        /* "return"/"exit" end this stage only */
+        /* "return"/"exit" end this stage only, the EXIT trap has run then */
         if(EVAL_UNWINDING() && eval_pending.target == &en) {
           exited = eval_pending.kind == J_EXIT;
           sh->exitcode = eval_pending.value;
           eval_pending_clear();
+        } else if(en.destructor) {
+          sh->exitcode = en.destructor(sh->exitcode);
+
+          if(EVAL_UNWINDING()) {
+            sh->exitcode = eval_pending.value;
+            eval_pending_clear();
+          }
         }
 
         eval_pop(&en);
+#if BUILTIN_TRAP
+        trap_snapshot_restore(traps_snap);
+#endif
 
         if(exited && sh_async_exit)
           sh_raise_exit(sh->exitcode);
