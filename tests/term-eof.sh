@@ -50,10 +50,16 @@ os.write(fd, b'echo hi\n')
 after_cmd = drain(0.5)
 os.write(fd, b'\x04')
 after_eof = drain(0.5)
-try:
-    wpid, status = os.waitpid(pid, os.WNOHANG)
-except ChildProcessError:
-    wpid = pid
+# the pty closes while the shell is still on its way out: wait for it to finish
+wpid = 0
+end = time.time() + 5
+while wpid == 0 and time.time() < end:
+    try:
+        wpid, status = os.waitpid(pid, os.WNOHANG)
+    except ChildProcessError:
+        wpid = pid
+    if wpid == 0:
+        time.sleep(0.05)
 
 def clean(b):
     return re.sub(r'\x1b\[[?0-9;]*[A-Za-z]', '', b.decode('utf8', 'replace')).replace('\r', '')

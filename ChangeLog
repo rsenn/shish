@@ -1,4 +1,10 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/tree/tree_deserialize.c, src/ast/ast_node.c: a binary AST whose for or function node lacks its name is
+     rejected (it made "shparse -D" crash), and an N_ARGPARAM without a name no longer crashes ast_node().
+   * src/parse/parse_bquoted.c: the words inside backquotes carry the column and offset of the script, not of the
+     backquote text.
+   * tests/term-eof.sh: waits for the shell to exit (it closes the pty a moment before it is gone), 7 failures in 30 runs
+     before, none in 60 after.
    * src/sh/sh_loop.c, tests/term-interrupt.sh: Ctrl-C at an empty interactive prompt sets "$?" to 130.
    * premake4.lua, shish.pro removed. shish.sublime-project: build/ is left out of the folder listing.
 

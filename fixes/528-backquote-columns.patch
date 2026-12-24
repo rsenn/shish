@@ -1,0 +1,20 @@
+diff --git a/src/parse/parse_bquoted.c b/src/parse/parse_bquoted.c
+index 470852d7..80d7bd9d 100644
+--- a/src/parse/parse_bquoted.c
++++ b/src/parse/parse_bquoted.c
+@@ -103,6 +103,8 @@ parse_bquoted(struct parser* p) {
+     struct fd fd;
+     unsigned int line = source->position.line;
++    struct location start;
+ 
+     parse_skip(p);
++    start = source->position; /* where the text after the opening backquote begins */
+     stralloc_init(&raw);
+ 
+@@ -116,4 +118,6 @@ parse_bquoted(struct parser* p) {
+     source_buffer(&src, &fd, raw.s, raw.len);
+     src.position.line = line;
++    src.position.column = start.column;
++    src.position.offset = start.offset;
+     parse_init(&subp, p->quot == Q_DQUOTED ? P_NOALIAS : P_DEFAULT); /* "$(echo x)": no aliases */
+ 

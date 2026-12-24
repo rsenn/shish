@@ -102,8 +102,10 @@ parse_bquoted(struct parser* p) {
     struct source src;
     struct fd fd;
     unsigned int line = source->position.line;
+    struct location start;
 
     parse_skip(p);
+    start = source->position; /* where the text after the opening backquote begins */
     stralloc_init(&raw);
 
     if(parse_bquoted_raw(p, &raw, p->quot == Q_DQUOTED || (p->flags & P_HERE))) {
@@ -115,6 +117,8 @@ parse_bquoted(struct parser* p) {
 
     source_buffer(&src, &fd, raw.s, raw.len);
     src.position.line = line;
+    src.position.column = start.column;
+    src.position.offset = start.offset;
     parse_init(&subp, p->quot == Q_DQUOTED ? P_NOALIAS : P_DEFAULT); /* "$(echo x)": no aliases */
 
     cmds = parse_compound_list(&subp, T_EOF);

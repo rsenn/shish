@@ -305,5 +305,18 @@ printf 'echo a; )\n' >"$W/err.sh"
 "$SHPARSE" "$W/err.sh" >/dev/null 2>&1
 assert_equal 1 "$?" "shparse fails on a syntax error"
 
+## fixes/527: a node that lacks a required string is a bad blob, not a crash in the reader
+printf 'for i in a; do :; done\n' | "$SHPARSE" -S >"$W/c.ast"
+assert_equal " 18" "$(od -An -tx1 -j 26 -N 1 "$W/c.ast")" "the for node's head is where the test expects it"
+printf '\020' | dd of="$W/c.ast" bs=1 seek=26 conv=notrunc 2>/dev/null
+"$SHPARSE" -D "$W/c.ast" >"$W/c.out" 2>/dev/null
+assert_equal "1" "$?" "shparse -D rejects a for node without its variable name"
+assert_equal "0" "$(wc -c <"$W/c.out" | tr -d ' ')" "and prints nothing"
+
+## fixes/528: a word inside backquotes has the column of the script, not of the backquote text
+printf 'echo a `echo bb` c\n' >"$W/bq.sh"
+LOCS=$("$SHPARSE" -r loc "$W/bq.sh" | grep -o 'bq.sh:[0-9]*:[0-9]*' | tr '\n' ' ')
+assert_equal "bq.sh:1:1 bq.sh:1:6 bq.sh:1:9 bq.sh:1:14 bq.sh:1:18 " "$LOCS" "the words inside backquotes are at their script columns"
+
 rm -rf "$W"
 summary

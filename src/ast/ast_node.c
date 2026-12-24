@@ -131,7 +131,7 @@ ast_node(struct ast* a, union node* n) {
       if((n->nargparam.flag & S_SPECIAL) == S_ARG)
         json_kuint(j, "numb", n->nargparam.numb);
 
-      ast_pos(a, &n->nargparam.loc, str_len(n->nargparam.name));
+      ast_pos(a, &n->nargparam.loc, n->nargparam.name ? str_len(n->nargparam.name) : 0);
       break;
 
     case N_ARGCMD:

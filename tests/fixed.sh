@@ -7700,4 +7700,7 @@ assert_equal "hi" "$("$SHISH_SELF" -c 'f() { echo hi; }; f')" "a function defini
 
 ## fixes/526 (Ctrl-C at an empty prompt leaves $? at 130) needs a pty: tests/term-interrupt.sh
 
+## fixes/527 (corrupt binary AST) and fixes/528 (backquote columns) need shparse: tests/binary-ast.sh
+## fixes/529 is the test tests/term-eof.sh itself.
+
 summary

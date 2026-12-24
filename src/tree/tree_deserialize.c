@@ -306,6 +306,10 @@ read_node(serialization* ser) {
           return NULL;
 
         n->nfor.varn = (char*)sv.str;
+      } else {
+        /* a "for" always names its variable */
+        ser->err = TREE_SER_ERR_KIND;
+        return NULL;
       }
 
       if(flags & FLAG_LOC && !location(ser, &n->nfor.loc))
@@ -373,6 +377,10 @@ read_node(serialization* ser) {
           return NULL;
 
         n->nfunc.name = (char*)sv.str;
+      } else {
+        /* a function always has a name */
+        ser->err = TREE_SER_ERR_KIND;
+        return NULL;
       }
 
       in_place = &n->nfunc.body;
