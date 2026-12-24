@@ -16,10 +16,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
   src/libshell.a ("ar: bad value", ".libdep Error 1"). Cause unknown: the
   subdirectory recursion is serial, so two directories do not run `ar` at once. [T14, diagnosis]
 
-- harness-run-exit-trap-per-call: `harness_eval("trap 'echo bye' EXIT; echo hi")` prints only hi, and the
-  trap stays set for the instance's life (default policy denies `trap`; allowlist mode shows it).
-  Cause: harness_eval() never calls the root frame's destructor nor restores traps. [T15, untested]
-
 - cosmopolitan-cp-fifo: fixed with mkfifo(), verified natively only. Run `cp -R` on a fifo in a Cosmopolitan
   build, then delete this. (That build hung 2026-12-24: cosmocc's fixupobj was started through Wine.)
 

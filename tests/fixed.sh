@@ -7789,4 +7789,7 @@ mkdir "$CPF/a" && mkfifo "$CPF/a/p"
 [ -p "$CPF/b/p" ]; assert_equal "0" "$?" "the copy is a fifo"
 rm -rf "$CPF"
 
+## fixes/554: each harness_eval() call runs and drops its EXIT trap; only in the WASI reactor, whose
+## policy gate blocks "trap", so it was checked by hand with the gate switched off
+
 summary

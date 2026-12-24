@@ -1,4 +1,7 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/harness/harness_eval.c: each call runs its EXIT trap when it ends and drops the traps it set.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/builtin/core/builtin_cp.c: cp -R makes a fifo with mkfifo(), which Cosmopolitan has; mknod() it has not.
 
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>

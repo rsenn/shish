@@ -11,6 +11,10 @@
 #include "../source.h"
 #include "../../lib/buffer.h"
 #include "../../lib/stralloc.h"
+#include "builtin_config.h"
+#if BUILTIN_TRAP
+#include "../trap.h"
+#endif
 
 /* run one script in the persistent shell: check it, neutralise what the gate blocks (each blocked
  * command becomes ":"), run the result. Variables, functions and the cwd stay for the next call;
@@ -31,6 +35,9 @@ harness_eval(const char* script, size_t script_len, const char* policy, size_t p
   union node* list;
   stralloc reasons, text;
   int mode, blocked, status;
+#if BUILTIN_TRAP
+  void* traps_snap;
+#endif
 
   harness_begin();
 
@@ -64,6 +71,10 @@ harness_eval(const char* script, size_t script_len, const char* policy, size_t p
   source_buffer(&src, &fd, script, script_len);
   parse_exit_hook = sh_raise_exit;
 
+#if BUILTIN_TRAP
+  traps_snap = trap_snapshot_save(); /* a trap set by a call ends with it */
+#endif
+
   eval_push(&e, E_ROOT);
   e.jump = 1;
 
@@ -75,7 +86,21 @@ harness_eval(const char* script, size_t script_len, const char* policy, size_t p
     eval_pending_clear();
   }
 
+#if BUILTIN_TRAP
+  /* the call ends here, so does its EXIT trap; sh_loop()'s frames are gone by now */
+  trap_exit(e.exitcode);
+
+  if(EVAL_UNWINDING()) {
+    e.exitcode = (short)eval_pending.value;
+    eval_pending_clear();
+  }
+#endif
+
   status = eval_pop(&e);
+
+#if BUILTIN_TRAP
+  trap_snapshot_restore(traps_snap);
+#endif
   sh->exitcode = status;
   parse_exit_hook = shutil_exit_hook;
   source_popfd(&fd);
