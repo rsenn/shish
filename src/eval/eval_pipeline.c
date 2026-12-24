@@ -90,7 +90,8 @@ pipeline_filter_builtin(const char* name) {
     return NULL;
 #endif
 
-  if(!b || !b->filter || !b->filter->ops)
+  /* "set -x" traces a stage as it is evaluated, which a chained one never is */
+  if(!b || !b->filter || !b->filter->ops || sh->opts.xtrace)
     return NULL;
 
   for(fn = functions ? &functions->nfunc : NULL; fn; fn = fn->next)

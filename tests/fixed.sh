@@ -7734,4 +7734,7 @@ rm -rf "$TT"
 assert_equal "a b" "$("$SHISH_SELF" -c 'echo {a,b} | cat')" "brace expansion in a chained stage"
 assert_equal "$HOME" "$("$SHISH_SELF" -c 'echo ~ | cat')" "tilde expansion in a chained stage"
 
+## fixes/533: "set -x" traces every stage of a pipeline
+assert_match "$("$SHISH_SELF" -xc 'echo b | cat' 2>&1)" "*+ echo b*" "the first stage is traced"
+
 summary

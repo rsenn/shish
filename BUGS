@@ -119,3 +119,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 
 - posix-suite-intentional-deviations: simple-p.tst:172 (`PATH=; echo x` runs the builtin) and
   option-p.tst:121 (`hash` under `set -h` lists no cat path) fail on purpose, see doc/builtins.md.
+
+- set-x-same-line-has-no-effect: `shish -c 'set -x; echo a'` traces nothing (bash: "+ echo a"); it
+  takes effect only from the next line, because eval_push() reads the option once per tree.
