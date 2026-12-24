@@ -97,8 +97,8 @@ check '(read x <>fifo; echo after)'
 
 # with a trap, a blocking redirection runs it and keeps waiting
 mkfifo lonely
-OUT=$("$PY" driver.py "$SELF" 'trap "echo trapped" INT; : <lonely; echo after' 2>&1)
-assert_match "$OUT" "*trapped*" "Ctrl-C on a blocking redirection runs the INT trap"
+OUT=$("$PY" driver.py "$SELF" 'trap "echo trapped >caught" INT; : <lonely; echo after' 2>&1)
+assert_equal "trapped" "$(cat caught 2>/dev/null)" "Ctrl-C on a blocking redirection runs the INT trap"
 assert_nomatch "$OUT" "*
 after
 *" "and the redirection keeps waiting"
