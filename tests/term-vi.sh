@@ -75,6 +75,20 @@ assert_equal "ok" "$(vi 'garbage\x15echo ok')" "Ctrl-u deletes everything before
 assert_equal "Z" "$(vi 'echo ab cd\x1b0wdg_AZ\x1b')" "dg_ deletes up to the last non-blank"
 assert_equal "a cd" "$(vi 'echo ab cd\x1b$gex')" "ge goes to the end of the previous word"
 
+## history: / ? n N G #
+hist() {
+  rm -f "$TESTDIR"/.[a-z]*
+  vi "echo alpha\necho beta\necho gamma\n$1"
+}
+
+assert_equal "alpha" "$(hist '\x1b/alp\n')" "/pat finds an older line"
+assert_equal "beta" "$(hist '\x1b/a\nnn?a\n')" "?pat searches back towards the newest"
+assert_equal "alpha" "$(hist '\x1b/a\nnnNn')" "n repeats the search and N reverses it"
+assert_equal "beta" "$(hist '\x1b/^echo b\n')" "^ anchors the pattern"
+assert_equal "alpha" "$(hist '\x1bG')" "G goes to the oldest entry"
+assert_equal "beta" "$(hist '\x1b2G')" "2G goes to entry 2"
+assert_equal "gamma" "$(hist 'echo no\x1b#\n\x1bkk')" "# enters the line as a comment, running nothing"
+
 cd /
 rm -rf "$TESTDIR"
 summary

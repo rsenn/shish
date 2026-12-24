@@ -57,6 +57,61 @@ term_search_find(const stralloc* query, unsigned int from, stralloc* out) {
   return 0;
 }
 
+/* puts entry <k> on the edit line, the cursor at its start */
+static void
+term_search_goto(unsigned int k) {
+  if(history_cursor == 0) {
+    stralloc_free(&history_pending);
+    stralloc_init(&history_pending);
+    stralloc_copy(&history_pending, &term_cmdline);
+  }
+
+  history_cursor = k;
+  history_show(k);
+  term_left(term_pos);
+}
+
+/* reads "/pattern<CR>" into <pat>, shown in place of the line; 0: cancelled */
+static int
+term_search_prompt(char key, stralloc* pat) {
+  char c;
+
+  for(;;) {
+    term_erase();
+    buffer_put(term_output, &key, 1);
+    buffer_put(term_output, pat->s, pat->len);
+    buffer_flush(term_output);
+
+    if(buffer_getc(&term_input, &c) <= 0 || c == 3 || c == 7 || c == '\033')
+      return 0;
+
+    if(c == '\n' || c == '\r')
+      return 1;
+
+    if(c == 127 || c == '\b') {
+      if(!pat->len)
+        return 0;
+
+      pat->len--;
+    } else if((unsigned char)c >= ' ') {
+      stralloc_catb(pat, &c, 1);
+    }
+  }
+}
+
+/* "^foo" matches the start of a line only */
+static int
+term_search_match(const stralloc* line, const stralloc* pat) {
+  stralloc rest = *pat;
+
+  if(!pat->len || pat->s[0] != '^')
+    return term_search_contains(line, pat);
+
+  rest.s++;
+  rest.len--;
+  return line->len >= rest.len && !byte_diff(line->s, rest.len, rest.s);
+}
+
 /* (reverse-i-search)`query': line */
 static void
 term_search_show(const stralloc* query, const stralloc* line, int failed) {
@@ -68,6 +123,89 @@ term_search_show(const stralloc* query, const stralloc* line, int failed) {
   buffer_flush(term_output);
 }
 #endif
+
+/* the vi mode history commands.
+ *
+ *   char           key  '/' older, '?' newer match of a pattern read here
+ *                       'n' repeat that search, 'N' the other way
+ *                       'G' entry <n> as "history" numbers them, 0: the oldest
+ *   unsigned long  n    the count
+ * ----------------------------------------------------------------------- */
+void
+term_vi_history(char key, unsigned long n) {
+#if !WINDOWS_NATIVE
+  static stralloc pattern;
+  static char last;
+  stralloc line;
+  unsigned int k;
+
+  stralloc_init(&line);
+
+  if(key == 'G') {
+    const char* s;
+    size_t len, pos = 0;
+    unsigned long total = history_session_count;
+
+    while(history_file_next(&pos, &s, &len))
+      total++;
+
+    if(!n)
+      n = 1;
+
+    if(n <= total)
+      term_search_goto(total - n + 1);
+
+    return;
+  }
+
+  if(key == '/' || key == '?') {
+    stralloc pat;
+    int ok;
+
+    stralloc_init(&pat);
+
+    if((ok = term_search_prompt(key, &pat))) {
+      /* an empty pattern repeats the previous one */
+      if(pat.len) {
+        stralloc_copy(&pattern, &pat);
+        last = key;
+      }
+    }
+
+    stralloc_free(&pat);
+    term_erase();
+    term_complete_redraw();
+
+    if(!ok)
+      return;
+  }
+
+  if(!last || !pattern.len)
+    return;
+
+  if(key == 'n')
+    key = last;
+  else if(key == 'N')
+    key = last == '/' ? '?' : '/';
+
+  for(k = history_cursor;;) {
+    if(key == '/')
+      k++;
+    else if(k)
+      k--;
+
+    if(!k || !term_search_entry(k, &line))
+      break;
+
+    if(term_search_match(&line, &pattern)) {
+      term_search_goto(k);
+      break;
+    }
+  }
+
+  stralloc_free(&line);
+#endif
+}
 
 /* incremental reverse history search (control-r).
  *

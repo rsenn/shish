@@ -82,11 +82,13 @@ void term_complete_redraw(void);
 
 #if BUILTIN_HISTORY && !defined(NO_LINE_EDITING)
 void term_search(void);
+void term_vi_history(char key, unsigned long n); /* vi mode: / ? n N G */
 #else
 #define term_search() ((void)0)
+#define term_vi_history(key, n) ((void)0)
 #endif
 void term_vi_reset(void); /* a new line is read: no undo yet */
 int term_vi_escape(void);
-void term_vimode(char c);
+int term_vimode(char c); /* 1: run the line now */
 
 #endif /* TERM_H */

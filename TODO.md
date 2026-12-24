@@ -1538,7 +1538,7 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
 **Missing, roughly by how often they are used at a shell prompt**
 
 - [ ] **Undo and repeat:** done `u` (again: redo), `U`, `.` (changes that stay in command mode; not a repeated insert such as `cwx<ESC>`); missing: `Ctrl-r` redo as its own key.
-- [ ] **History:** `G` / `[n]G` (go to entry n), `n` / `N` (repeat the last search), `?` (forward search; `/` today calls the emacs-style `Ctrl-R` incremental search, not a vi `/pattern<CR>` prompt), `+` / `-` (like `j` / `k`), `#` (comment the line out and enter it).
+- [x] **History:** `[n]G`, `/pattern<CR>`, `?pattern<CR>` (substring, `^` anchors), `n` / `N`, `+` / `-`, `#`.
 - [ ] **Editor hand-off:** `v` (open the line in `$VISUAL` / `$EDITOR`; POSIX requires it).
 - [ ] **Motions:** done `|`, `%`, `_`, `-` / `+`, `g_`, `ge` / `gE`; missing: `H` / `L` / `M`, `{` / `}` / `(` / `)` (multi-line entries only).
 - [ ] **Operators:** done `~`; missing: `g~` / `gu` / `gU`, `J` (join), `!`, `=`, `gq`.

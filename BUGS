@@ -122,3 +122,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 
 - set-x-same-line-has-no-effect: `shish -c 'set -x; echo a'` traces nothing (bash: "+ echo a"); it
   takes effect only from the next line, because eval_push() reads the option once per tree.
+
+- interactive-comment-line: typing "# x" at the prompt shows "> " (bash: "$ ") and the line never
+  reaches the history; sh_loop() takes it as part of the next command.

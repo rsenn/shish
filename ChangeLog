@@ -1,4 +1,8 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/term/term_search.c, term_vimode.c, term_read.c: vi mode [n]G, /pattern, ?pattern, n, N and #. "/" reads a
+     pattern now; Ctrl-R is still the incremental search. BUGS: interactive-comment-line.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/builtin/builtin_eager.c (new), builtin_table.c, src/eval/eval_pipeline.c: the read-only forms of set,
      alias and pwd are chained producers: set | grep X forks 0 times. Text +1.2 KB (size, x86_64 Release).
 

@@ -152,8 +152,10 @@ term_read(int fd, void* vbuf, size_t len, void* arg) {
 
     /* vi command mode: printable keys are commands, control keys stay */
     if(term_vi_cmd && c >= 32 && c != 127) {
-      term_vimode(c);
-      continue;
+      if(!term_vimode(c))
+        continue;
+
+      c = '\n';
     }
 
     switch(c) {

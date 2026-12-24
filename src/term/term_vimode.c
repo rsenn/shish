@@ -19,7 +19,9 @@
  *   [n]x X D C s S r<c> ~ p P           single-key edits
  *   [n]i a I A                          insert mode, the text repeated n times
  *   u U .                               undo (again: redo), restore the line, repeat the change
- *   k j - + /                           history up, down, search
+ *   k j - + [n]G                        history up, down, to entry n
+ *   /pat ?pat n N                       search older, newer; repeat, reverse
+ *   #                                   comment the line out and enter it
  *
  * $KEYTIMEOUT is how many milliseconds a lone ESC waits for a following key (50).
  * ----------------------------------------------------------------------- */
@@ -35,6 +37,7 @@ static int vi_nrec, vi_nlast, vi_overflow; /* vi_nlast 0: nothing to repeat */
 static const char* vi_rp;                  /* keys "." feeds back */
 static int vi_rn, vi_replay;
 static int vi_dirty;   /* the running command changed the line */
+static int vi_enter;   /* the running command ends the line */
 static int vi_nosnap;  /* vi_set() leaves vi_undo alone */
 static int vi_undo_ok; /* vi_undo holds this line's earlier state */
 static unsigned long vi_icnt, vi_istart;   /* [n]i: repeat count and where the typed text starts */
@@ -639,7 +642,23 @@ vi_cmd(char c) {
     case '-': history_prev(); break;
     case 'j':
     case '+': history_next(); break;
-    case '/': term_search(); break;
+    case '/':
+    case '?':
+    case 'n':
+    case 'N': term_vi_history(c, 0); break;
+    case 'G': term_vi_history(c, n1); break;
+    case '#': {
+      stralloc n;
+
+      stralloc_init(&n);
+      stralloc_catb(&n, "#", 1);
+      stralloc_catb(&n, term_cmdline.s, len);
+      vi_set(&n, 0);
+      history_add(n.s, n.len); /* sh_loop() records no line without a command */
+      stralloc_free(&n);
+      vi_enter = 1;
+      break;
+    }
   }
 }
 
@@ -649,9 +668,9 @@ term_vi_reset(void) {
   vi_undo_ok = 0;
 }
 
-void
+int
 term_vimode(char c) {
-  vi_dirty = 0;
+  vi_dirty = vi_enter = 0;
   vi_icnt = 0;
 
   if(!vi_replay) {
@@ -667,4 +686,6 @@ term_vimode(char c) {
     byte_copy(vi_last, (size_t)vi_nrec, vi_rec);
     vi_nlast = vi_nrec;
   }
+
+  return vi_enter;
 }
