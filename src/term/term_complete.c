@@ -5,6 +5,7 @@
 #include "../var.h"
 #include "../expand.h"
 #include "../../lib/str.h"
+#include "../../lib/byte.h"
 #include "../../lib/alloc.h"
 #include "../../lib/arena.h"
 #include "../../lib/dirlist.h"
@@ -265,6 +266,119 @@ term_complete_put(char c, char quote) {
   term_insertc(c);
 }
 
+/* the command word of the simple command the cursor is in, and how many words follow it before the
+ * word being completed: "cd x|" -> "cd", 0; "for v i|" -> "for", 1. Leaders ("if", "{", "!" ...) are
+ * skipped. Returns 0 when the word at 'start' is itself the command word.
+ *
+ *   unsigned long  start  index of the word under the cursor
+ *   stralloc*      name   the command word
+ *   unsigned*      nargs  words between the command word and 'start'
+ * ----------------------------------------------------------------------- */
+static int
+term_complete_cmdname(unsigned long start, stralloc* name, unsigned int* nargs) {
+  const char* s = term_cmdline.s;
+  unsigned long i = 0, seg = 0, b, e;
+  unsigned int k;
+  char q = 0;
+
+  /* the segment after the last ; & | ( or ` outside quotes */
+  for(; i < start; i++) {
+    if(q) {
+      if(s[i] == q)
+        q = 0;
+    } else if(s[i] == '\'' || s[i] == '"') {
+      q = s[i];
+    } else if(s[i] == '\\') {
+      i++;
+    } else if(s[i] == ';' || s[i] == '&' || s[i] == '|' || s[i] == '(' || s[i] == '`') {
+      seg = i + 1;
+    }
+  }
+
+  for(i = seg;;) {
+    while(i < start && (s[i] == ' ' || s[i] == '\t'))
+      i++;
+
+    if(i >= start)
+      return 0;
+
+    for(b = i; i < start && s[i] != ' ' && s[i] != '\t'; i++)
+      ;
+
+    e = i;
+
+    for(k = 0; term_complete_leaders[k]; k++)
+      if(str_len(term_complete_leaders[k]) == e - b && !str_diffn(term_complete_leaders[k], &s[b], e - b))
+        break;
+
+    if(term_complete_leaders[k])
+      continue;
+
+    stralloc_copyb(name, &s[b], e - b);
+    stralloc_nul(name);
+    *nargs = 0;
+
+    for(;;) {
+      while(i < start && (s[i] == ' ' || s[i] == '\t'))
+        i++;
+
+      if(i >= start)
+        return 1;
+
+      (*nargs)++;
+
+      while(i < start && s[i] != ' ' && s[i] != '\t')
+        i++;
+    }
+  }
+}
+
+/* adds the names of all shell variables */
+static void
+term_complete_vars(arena* a, const stralloc* base, stralloc* common, char*** names, unsigned int* nmatch, unsigned int* nalloc) {
+  struct var* v;
+
+  for(v = var_list; v; v = v->gnext) {
+    char* n;
+
+    if(v->len < base->len || str_diffn(v->s, base->s, base->len))
+      continue;
+
+    n = arena_alloc(a, v->len + 1, 1);
+    byte_copy(n, v->len, v->s);
+    n[v->len] = '\0';
+    term_complete_add(n, base, common, names, nmatch, nalloc);
+  }
+}
+
+/* adds the entries of the $PATH directories */
+static void
+term_complete_path(arena* a, const stralloc* base, stralloc* common, char*** names, unsigned int* nmatch, unsigned int* nalloc) {
+  const char* p = var_value("PATH", NULL);
+  struct dirlist dl;
+  const char* rec;
+  char dir[1024];
+
+  while(p && *p) {
+    size_t n = str_chr(p, ':');
+
+    if(n && n < sizeof(dir)) {
+      byte_copy(dir, n, p);
+      dir[n] = '\0';
+      dl = dirlist_read(a, dir, DIRLIST_NOHIDDEN);
+
+      if(dl.s)
+        dirlist_foreach(rec, dl)
+          term_complete_add(dirlist_name(rec), base, common, names, nmatch, nalloc);
+    }
+
+    p += n;
+
+    if(*p)
+      p++;
+  }
+}
+
 /* minimal filename tab-completion; in command position (first word of a
  * simple command) also completes reserved words, builtins and functions.
  *
@@ -293,11 +407,15 @@ term_complete(void) {
   unsigned int nmatch = 0;
   char** names = NULL;
   unsigned int nalloc = 0;
-  unsigned int nfile;
+  unsigned int nfile, nargs = 0;
+  int hascmd, varmode = 0, dirsonly = 0, nofiles = 0, braced = 0;
+  stralloc cmd;
 
   stralloc_init(&cooked);
   term_complete_word(&start, &cooked, &quote);
   stralloc_nul(&cooked);
+  stralloc_init(&cmd);
+  hascmd = term_complete_cmdname(start, &cmd, &nargs);
 
   word = cooked.s;
   wlen = cooked.len;
@@ -311,6 +429,20 @@ term_complete(void) {
   dlen = slash ? (unsigned long)(slash - word) + 1 : 0;
   bstart = slash ? slash + 1 : word;
   blen = wlen - dlen;
+
+  /* what the word is for: a variable ("$HO", "${HO", "unset HO"), a directory ("cd d"), the "in" of a for or case */
+  if(!slash && quote != '\'' && wlen && word[0] == '$') {
+    varmode = 1;
+    braced = wlen > 1 && word[1] == '{';
+    bstart = word + 1 + braced;
+    blen = wlen - 1 - braced;
+  } else if(!slash && hascmd && (!str_diff(cmd.s, "unset") || !str_diff(cmd.s, "export") || !str_diff(cmd.s, "readonly"))) {
+    varmode = 1;
+  } else if(hascmd && (!str_diff(cmd.s, "cd") || !str_diff(cmd.s, "pushd"))) {
+    dirsonly = 1;
+  } else if(hascmd && nargs == 1 && (!str_diff(cmd.s, "for") || !str_diff(cmd.s, "case"))) {
+    nofiles = 1;
+  }
 
   stralloc_init(&dir);
   stralloc_init(&base);
@@ -355,18 +487,47 @@ term_complete(void) {
 
   /* only offer dotfiles once the user has actually typed a leading
      "." -- same convention every other shell's completion uses */
-  dl = dirlist_read(&names_a, realdir.s, base.len ? DIRLIST_DOTS : DIRLIST_NOHIDDEN);
+  if(varmode) {
+    term_complete_vars(&names_a, &base, &common, &names, &nmatch, &nalloc);
+    dl.s = NULL;
+  } else if(nofiles) {
+    term_complete_add("in", &base, &common, &names, &nmatch, &nalloc);
+    dl.s = NULL;
+  } else {
+    dl = dirlist_read(&names_a, realdir.s, base.len ? DIRLIST_DOTS : DIRLIST_NOHIDDEN);
+  }
 
   if(dl.s)
-    dirlist_foreach(rec, dl)
-      term_complete_add(dirlist_name(rec), &base, &common, &names, &nmatch, &nalloc);
+    dirlist_foreach(rec, dl) {
+      /* "cd": directories only (a link or an unknown type is looked at) */
+      if(dirsonly && dirlist_type(rec) != DL_DIR) {
+        struct stat st;
+        stralloc path;
+        int isdir = 0;
 
-  nfile = nmatch;
+        if(dirlist_type(rec) == DL_LNK || dirlist_type(rec) == DL_UNKNOWN) {
+          stralloc_init(&path);
+          stralloc_cat(&path, &realdir);
+          stralloc_catb(&path, "/", 1);
+          stralloc_cats(&path, dirlist_name(rec));
+          stralloc_nul(&path);
+          isdir = stat(path.s, &st) == 0 && S_ISDIR(st.st_mode);
+          stralloc_free(&path);
+        }
+
+        if(!isdir)
+          continue;
+      }
+
+      term_complete_add(dirlist_name(rec), &base, &common, &names, &nmatch, &nalloc);
+    }
+
+  nfile = varmode ? 0 : nmatch;
 
   /* first word of a command, and something typed: also offer the
      reserved words, builtins and functions (not for a bare TAB, which
      would list every one of them) */
-  if(!dlen && base.len && term_complete_is_command(start)) {
+  if(!dlen && !varmode && base.len && term_complete_is_command(start)) {
     union node* f;
     struct builtin_cmd* b;
 
@@ -378,6 +539,8 @@ term_complete(void) {
 
     for(f = functions; f; f = f->next)
       term_complete_add(f->nfunc.name, &base, &common, &names, &nmatch, &nalloc);
+
+    term_complete_path(&names_a, &base, &common, &names, &nmatch, &nalloc);
   }
 
   if(nmatch && common.len > base.len)
@@ -385,6 +548,9 @@ term_complete(void) {
       term_complete_put(common.s[i], quote);
 
   if(nmatch == 1 && !nfile) {
+    if(varmode && braced)
+      term_insertc('}');
+
     term_insertc(' ');
   } else if(nmatch == 1) {
     struct stat st;
@@ -424,6 +590,7 @@ term_complete(void) {
   arena_free(&names_a);
 
   stralloc_free(&cooked);
+  stralloc_free(&cmd);
   stralloc_free(&dir);
   stralloc_free(&base);
   stralloc_free(&common);

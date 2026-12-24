@@ -1,4 +1,9 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/term/term_complete.c: tab completion knows the command word: it completes from $PATH, offers only
+     directories after cd and pushd, completes variable names after $, ${ and for unset, export and readonly, and
+     "in" after "for NAME" and "case WORD". tests/term-complete.sh runs with PATH=/usr/bin:/bin.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/archive/arc_add_step.c, src/builtin/filter/builtin_tar.c: tar stores a hard link as a link
      (--hard-dereference stores a file), archives operands and the -T list, follows "-C" lines in it, takes
      "-T -"/"-X -" with -f FILE, and writes a pax name that is not UTF-8 (fixes/540).

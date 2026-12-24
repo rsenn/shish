@@ -34,6 +34,7 @@ chunks = [c.encode().decode('unicode_escape').encode('latin1') for c in sys.argv
 pid, fd = pty.fork()
 if pid == 0:
     os.environ['TERM'] = 'xterm'
+    os.environ['PATH'] = '/usr/bin:/bin'  # the command word also completes from PATH
     os.execv(shish, [shish, '-i'])
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
 out = b''
@@ -66,8 +67,8 @@ assert_match "$OUT" "*echo hi*" "a unique builtin prefix completes at the first 
 OUT=$(complete 'cas' '\t' '\x03')
 assert_match "$OUT" "*case *" "a construct keyword completes (cas<TAB> -> case )"
 
-OUT=$(complete 'unt' '\t' '\x03')
-assert_match "$OUT" "*until *" "unt<TAB> -> until"
+OUT=$(complete 'unti' '\t' '\x03')
+assert_match "$OUT" "*until *" "unti<TAB> -> until"
 
 OUT=$(complete 'myfunc() { echo called; }\n' 'myfu' '\t' '\n')
 assert_match "$OUT" "*myfunc *called*" "a defined function name completes and runs"
@@ -124,6 +125,30 @@ assert_match "$OUT" '*echo qw\\ file *qw file*' "inserted blanks are backslash-e
 
 OUT=$(complete "echo 'qs" '\t' '\n')
 assert_match "$OUT" "*echo 'qs'\\\\''file' *qs'file*" "a quote inside single quotes is written as '\\''"
+
+## $PATH commands, directories for cd, variable names, the "in" of a for
+mkdir bin
+printf '#!/bin/sh\necho pathcmd-ran\n' > bin/zzqexec_cmd
+chmod +x bin/zzqexec_cmd
+
+OUT=$(complete "PATH=$TESTDIR/bin:\$PATH\n" 'zzqex' '\t' '\n')
+assert_match "$OUT" "*zzqexec_cmd *pathcmd-ran*" "a command word completes from \$PATH"
+
+OUT=$(complete 'cd cf_' '\t' '\x03')
+assert_match "$OUT" "*cf_dir*cf_link*" "cd offers directories (and links to them)"
+assert_nomatch "$OUT" "*cf_alpha*" "cd does not offer plain files"
+
+OUT=$(complete 'echo $HOM' '\t' '\x03')
+assert_match "$OUT" '*echo $HOME *' 'a $NAME completes from the variables'
+
+OUT=$(complete 'echo ${HOM' '\t' '\x03')
+assert_match "$OUT" '*echo ${HOME} *' 'a ${NAME completes and closes the brace'
+
+OUT=$(complete 'for x i' '\t' '\x03')
+assert_match "$OUT" '*for x in *' "the word after for NAME completes to in"
+
+OUT=$(complete 'unset HOM' '\t' '\x03')
+assert_match "$OUT" '*unset HOME *' "unset completes variable names"
 
 cd / && rm -rf "$TESTDIR"
 
