@@ -7746,4 +7746,11 @@ assert_equal "1" "$("$SHISH_SELF" -c '(eval "cat <"; echo no); echo $?' 2>/dev/n
 assert_equal "1" "$("$SHISH_SELF" -c 'echo "$((1 +))"; echo no' 2>/dev/null; echo $?)" "a missing right operand ends the shell"
 assert_equal "7 9 2" "$("$SHISH_SELF" -c 'echo $((1+2*3)) $(( (1+2)*3 )) $((1?2:3))')" "complete expressions still work"
 
+## fixes/542: a chained sed hands out each cycle's output, so it ends when its reader does
+assert_equal "5" "$(timeout 10 "$SHISH_SELF" -c 'cat /dev/urandom | sed s/a/b/ | head -c 5 | wc -c' | tr -d ' ')" "sed on endless input stops with its reader"
+assert_equal "1
+2" "$("$SHISH_SELF" -c 'printf "1\n2\n3\n" | sed 2q | cat')" "sed q ends a chain"
+assert_equal "1
+3" "$("$SHISH_SELF" -c 'set -o pipefail; printf "1\n" | sed "q 3" | cat; echo $?')" "the q status reaches pipefail"
+
 summary

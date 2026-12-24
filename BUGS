@@ -19,10 +19,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
   Cause: fdtable_open_impl() does not retry after EINTR; the trap must run with that fd not marked pending,
   or the trap's own commands open it and block. Solution tested. [T11]
 
-- sed-chain-never-ends: `cat /dev/urandom | sed s/a/b/ | head -c 5 >out` never ends.
-  Cause: in a chain sed_step() (builtin_sed.c) calls sed_run(), which reads all input first.
-  Solution (tested): sed_next() in text/sed/sed_cycle.c, one cycle per step. TODO.md section 19, step 1. [T1]
-
 - pipeline-last-stage-jumps: return/exit/continue in a pipeline's last stage act on the caller, and a forked
   stage loses its status:
       f() { true | return 7; echo $?; }; f         # 0 (bash: 7)

@@ -52,7 +52,7 @@ struct sed_ctx {
   struct filter_in in;
   stralloc script, out; /* out: the result, when there is no sink (a chain) */
   unsigned flags;
-  unsigned have_script : 1, autoprint_off : 1, ran : 1, sent : 1, inplace : 1, separate : 1, follow : 1;
+  unsigned have_script : 1, autoprint_off : 1, ran : 1, ended : 1, inplace : 1, separate : 1, follow : 1;
   const char* suffix; /* -i: backup suffix, NULL: no backup */
   int exit_status, ret;
   struct sed* prog;
@@ -226,9 +226,8 @@ sed_open_wfiles(struct sed_ctx* c) {
   }
 }
 
-/* runs the script to completion on the first call (sed's control flow is not
- * resumable). With a sink the result went straight there; in a chain it is
- * handed out as one unit. */
+/* runs cycles until there is output to hand out. With a sink the result goes
+ * straight there and the first call runs the script to its end. */
 static int
 sed_step(void* arg, const char** unit, size_t* len) {
   struct sed_ctx* c = arg;
@@ -236,13 +235,16 @@ sed_step(void* arg, const char** unit, size_t* len) {
   if(!c->ran) {
     c->ran = 1;
     sed_open_wfiles(c);
-    sed_run(c->st, &c->exit_status);
   }
 
-  if(c->sent || !c->out.len)
+  c->out.len = 0;
+
+  while(!c->ended && !c->out.len)
+    c->ended = !sed_next(c->st, &c->exit_status);
+
+  if(!c->out.len)
     return 0;
 
-  c->sent = 1;
   *unit = c->out.s;
   *len = c->out.len;
   return 1;

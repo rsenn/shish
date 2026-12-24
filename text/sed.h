@@ -96,6 +96,9 @@ void sed_state_free(struct sed_state* st);
  * none given, 0 if the script never quit explicitly). */
 void sed_run(struct sed_state* st, int* exit_status);
 
+/* sed_next: one cycle of sed_run; 0 when there is no more work, with *exit_status set */
+int sed_next(struct sed_state* st, int* exit_status);
+
 #ifdef __cplusplus
 }
 #endif

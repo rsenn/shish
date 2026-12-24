@@ -439,23 +439,29 @@ end_cycle:
   return st->quit;
 }
 
-void
-sed_run(struct sed_state* st, int* exit_status) {
+/* one cycle: returns 1 to go on, or 0 at the end of input or a quit, with *exit_status set */
+int
+sed_next(struct sed_state* st, int* exit_status) {
   int had_nl, is_last;
 
-  for(;;) {
-    if(!fetch_line(st, &st->pattern, &had_nl, &is_last))
-      break;
-
+  if(!st->quit && fetch_line(st, &st->pattern, &had_nl, &is_last)) {
     st->lineno++;
     st->cur_had_nl = had_nl;
     st->cur_is_last = is_last;
     st->tflag = 0;
 
-    if(run_one_cycle(st))
-      break;
+    if(!run_one_cycle(st))
+      return 1;
   }
 
   if(exit_status)
     *exit_status = st->quit_status;
+
+  return 0;
+}
+
+void
+sed_run(struct sed_state* st, int* exit_status) {
+  while(sed_next(st, exit_status)) {
+  }
 }

@@ -1,0 +1,101 @@
+diff --git a/src/builtin/filter/builtin_sed.c b/src/builtin/filter/builtin_sed.c
+index 28958eda..b406d40f 100644
+--- a/src/builtin/filter/builtin_sed.c
++++ b/src/builtin/filter/builtin_sed.c
+@@ -52,7 +52,7 @@ struct sed_ctx {
+   struct filter_in in;
+   stralloc script, out; /* out: the result, when there is no sink (a chain) */
+   unsigned flags;
+-  unsigned have_script : 1, autoprint_off : 1, ran : 1, sent : 1, inplace : 1, separate : 1, follow : 1;
++  unsigned have_script : 1, autoprint_off : 1, ran : 1, ended : 1, inplace : 1, separate : 1, follow : 1;
+   const char* suffix; /* -i: backup suffix, NULL: no backup */
+   int exit_status, ret;
+   struct sed* prog;
+@@ -226,9 +226,8 @@ sed_open_wfiles(struct sed_ctx* c) {
+   }
+ }
+ 
+-/* runs the script to completion on the first call (sed's control flow is not
+- * resumable). With a sink the result went straight there; in a chain it is
+- * handed out as one unit. */
++/* runs cycles until there is output to hand out. With a sink the result goes
++ * straight there and the first call runs the script to its end. */
+ static int
+ sed_step(void* arg, const char** unit, size_t* len) {
+   struct sed_ctx* c = arg;
+@@ -236,13 +235,16 @@ sed_step(void* arg, const char** unit, size_t* len) {
+   if(!c->ran) {
+     c->ran = 1;
+     sed_open_wfiles(c);
+-    sed_run(c->st, &c->exit_status);
+   }
+ 
+-  if(c->sent || !c->out.len)
++  c->out.len = 0;
++
++  while(!c->ended && !c->out.len)
++    c->ended = !sed_next(c->st, &c->exit_status);
++
++  if(!c->out.len)
+     return 0;
+ 
+-  c->sent = 1;
+   *unit = c->out.s;
+   *len = c->out.len;
+   return 1;
+diff --git a/text/sed.h b/text/sed.h
+index 2ee582cf..7bc7e277 100644
+--- a/text/sed.h
++++ b/text/sed.h
+@@ -96,6 +96,9 @@ void sed_state_free(struct sed_state* st);
+  * none given, 0 if the script never quit explicitly). */
+ void sed_run(struct sed_state* st, int* exit_status);
+ 
++/* sed_next: one cycle of sed_run; 0 when there is no more work, with *exit_status set */
++int sed_next(struct sed_state* st, int* exit_status);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/text/sed/sed_cycle.c b/text/sed/sed_cycle.c
+index ef19af0d..cf641cf2 100644
+--- a/text/sed/sed_cycle.c
++++ b/text/sed/sed_cycle.c
+@@ -439,23 +439,29 @@ end_cycle:
+   return st->quit;
+ }
+ 
+-void
+-sed_run(struct sed_state* st, int* exit_status) {
++/* one cycle: returns 1 to go on, or 0 at the end of input or a quit, with *exit_status set */
++int
++sed_next(struct sed_state* st, int* exit_status) {
+   int had_nl, is_last;
+ 
+-  for(;;) {
+-    if(!fetch_line(st, &st->pattern, &had_nl, &is_last))
+-      break;
+-
++  if(!st->quit && fetch_line(st, &st->pattern, &had_nl, &is_last)) {
+     st->lineno++;
+     st->cur_had_nl = had_nl;
+     st->cur_is_last = is_last;
+     st->tflag = 0;
+ 
+-    if(run_one_cycle(st))
+-      break;
++    if(!run_one_cycle(st))
++      return 1;
+   }
+ 
+   if(exit_status)
+     *exit_status = st->quit_status;
++
++  return 0;
++}
++
++void
++sed_run(struct sed_state* st, int* exit_status) {
++  while(sed_next(st, exit_status)) {
++  }
+ }
