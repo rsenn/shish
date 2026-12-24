@@ -1,10 +1,12 @@
 #include "../sig.h"
+#include "../alloc.h"
 
 #include <errno.h>
 #include <signal.h>
 
 #ifdef SHISH_NSIG
-static struct sigaction sig_stack[SHISH_NSIG - 1][SIGSTACKSIZE];
+/* one stack of SIGSTACKSIZE actions per signal, allocated at its first push: a shell touches a handful */
+static struct sigaction* sig_stack[SHISH_NSIG - 1];
 static unsigned int sigsp[SHISH_NSIG - 1];
 
 int
@@ -14,6 +16,9 @@ sig_pusha(int sig, struct sigaction const* ssa) {
 
   if(sigsp[sig - 1] >= SIGSTACKSIZE)
     return (errno = ENOBUFS, -1);
+
+  if(!sig_stack[sig - 1] && !(sig_stack[sig - 1] = alloc(SIGSTACKSIZE * sizeof(struct sigaction))))
+    return (errno = ENOMEM, -1);
 
   if(sig_action(sig, ssa, &sig_stack[sig - 1][sigsp[sig - 1]]) == -1)
     return -1;

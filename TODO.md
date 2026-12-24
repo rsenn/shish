@@ -740,7 +740,10 @@ a documented "what does each builtin cost" table would let a distroless
 image pick. Largest single builtins, text+data of the object:
 `trap` 3987, `test` 3824, `printf` 3778, `expr` 3216, `set` 3120.
 
-### 15.6 Not binary size, but on the same pitch: 262 KB of `.bss`
+### 15.6 Not binary size, but on the same pitch: `.bss` (262 KB -> 54 KB, 2026-12-24)
+
+Done: `sig_stack` is allocated per signal at its first push (155648 -> 512 bytes), `term_inbuf` is 4096 (was 65535). Left below: `fdtable_table`, `fd_list`, `trace_buf`, `buffer_1_space`/`buffer_2_space` (65535 each).
+
 
 `sig_stack` 155648, `term_inbuf` 65535, `fdtable_table` 8200, `fd_list`
 8192. It costs no file bytes and no RSS until touched, but a shell that

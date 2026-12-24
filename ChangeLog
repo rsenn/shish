@@ -1,4 +1,9 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * lib/sig/sig_stack.c, src/term/term_read.c: .bss 262 KB -> 54 KB (size, x86_64 Release): the per-signal action
+     stacks are allocated at their first push, the terminal input buffer is 4096 bytes. BUGS: new entry from the
+     other session.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/term/term_complete.c: tab completion knows the command word: it completes from $PATH, offers only
      directories after cd and pushd, completes variable names after $, ${ and for unset, export and readonly, and
      "in" after "for NAME" and "case WORD". tests/term-complete.sh runs with PATH=/usr/bin:/bin.

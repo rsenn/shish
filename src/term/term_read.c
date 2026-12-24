@@ -16,7 +16,7 @@
 #include <unistd.h>
 #endif
 
-static char term_inbuf[BUFFER_INSIZE];
+static char term_inbuf[4096]; /* refilled on demand: a paste is read in pieces */
 buffer term_input = BUFFER_INIT(0, 0, term_inbuf, sizeof(term_inbuf));
 volatile int term_reading;
 

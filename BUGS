@@ -1,4 +1,4 @@
-T1..T27 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands). Checked 2026-12-24.
+T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands). Checked 2026-12-24.
 
 - ctrl-c-kills-shell-in-substitution: interactive shell, Ctrl-C during `x=$(sleep 2); echo after` kills the
   shell (wait status 2); `x=$(while :; do :; done)` cannot be interrupted.
@@ -8,6 +8,11 @@ T1..T27 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 - ctrl-c-status-lost-in-substitution: `x=$(trap "" INT; sleep 2; echo sub); echo after`, Ctrl-C: "after" runs
   and "$?" is 0 (bash: 130). Cause: the in-process subshell's `trap '' INT` ignores INT for the shell itself.
   Solution (untested): record the interrupt in the shell while children inherit SIG_IGN. [T12]
+
+- ctrl-c-trap-exit-ignored: interactive shell, `trap "exit 3" INT; sleep 5`, Ctrl-C: in about 1 of 10 tries
+  the shell stays alive (2 of 20 on a pty; `while :; do :; done` exits 20 of 20). With a blocking
+  redirection, `trap "echo trapped; exit 3" INT; read x <fifo`, it is 11 of 20 (5 of 20 with the T11 change).
+  Cause unknown. [T28, diagnosis]
 
 - ctrl-c-trap-fails-redirection: `trap 'echo trapped' INT; mkfifo f; read x <f; echo after`, Ctrl-C: the open
   fails and the list goes on (bash: keeps waiting).
