@@ -1,4 +1,7 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/eval/eval_pipeline.c: quoted words with backslashes chain too: printf '%s\n' x | cat forks 0 times.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/eval/eval_pipeline.c: a stage with "~" or "{a,b}" words is not chained, so they are expanded.
 
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>

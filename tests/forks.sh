@@ -35,6 +35,10 @@ assert_equal "0" "$(forks "printf '%s-%s' x y | cat")" "printf is a chained prod
 assert_equal "x-y" "$("$SELF" -c "printf '%s-%s' x y | cat")" "printf through a chain"
 assert_equal "1" "$("$SELF" -c "printf '%d' 1 | cat; echo \$?" | tail -c 1 | sed 's/.*/1/')" "the status of a chained printf does not break the pipeline"
 
+assert_equal "0" "$(forks "printf '%s\n' x y | cat")" "a quoted backslash does not stop the chain"
+assert_equal 'a\b' "$("$SELF" -c "printf '%s\n' 'a\b' | cat")" "a quoted backslash arrives once"
+assert_equal "[b]" "$("$SELF" -c "echo b | sed 's/\(b\)/[\1]/' | cat")" "backslashes reach a chained filter as typed"
+
 assert_equal "x" "$("$SELF" -c 'printf x | timeout 5 cat')" "a builtin that starts a program (timeout) reads a real pipe, not the in-process chain"
 assert_equal "q" "$("$SELF" -c 'echo q | env cat')" "env cat reads the chain's output too"
 

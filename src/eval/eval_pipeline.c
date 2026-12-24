@@ -17,6 +17,8 @@
 #include "../fdstack.h"
 #include "../harness.h"
 #include "../fdtable.h"
+#include "../parse.h"
+#include "../../lib/stralloc.h"
 #include "../vartab.h"
 
 #include "builtin_config.h"
@@ -40,18 +42,9 @@
 
 extern union node* functions; /* exec_search.c; see term_complete.c etc. for the same extern */
 
-/* true iff arg (an N_ARG word) is a single bare word -- no parameter/
- * command/arithmetic expansion (those are separate N_ARGSTR-sibling or
- * different-id nodes, never this one) -- whose bytes are already
- * final, needing no expansion machinery to read: unquoted, or quoted
- * (single or double) with nothing in it that needed the parser's own
- * glob-protection escaping (parse_isesc(), src/parse.h). That escaping
- * inserts a literal '\\' ahead of a protected byte regardless of quote
- * style, indistinguishable here from a "real" backslash the word
- * actually contains -- telling those apart needs exactly the
- * expand_unescape() pass this whole path exists to avoid, so any
- * backslash at all declines instead. *s / *n point at the literal's raw
- * (not NUL-terminated) bytes. */
+/* is arg one literal chunk that needs no expansion? *s / *n: its raw bytes.
+ * A quoted chunk still has parse_squoted()'s protection:  '\n'  ->  \\n
+ * ----------------------------------------------------------------------- */
 static int
 pipeline_word_literal(union node* arg, const char** s, size_t* n) {
   union node* w;
@@ -71,7 +64,7 @@ pipeline_word_literal(union node* arg, const char** s, size_t* n) {
     default: return 0;
   }
 
-  if(byte_chr(w->nargstr.s, w->nargstr.len, '\\') < w->nargstr.len)
+  if(w->nargstr.flag == S_UNQUOTED && byte_chr(w->nargstr.s, w->nargstr.len, '\\') < w->nargstr.len)
     return 0;
 
   *s = w->nargstr.s;
@@ -317,6 +310,7 @@ pipeline_filter_prepare(union node* node, char*** argv_out, int* argc_out) {
   for(a = node->ncmd.args, i = 0; a; a = a->next, i++) {
     const char* s;
     size_t n;
+    stralloc sa;
 
     pipeline_word_literal(a, &s, &n);
     argv[i] = alloc(n + 1);
@@ -330,7 +324,13 @@ pipeline_filter_prepare(union node* node, char*** argv_out, int* argc_out) {
     }
 
     byte_copy(argv[i], n, s);
-    argv[i][n] = 0;
+    argv[i][n] = 0; /* expand_unescape() looks one byte ahead */
+
+    /* shrinks in place, so argv[i] stays big enough */
+    sa.s = argv[i];
+    sa.len = n;
+    sa.a = n + 1;
+    expand_unescape(&sa, parse_isesc);
   }
 
   argv[argc] = NULL;
