@@ -1,4 +1,8 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * CMakeLists.txt: the WASI executables are linked with a 1 MiB shadow stack, so nested functions and
+     subshells no longer trap (shish.wasm grows by nothing but the reserved memory).
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/expand/expand_arith_expr.c: a $((...)) nested in an arithmetic expression is evaluated instead of
      failing.
 

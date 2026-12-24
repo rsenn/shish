@@ -23,9 +23,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 - cosmopolitan-cp-fifo: `mkfifo a/p; shish -c 'cp -R a b'` gives "b/p: Function not implemented".
   Cause: builtin_cp.c uses mknod(), which Cosmopolitan lacks; use mkfifo(). [T16, untested]
 
-- wasm-deep-nesting-traps: `f() { [ $1 -gt 0 ] && { (f $(($1-1))); return; }; }; f 8` traps with "memory
-  access out of bounds". Cause: 64 KiB default stack; link with -z stack-size. [T17, untested]
-
 - wasi-exec-fd-unsupported: `shish.wasm -c 'exec 9</etc/passwd'` (also `>`) fails with "Not supported" unless
   the fd is the lowest free one (4; 3 is the preopen). Cause: the descriptor is moved with dup2(), which
   wasi-libc lacks; preview1 only has fd_renumber (a move). [T18, untested]

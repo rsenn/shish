@@ -233,6 +233,11 @@ set_add(SHISH_SOURCES src/sh/sh_init.c src/sh.c)
  
 set_init(ALL_SOURCES ${SHISH_SOURCES} ${LIBSHELL_SOURCES})
 
+# wasm-ld's default 64 KiB shadow stack traps a few function calls deep
+if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
+  add_link_options(-Wl,-z,stack-size=1048576)
+endif()
+
 add_executable(shish ${SHISH_SOURCES})
 set_target_properties(shish PROPERTIES OUTPUT_NAME "${PROGRAM_NAME}")
 
