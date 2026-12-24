@@ -8,6 +8,9 @@
 #else
 #include <unistd.h>
 #endif
+#ifdef __wasi__
+#include <wasi/libc.h>
+#endif
 
 /* put an already open()ed kernel fd in place of a pending fd entry
  *
@@ -76,13 +79,20 @@ fdtable_openfd_impl(struct fd* d, int e, int flags) {
       }
     }
 
+#ifdef __wasi__
+    /* preview1 has no dup2(); fd_renumber moves e, which is all this needs */
+    if(__wasilibc_fd_renumber(e, d->n)) {
+#else
     if(dup2(e, d->n) == -1) {
+#endif
       sh_error_errno(d->name);
       close(e);
       return FDTABLE_ERROR;
     }
 
+#ifndef __wasi__
     close(e);
+#endif
     fdtable_untrack(e);
     e = d->n;
   }

@@ -23,9 +23,8 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 - cosmopolitan-cp-fifo: `mkfifo a/p; shish -c 'cp -R a b'` gives "b/p: Function not implemented".
   Cause: builtin_cp.c uses mknod(), which Cosmopolitan lacks; use mkfifo(). [T16, untested]
 
-- wasi-exec-fd-unsupported: `shish.wasm -c 'exec 9</etc/passwd'` (also `>`) fails with "Not supported" unless
-  the fd is the lowest free one (4; 3 is the preopen). Cause: the descriptor is moved with dup2(), which
-  wasi-libc lacks; preview1 only has fd_renumber (a move). [T18, untested]
+- wasi-preopen-fd-not-redirectable: under WASI `exec 3<file` fails with "Not supported": descriptor 3 is the
+  runtime's preopened directory (further preopens take 4, ...), which a redirection must not replace.
 
 - shast-binary-not-identical: `shparse s | shast.js -b` differs from `shparse -S s` for `echo "$x y"`:
   ast_list() drops the empty "" chunk next to a quoted substitution, losing its position (identical with -P).

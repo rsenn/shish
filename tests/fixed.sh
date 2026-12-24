@@ -7780,4 +7780,6 @@ assert_equal "3 6 7" "$("$SHISH_SELF" -c 'echo $(($((1))+2)) $(($((1+2))*2)) $((
 
 ## fixes/551: shish.wasm has a 1 MiB shadow stack; checked by hand under wasmer, not from this file
 
+## fixes/552: "exec 9<file" works under WASI; checked by hand under wasmer, not from this file
+
 summary
