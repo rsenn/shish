@@ -355,7 +355,7 @@ struct builtin_cmd builtin_table[] = {
      help_dump},
 #endif
 #if BUILTIN_ECHO
-    {"echo", &builtin_echo, B_DEFAULT, "[-ne] [arg ...]", help_echo},
+    {"echo", &builtin_echo, B_DEFAULT, "[-ne] [arg ...]", help_echo, &echo_filter},
 #endif
 #if BUILTIN_ENV
     {"env", &builtin_env, B_DEFAULT, "[-i] [-u name]... [name=value]... [utility [argument...]]", help_env},

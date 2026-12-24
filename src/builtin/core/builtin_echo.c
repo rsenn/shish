@@ -2,6 +2,7 @@
 
 #if BUILTIN_ECHO
 
+#include "../../../lib/stralloc.h"
 #include "../../builtin.h"
 #include "../../fdtable.h"
 #include "../../sh.h"
@@ -22,8 +23,10 @@ const char help_echo[] =
     "    A leading '-' operand not made up entirely of n/e/E letters\n"
     "    ends option parsing and is itself printed.\n";
 
-int
-builtin_echo(int argc, char* argv[]) {
+/* write the arguments to out; the trailing newline is part of it unless -n
+ * ----------------------------------------------------------------------- */
+static void
+echo_write(buffer* out, int argc, char* argv[]) {
   int i, nonl = 0, eval = 0, optind = 1;
 
   /* echo doesn't have real options in the getopt sense: any word
@@ -61,19 +64,71 @@ builtin_echo(int argc, char* argv[]) {
     if(eval)
       len = scan_unescape(arg, len, s);
 
-    buffer_put(fd_out->w, s, len);
+    buffer_put(out, s, len);
 
     alloc_free(s);
 
     if(i + 1 < argc)
-      buffer_putspace(fd_out->w);
+      buffer_putspace(out);
   }
 
-  if(nonl)
-    buffer_flush(fd_out->w);
-  else
-    buffer_putnlflush(fd_out->w);
+  if(!nonl)
+    buffer_putc(out, '\n');
+}
+
+int
+builtin_echo(int argc, char* argv[]) {
+  echo_write(fd_out->w, argc, argv);
+  buffer_flush(fd_out->w);
+  return 0;
+}
+
+/* echo as a chained producer: its whole output is one unit, formatted on the first step()
+ * ----------------------------------------------------------------------- */
+struct echo {
+  struct filter_in in;
+  stralloc out;
+  int argc;
+  unsigned done : 1;
+};
+
+static int
+echo_setup(void* ctx) {
+  struct echo* e = ctx;
+
+  while(e->in.errargv[e->argc])
+    e->argc++;
 
   return 0;
 }
+
+static int
+echo_step(void* ctx, const char** unit, size_t* len) {
+  struct echo* e = ctx;
+  buffer b;
+
+  if(e->done)
+    return 0;
+
+  e->done = 1;
+  buffer_tosa(&b, &e->out);
+  echo_write(&b, e->argc, e->in.errargv);
+  buffer_flush(&b);
+  *unit = e->out.s;
+  *len = e->out.len;
+  return 1;
+}
+
+static void
+echo_finish(void* ctx) {
+  stralloc_free(&((struct echo*)ctx)->out);
+}
+
+const struct filter_ops echo_ops = {
+    .size = sizeof(struct echo),
+    .setup = echo_setup,
+    .step = echo_step,
+    .finish = echo_finish,
+};
+const struct builtin_filter echo_filter = {&echo_ops};
 #endif /* BUILTIN_ECHO */

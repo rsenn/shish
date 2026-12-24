@@ -155,7 +155,7 @@ find_ask(char* argv[], int first, const char* path) {
   buffer_puts(fd_err->w, " > ? ");
   buffer_flush(fd_err->w);
 
-  while(read(fd_in->e, &c, 1) == 1 && c != '\n')
+  while(buffer_getc(fd_in->r, &c) == 1 && c != '\n')
     if(!n++)
       ans = c;
 

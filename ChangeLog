@@ -1,4 +1,10 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/builtin/core/builtin_echo.c, builtin_table.c, builtin.h: echo is a chained producer (echo_ops, its output is
+     one unit): "echo a | cat" forks 0 times, was 1. src/builtin/extra/builtin_find.c: -ok reads its reply from
+     fd_in->r, not the real fd 0, so a chain can feed it. tests/forks.sh: the cases; tests/trace2seq.sh uses a
+     function stage where it needs a forked one.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/sh/sh_loop.c, src/eval/eval_simple_command.c, eval_tree.c: the last command of "-c" or a script file, when it
      is an external program, replaces the shell instead of forking (no EXIT trap set, not nested, input at its end).
      "shish -c /bin/true" forks 0 times, was 1. tests/forks.sh counts forks with strace.

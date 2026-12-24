@@ -8,7 +8,7 @@ SELF=$(readlink "/proc/$$/exe" 2>/dev/null)
 TOOL="$DIR/../tools/trace2seq"
 LOG=$(mktemp)
 
-SHISH_TRACE=exec,sh SHISH_TRACE_FILE="$LOG" "$SELF" -c 'echo hi | /bin/cat; /bin/echo a >/dev/null; :' 2>/dev/null
+SHISH_TRACE=exec,sh SHISH_TRACE_FILE="$LOG" "$SELF" -c 'f() { echo hi; }; f | /bin/cat; /bin/echo a >/dev/null; :' 2>/dev/null
 
 if [ -z "$SELF" ] || [ ! -s "$LOG" ]; then
   echo "shish has no trace support (ENABLE_TRACE), skipping" 1>&2
@@ -39,7 +39,7 @@ assert_equal 0 "$X" "an event that never happened counts 0"
 
 ## SHISH_TRACE_TIME=1 stamps every line; the log may be a pipe given as /proc/self/fd/N
 : >"$LOG"
-SHISH_TRACE=exec,sh SHISH_TRACE_TIME=1 SHISH_TRACE_FILE=/proc/self/fd/3 "$SELF" -c 'echo hi | /bin/cat' 3>&1 >/dev/null | cat >"$LOG"
+SHISH_TRACE=exec,sh SHISH_TRACE_TIME=1 SHISH_TRACE_FILE=/proc/self/fd/3 "$SELF" -c 'f() { echo hi; }; f | /bin/cat; :' 3>&1 >/dev/null | cat >"$LOG"
 
 X=$(grep -c . "$LOG")
 assert_greater "$X" 0 "the trace arrives through a pipe"

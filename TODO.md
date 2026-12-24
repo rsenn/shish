@@ -1011,7 +1011,7 @@ Forks counted with strace, static build with all builtins (2026-12-22):
 | command | now | goal | why it forks now |
 |---|---|---|---|
 | `shish -c /bin/true` | 0 (was 1) | 0 | done: the last command is exec'ed |
-| `echo a \| cat`, `echo a \| while read x; do :; done` | 1 | 0 | `echo` is not a filter |
+| `echo a \| cat`, `echo a \| while read x; do :; done` | 0 (the `while` form: 1) | 0 | `echo` is a filter now |
 | `cat $v \| grep x`, `f \| grep x` | 1 | 0 | only literal words and builtins chain |
 | `cat f \| { read a; }` | 2 | 0 | chain pump (double fork) for a compound last stage |
 | `cat f \| /bin/cat` | 3 | 1 | double-forked pump plus the command |
@@ -1023,7 +1023,10 @@ Without a fork (order of work, each keeps the fork path as the fallback until it
    (`tests/forks.sh`); not for a builtin, a function, a compound command, a pipeline or an AND-OR list, and not for
    a script read from stdin (the shell would have to peek at a pipe).
 2. [ ] External last stage: start it, then let the shell pump the chain itself and wait.
-3. [ ] Every builtin a filter: `echo`/`printf` and finite producers eager, `sed`, `awk`, `tee` stepping.
+3. [ ] Every builtin a filter: `echo` is one (2026-12-24, `echo a | cat` forks 0 times, `tests/forks.sh`, own
+   `echo_ops` rather than the generic `filter_eager`); open: `printf` and the read-only producers (`set`, `alias`,
+   `jobs`, `pwd`) eager, `sed`, `awk`, `tee` stepping. A builtin that reads the real fd 0 itself would miss a chain
+   (`find -ok` did; fixed to read `fd_in`): check one when it joins.
 4. [ ] Chain words with expansions, redirections and assignments per stage.
 5. [ ] Cooperative tasks: a stage that is a compound command, a function or a non-filter builtin runs
    as its own task, switched when a pipe buffer is empty or full. This needs a resumable

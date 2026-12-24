@@ -25,6 +25,12 @@ assert_equal "1" "$(forks 'trap : EXIT; /bin/true')" "an EXIT trap set by the sa
 assert_equal "1" "$(forks '/bin/true &')" "a background command forks"
 assert_equal "1" "$(forks 'f() { /bin/true; }; f')" "a function body does not take the shell over"
 
+assert_equal "0" "$(forks 'echo a | cat')" "echo is a chained producer: no fork"
+assert_equal "0" "$(forks 'echo a | grep a | cat')" "echo, grep and cat chain without a fork"
+assert_equal "a b" "$("$SELF" -c 'echo -n a b | cat')" "echo -n through a chain"
+assert_equal "x	y" "$("$SELF" -c 'echo -e "x\ty" | cat')" "echo -e through a chain"
+assert_equal "" "$("$SELF" -c 'echo | cat')" "a bare echo is one empty line"
+
 assert_equal "bye" "$("$SELF" -c 'trap "echo bye" EXIT; /bin/true')" "the EXIT trap still runs"
 assert_equal "5" "$("$SELF" -c '/bin/sh -c "exit 5"'; echo $?)" "the status of the exec'ed command is the shell's"
 
