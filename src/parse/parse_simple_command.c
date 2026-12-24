@@ -56,6 +56,10 @@ parse_simple_command(struct parser* p) {
           p->flags &= ~(P_NOKEYWD | P_NOASSIGN);
 
           if(!(parse_gettok(p, P_DEFAULT) & T_RP)) {
+            /* "echo (" with no ")": a NL or the end of input leaves the caller no token to complain about */
+            if(p->tok & (T_EOF | T_NL))
+              parse_error(p, T_RP);
+
             tree_free(args);
             return NULL;
           }

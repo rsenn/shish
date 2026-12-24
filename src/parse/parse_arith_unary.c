@@ -27,12 +27,13 @@ parse_arith_unary(struct parser* p) {
       if((node = parse_arith_value(p))) {
         if(source_peek(&c) > 0 && (c == '+' || c == '-')) {
           if(source_peekn(&c2, 1) > 0 && c2 == c) {
-            switch(c) {
-              case '-': n = A_POSTDECR; break;
-              case '+': n = A_POSTINCR; break;
-            }
-
-            break;
+            /* "x++" and "x--": the value just parsed is the operand */
+            unary = tree_newnode(c == '-' ? A_POSTDECR : A_POSTINCR);
+            unary->narithunary.node = node;
+            parse_skip(p);
+            parse_skip(p);
+            parse_skipspace(p);
+            return unary;
           }
         }
       }

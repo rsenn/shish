@@ -1,0 +1,13 @@
+diff --git a/src/parse/parse_simple_command.c b/src/parse/parse_simple_command.c
+index 1ff24afa..77bbb02e 100644
+--- a/src/parse/parse_simple_command.c
++++ b/src/parse/parse_simple_command.c
+@@ -57,4 +57,8 @@ parse_simple_command(struct parser* p) {
+ 
+           if(!(parse_gettok(p, P_DEFAULT) & T_RP)) {
++            /* "echo (" with no ")": a NL or the end of input leaves the caller no token to complain about */
++            if(p->tok & (T_EOF | T_NL))
++              parse_error(p, T_RP);
++
+             tree_free(args);
+             return NULL;

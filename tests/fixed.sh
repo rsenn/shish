@@ -7686,4 +7686,16 @@ done
 "$SHISH_SELF" -n -c 'echo "x" '"'y'"' $(echo z) ${w:-a} `echo q` $((1+1))' >/dev/null 2>&1
 assert_equal "0" "$?" "a terminated line of every kind is still fine"
 
+## fixes/524: a postfix "x++" / "x--" in arithmetic evaluates and then changes the variable
+assert_equal "5 6" "$("$SHISH_SELF" -c 'x=5; echo $((x++)) $x')" "x++ is the old value, then x is one more"
+assert_equal "6 5" "$("$SHISH_SELF" -c 'x=6; echo $((x--)) $x')" "x-- is the old value, then x is one less"
+assert_equal "4 3" "$("$SHISH_SELF" -c 'y=1; echo $((y++ + ++y)) $y')" "postfix and prefix mix in one expression"
+
+## fixes/525: "echo (" with no ")" is a syntax error
+"$SHISH_SELF" -n -c 'echo (' >/dev/null 2>&1
+assert_equal "1" "$?" "a ( after a command word and the end of input is a syntax error"
+printf 'echo (\necho no\n' | "$SHISH_SELF" >/dev/null 2>&1
+assert_equal "1" "$?" "a ( after a command word and a newline is a syntax error"
+assert_equal "hi" "$("$SHISH_SELF" -c 'f() { echo hi; }; f')" "a function definition still parses"
+
 summary
