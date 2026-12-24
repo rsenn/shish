@@ -2376,7 +2376,7 @@ Evidence first (callgrind, MinSizeRel + all builtins, `tests/wordlist/frag.sh`-s
    where a scope pop restores an older `PATH` (`PATH=/x cmd`, `local PATH`); the epoch in step 2 covers that one too.
    `exec_hash` also hashes the name twice (`exec_hash` and `exec_lookup`), and `builtin_search` is a linear scan of
    the table (three passes on a cache miss, once per name).
-7. Dead weight: `V_CALL` and the `call` member (never set anywhere), `extern var_exported` (never defined),
+7. Dead weight: `V_CALL`, the `call` member and `extern var_exported` are gone (checked 2026-12-24); left:
    `var_dump`/`vartab_dump` (only the `dump` builtin), `rndhash`/`lexhash`/`hsearch`/`bsearch` once the table is
    replaced.
 
