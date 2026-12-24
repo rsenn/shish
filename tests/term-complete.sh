@@ -183,6 +183,65 @@ OUT=$(complete 'echo lst' '\t' '\x03')
 assert_match "$OUT" '*echo lst_same_*' "TAB adds what the candidates share"
 assert_nomatch "$OUT" '*lst_same_a*' "and shows no list then"
 
+## what is inserted reads back as the file name, whatever it holds: unquoted, "..." and '...'
+specials=' '"'"'"\$`*?[]();&|<>~!#{}'
+chunks() {
+  i=0
+  rest=$specials
+  while [ -n "$rest" ]; do
+    i=$((i + 1))
+    rest=${rest#?}
+    printf '%s\n' "printf \"<%s>\\\\n\" $1x$i/q" '\t' '\n'
+  done
+}
+rest=$specials
+i=0
+while [ -n "$rest" ]; do
+  i=$((i + 1))
+  ch=${rest%"${rest#?}"}
+  rest=${rest#?}
+  mkdir "x$i"
+  : >"x$i/q${ch}z"
+done
+
+for q in '' '"' "'"; do
+  OUT=$(
+    IFS='
+'
+    set -f
+    complete $(chunks "$q")
+  )
+  rest=$specials
+  i=0
+  bad=
+  while [ -n "$rest" ]; do
+    i=$((i + 1))
+    ch=${rest%"${rest#?}"}
+    rest=${rest#?}
+    printf '%s\n' "$OUT" | grep -q -F "<x$i/q${ch}z>" || bad="$bad$ch"
+  done
+  assert_equal "" "$bad" "completed names read back (quote: ${q:-none})"
+done
+
+mkdir ctl
+: >"ctl/zq
+echo pwned"
+OUT=$(complete 'echo ctl/zq' '\t' '\n')
+assert_nomatch "$OUT" '*pwned*' "a name with a newline is not offered"
+
+mkdir til
+: >'til/~t'
+OUT=$(complete 'cd til\n' 'printf "<%s>\\n" ' '\t' '\n')
+assert_match "$OUT" '*<~t>*' "an inserted leading ~ is escaped"
+
+OUT=$(complete 'echo "$HOM' '\t' '\x03')
+assert_match "$OUT" '*echo "$HOME" *' "a variable completed in quotes closes them"
+
+OUT=$(complete '"ech' '\t' '\x03')
+assert_match "$OUT" '*"echo" *' "and so does a command word"
+
+mkdir -p sig/TERM && OUT=$(complete 'cd sig\n' 'trap : TE' '\t' '\x03')
+assert_match "$OUT" '*trap : TERM *' "a signal name is not taken for a directory"
 ## $PATH commands, directories for cd, variable names, the "in" of a for
 mkdir bin
 printf '#!/bin/sh\necho pathcmd-ran\n' > bin/zzqexec_cmd

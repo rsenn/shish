@@ -7737,4 +7737,7 @@ assert_equal "$HOME" "$("$SHISH_SELF" -c 'echo ~ | cat')" "tilde expansion in a 
 ## fixes/533: "set -x" traces every stage of a pipeline
 assert_match "$("$SHISH_SELF" -xc 'echo b | cat' 2>&1)" "*+ echo b*" "the first stage is traced"
 
+## fixes/534: completion never inserts text that reads as something else; needs a pty, so the
+## cases are in tests/term-complete.sh
+
 summary

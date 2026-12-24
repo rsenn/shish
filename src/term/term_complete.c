@@ -133,6 +133,11 @@ term_complete_add(const char* name,
   if(nlen < base->len || str_diffn(name, base->s, base->len))
     return;
 
+  /* a newline or another control character cannot be typed into the line safely */
+  for(j = 0; j < nlen; j++)
+    if((unsigned char)name[j] < ' ' || name[j] == 127)
+      return;
+
   if(++*nmatch == 1) {
     stralloc_copys(common, name);
   } else {
@@ -335,7 +340,9 @@ term_complete_put(char c, char quote) {
   } else {
     const char* set = quote ? "\"$\\`" : " \t;&|()<>$`\"'\\*?[]#!{}";
 
-    if(set[str_chr(set, c)])
+    /* "~" is special only where it starts a word */
+    if(set[str_chr(set, c)] ||
+       (!quote && c == '~' && (!term_pos || term_complete_is_delim(term_cmdline.s[term_pos - 1]))))
       term_insertc('\\');
   }
 
@@ -702,7 +709,7 @@ term_complete(void) {
       term_complete_add(dirlist_name(rec), &base, &common, &names, &nmatch, &nalloc);
     }
 
-  nfile = varmode ? 0 : nmatch;
+  nfile = varmode || sigmode || jobmode || nofiles ? 0 : nmatch; /* how many are file names */
 
   /* first word of a command, and something typed: also offer the
      reserved words, builtins and functions (not for a bare TAB, which
@@ -732,6 +739,9 @@ term_complete(void) {
   if(nmatch == 1 && !nfile) {
     if(varmode && braced)
       term_insertc('}');
+
+    if(quote)
+      term_insertc(quote);
 
     term_insertc(' ');
   } else if(nmatch == 1) {
