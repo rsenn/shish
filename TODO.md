@@ -1081,7 +1081,7 @@ returning NULL, nothing printed) for anything that changes shell state, which is
 
 ## 20. Tab-completion: context-aware, and extensible through `complete`
 
-- [ ] Phase 1: all reserved words at command position.
+- [x] Phase 1: all reserved words at command position (the closers `done`, `esac`, `fi` too).
 - [ ] Phase 0: refactor `term_complete.c` and add a test switch.
 - [ ] Phase 2 rest: quote/escape-aware listing and insertion rules.
 - [ ] Phase 3: context and sources. Done 2026-12-24: `$PATH` commands at the command word, directories for `cd`/`pushd`,

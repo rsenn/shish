@@ -1,4 +1,7 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/term/term_complete.c: tab completion of done, esac and fi.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/term/term_vimode.c: vi mode [n]v edits the line or history entry n through fc and runs the result;
      "." no longer repeats "#". BUGS: fc-editor-with-arguments. Text +0.3 KB.
 

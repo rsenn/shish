@@ -56,9 +56,9 @@ term_complete_cmp(const void* a, const void* b) {
 
 extern union node* functions;
 
-/* reserved words that start a construct or a command list */
+/* reserved words that may stand where a command does */
 static const char* const term_complete_keywords[] = {
-    "case", "do", "elif", "else", "for", "function", "if", "then", "until", "while", NULL};
+    "case", "do", "done", "elif", "else", "esac", "fi", "for", "function", "if", "then", "until", "while", NULL};
 
 /* words after which another command name follows: "if <cmd>", "{ <cmd>" */
 static const char* const term_complete_leaders[] = {

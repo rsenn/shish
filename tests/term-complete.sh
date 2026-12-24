@@ -86,6 +86,12 @@ OUT=$(complete '\t' '\t' '\x03')
 assert_nomatch "$OUT" "*while*" "a bare TAB does not list keywords and builtins"
 assert_match "$OUT" "*zzfile*" "a bare TAB still lists the files"
 
+OUT=$(complete 'esa' '\t' '\x03')
+assert_match "$OUT" "*esac *" "esa<TAB> -> esac"
+
+OUT=$(complete 'don' '\t' '\x03')
+assert_match "$OUT" "*done *" "don<TAB> -> done"
+
 ## file names: a unique file gets a space, a directory (or a link to one) a slash
 OUT=$(complete 'echo cf_al' '\t' '\n')
 assert_match "$OUT" "*echo cf_alpha.txt *cf_alpha.txt*" "a unique file name completes with a trailing space"
