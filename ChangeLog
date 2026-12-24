@@ -1,4 +1,8 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/eval/eval_pipeline.c, src/eval/eval_node_bgnd.c, src/exec/exec_command.c, src/eval/eval_return.c: return and exit in a
+     pipeline stage or a background command stay there and keep their status.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * text/sed/sed_cycle.c, text/sed.h, src/builtin/filter/builtin_sed.c: sed_next() runs one cycle, so a
      chained sed hands out its output as it goes and ends on endless input.
 

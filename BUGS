@@ -19,14 +19,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
   Cause: fdtable_open_impl() does not retry after EINTR; the trap must run with that fd not marked pending,
   or the trap's own commands open it and block. Solution tested. [T11]
 
-- pipeline-last-stage-jumps: return/exit/continue in a pipeline's last stage act on the caller, and a forked
-  stage loses its status:
-      f() { true | return 7; echo $?; }; f         # 0 (bash: 7)
-      echo a | { exit 3; }; echo no                # ends the shell (bash: prints no)
-      f() { return 3 & wait $!; echo $?; }; f      # 0 (bash: 3)
-  Cause: eval_pipeline() runs the last stage without its own frame; its job_fork child and
-  eval_node_bgnd()'s drop eval_pending.value. Solution tested except the eval_node_bgnd part. [T2]
-
 - arith-comma-operator-missing: `echo $((a=2, a+1))` is a syntax error (bash: 3; a C operator that dash
   rejects too). [T25]
 

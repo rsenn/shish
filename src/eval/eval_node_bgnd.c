@@ -41,6 +41,10 @@ eval_node_bgnd(struct eval* e, union node* node) {
        them ("wait" returns at once, their status is lost) */
     node->ncmd.bgnd = 0;
     ret = eval_node(e, node);
+
+    if(EVAL_UNWINDING() && (eval_pending.kind == J_RETURN || eval_pending.kind == J_EXIT))
+      ret = eval_pending.value;
+
     exit(sh_child_exit(ret));
   }
 

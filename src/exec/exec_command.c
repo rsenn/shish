@@ -116,6 +116,9 @@ exec_command(struct command* cmd, int argc, char** argv, enum execflag flag) {
       {
         int ret = exec_command(cmd, argc, argv, flag);
 
+        if(EVAL_UNWINDING() && (eval_pending.kind == J_RETURN || eval_pending.kind == J_EXIT))
+          ret = eval_pending.value;
+
         /* an EXIT trap this child set runs outside its command's own redirections */
         if(fdstack != &fdstack_root && trap_exit_set_here())
           fdstack_pop(fdstack);

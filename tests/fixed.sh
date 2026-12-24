@@ -7753,4 +7753,10 @@ assert_equal "1
 assert_equal "1
 3" "$("$SHISH_SELF" -c 'set -o pipefail; printf "1\n" | sed "q 3" | cat; echo $?')" "the q status reaches pipefail"
 
+## fixes/543: "return" and "exit" in a pipeline stage or a background command stay there and keep their status
+assert_equal "7" "$("$SHISH_SELF" -c 'f() { true | return 7; echo $?; }; f')" "return in the last stage leaves the function running"
+assert_equal "no 3" "$("$SHISH_SELF" -c 'echo a | { exit 3; }; echo no $?')" "exit in the last stage leaves the shell running"
+assert_equal "a" "$("$SHISH_SELF" -c 'echo a | read x; echo $x')" "the last stage still runs in the shell"
+assert_equal "3 4" "$("$SHISH_SELF" -c 'f() { return 3 & wait $!; printf "$? "; }; f; exit 4 & wait $!; echo $?')" "a background return or exit keeps its status"
+
 summary

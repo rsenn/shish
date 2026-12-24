@@ -38,5 +38,9 @@ eval_return(int value) {
       eval_pending.value = value;
       eval_pending.target = f;
     }
+
+    /* a forked process has no caller to return to: its function or subshell ends here */
+  } else if(sh_child) {
+    sh_exit(value);
   }
 }

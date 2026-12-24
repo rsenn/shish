@@ -1,0 +1,102 @@
+diff --git a/src/eval/eval_node_bgnd.c b/src/eval/eval_node_bgnd.c
+index 574f4624..30a5c159 100644
+--- a/src/eval/eval_node_bgnd.c
++++ b/src/eval/eval_node_bgnd.c
+@@ -41,6 +41,10 @@ eval_node_bgnd(struct eval* e, union node* node) {
+        them ("wait" returns at once, their status is lost) */
+     node->ncmd.bgnd = 0;
+     ret = eval_node(e, node);
++
++    if(EVAL_UNWINDING() && (eval_pending.kind == J_RETURN || eval_pending.kind == J_EXIT))
++      ret = eval_pending.value;
++
+     exit(sh_child_exit(ret));
+   }
+ 
+diff --git a/src/eval/eval_pipeline.c b/src/eval/eval_pipeline.c
+index 74cfa4eb..a15d25cf 100644
+--- a/src/eval/eval_pipeline.c
++++ b/src/eval/eval_pipeline.c
+@@ -244,7 +244,7 @@ pipeline_chain_pump(const struct filter_ops** ops, void** ctx, int n, int* stfd)
+  * subshell of its own, so the unforked last-member path must not take it. */
+ static int
+ pipeline_last_leaves_shell(struct npipe* npipe) {
+-  static const char* const names[] = {"exit", "return", "break", "continue", "exec", 0};
++  static const char* const names[] = {"exec", 0};
+   union node* last = npipe->cmds;
+   const char* s;
+   size_t n;
+@@ -773,7 +773,26 @@ eval_pipeline(struct eval* e, struct npipe* npipe) {
+          here for the same reason it's wrong in
+          eval_pipeline_sequential() -- there is no disposable forked
+          process to execve() into, only the one real, ongoing shell. */
+-      eval_tree(e, node, 0);
++      {
++        struct eval en;
++        int exited = 0;
++
++        eval_push(&en, E_ROOT);
++        en.jump = 1;
++        eval_tree(&en, node, 0);
++
++        /* "return"/"exit" end this stage only */
++        if(EVAL_UNWINDING() && eval_pending.target == &en) {
++          exited = eval_pending.kind == J_EXIT;
++          sh->exitcode = eval_pending.value;
++          eval_pending_clear();
++        }
++
++        eval_pop(&en);
++
++        if(exited && sh_async_exit)
++          sh_raise_exit(sh->exitcode);
++      }
+ 
+       /* a pumped chain ran in a detached child: it sends its statuses back
+          through pump_stfd (missing ones, e.g. the last command quit early, stay 0) */
+@@ -807,8 +826,15 @@ eval_pipeline(struct eval* e, struct npipe* npipe) {
+         close(prevfd);
+       }
+ 
+-      /* exit after evaluating this subtree */
+-      exit(sh_child_exit(eval_tree(e, node, E_EXIT)));
++      /* exit after evaluating this subtree; "return"/"exit" carry their status */
++      {
++        int ret = eval_tree(e, node, E_EXIT);
++
++        if(EVAL_UNWINDING() && (eval_pending.kind == J_RETURN || eval_pending.kind == J_EXIT))
++          ret = eval_pending.value;
++
++        exit(sh_child_exit(ret));
++      }
+     } else {
+       TRACE(TRACE_EVAL, "pipeline.fork", trace_int("pid", pid));
+     }
+diff --git a/src/eval/eval_return.c b/src/eval/eval_return.c
+index 1f34fbc4..8c4d740f 100644
+--- a/src/eval/eval_return.c
++++ b/src/eval/eval_return.c
+@@ -38,5 +38,9 @@ eval_return(int value) {
+       eval_pending.value = value;
+       eval_pending.target = f;
+     }
++
++    /* a forked process has no caller to return to: its function or subshell ends here */
++  } else if(sh_child) {
++    sh_exit(value);
+   }
+ }
+diff --git a/src/exec/exec_command.c b/src/exec/exec_command.c
+index 24f37649..16974bfa 100644
+--- a/src/exec/exec_command.c
++++ b/src/exec/exec_command.c
+@@ -116,6 +116,9 @@ exec_command(struct command* cmd, int argc, char** argv, enum execflag flag) {
+       {
+         int ret = exec_command(cmd, argc, argv, flag);
+ 
++        if(EVAL_UNWINDING() && (eval_pending.kind == J_RETURN || eval_pending.kind == J_EXIT))
++          ret = eval_pending.value;
++
+         /* an EXIT trap this child set runs outside its command's own redirections */
+         if(fdstack != &fdstack_root && trap_exit_set_here())
+           fdstack_pop(fdstack);

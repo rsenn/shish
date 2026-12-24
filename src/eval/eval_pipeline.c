@@ -244,7 +244,7 @@ pipeline_chain_pump(const struct filter_ops** ops, void** ctx, int n, int* stfd)
  * subshell of its own, so the unforked last-member path must not take it. */
 static int
 pipeline_last_leaves_shell(struct npipe* npipe) {
-  static const char* const names[] = {"exit", "return", "break", "continue", "exec", 0};
+  static const char* const names[] = {"exec", 0};
   union node* last = npipe->cmds;
   const char* s;
   size_t n;
@@ -773,7 +773,26 @@ eval_pipeline(struct eval* e, struct npipe* npipe) {
          here for the same reason it's wrong in
          eval_pipeline_sequential() -- there is no disposable forked
          process to execve() into, only the one real, ongoing shell. */
-      eval_tree(e, node, 0);
+      {
+        struct eval en;
+        int exited = 0;
+
+        eval_push(&en, E_ROOT);
+        en.jump = 1;
+        eval_tree(&en, node, 0);
+
+        /* "return"/"exit" end this stage only */
+        if(EVAL_UNWINDING() && eval_pending.target == &en) {
+          exited = eval_pending.kind == J_EXIT;
+          sh->exitcode = eval_pending.value;
+          eval_pending_clear();
+        }
+
+        eval_pop(&en);
+
+        if(exited && sh_async_exit)
+          sh_raise_exit(sh->exitcode);
+      }
 
       /* a pumped chain ran in a detached child: it sends its statuses back
          through pump_stfd (missing ones, e.g. the last command quit early, stay 0) */
@@ -807,8 +826,15 @@ eval_pipeline(struct eval* e, struct npipe* npipe) {
         close(prevfd);
       }
 
-      /* exit after evaluating this subtree */
-      exit(sh_child_exit(eval_tree(e, node, E_EXIT)));
+      /* exit after evaluating this subtree; "return"/"exit" carry their status */
+      {
+        int ret = eval_tree(e, node, E_EXIT);
+
+        if(EVAL_UNWINDING() && (eval_pending.kind == J_RETURN || eval_pending.kind == J_EXIT))
+          ret = eval_pending.value;
+
+        exit(sh_child_exit(ret));
+      }
     } else {
       TRACE(TRACE_EVAL, "pipeline.fork", trace_int("pid", pid));
     }
