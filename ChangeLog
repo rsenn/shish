@@ -1,4 +1,8 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/redir/redir_parse.c, src/parse/parse_arith_binary.c: a redirection without a word and an arithmetic
+     operator without a right operand are syntax errors.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * doc/complete-plan.md: steps per builtin, task order and needs columns made to work, tasks named C1..C16.
 
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>

@@ -128,5 +128,7 @@ redir_parse(struct parser* p, int rf, int fd) {
     return 1;
   }
 
+  p->tok = tok;
+  parse_error(p, T_NAME);
   return 0;
 }

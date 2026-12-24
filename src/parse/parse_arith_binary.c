@@ -133,8 +133,12 @@ parse_arith_binary(struct parser* p, int precedence) {
   if(right == NULL)
     right = parse_arith_value(p);
 
-  if(right == NULL)
-    return left;
+  if(right == NULL) {
+    tree_free(left);
+    p->tok = T_RP;
+    parse_error(p, 0);
+    return NULL;
+  }
 
   node = tree_newnode(op);
   node->narithbinary.left = left;

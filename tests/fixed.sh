@@ -7740,4 +7740,10 @@ assert_match "$("$SHISH_SELF" -xc 'echo b | cat' 2>&1)" "*+ echo b*" "the first 
 ## fixes/534: completion never inserts text that reads as something else; needs a pty, so the
 ## cases are in tests/term-complete.sh
 
+## fixes/541: a redirection without a word and an arithmetic operator without a right operand are syntax errors
+assert_equal "1" "$("$SHISH_SELF" -c 'echo x >; echo no' 2>/dev/null; echo $?)" "a redirection without a word runs nothing"
+assert_equal "1" "$("$SHISH_SELF" -c '(eval "cat <"; echo no); echo $?' 2>/dev/null)" "eval of a redirection without a word fails"
+assert_equal "1" "$("$SHISH_SELF" -c 'echo "$((1 +))"; echo no' 2>/dev/null; echo $?)" "a missing right operand ends the shell"
+assert_equal "7 9 2" "$("$SHISH_SELF" -c 'echo $((1+2*3)) $(( (1+2)*3 )) $((1?2:3))')" "complete expressions still work"
+
 summary

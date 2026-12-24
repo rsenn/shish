@@ -31,15 +31,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
   Cause: eval_pipeline() runs the last stage without its own frame; its job_fork child and
   eval_node_bgnd()'s drop eval_pending.value. Solution tested except the eval_node_bgnd part. [T2]
 
-- shell-errors-not-reported:
-      eval "cat <"; echo $?          # 0, no syntax error; also "echo x >; echo no" prints no
-      echo "$((1 +))"; echo no       # prints 1 and no
-  Cause: redir_parse() returns silently without an operand word; parse_arith_binary() drops an operator that
-  has no right operand. Solution tested for both. [T3, T4]
-  Not defects (checked against dash/bash): a readonly assignment or an `eval` syntax error ends a
-  non-interactive (sub)shell. With T4 the here-document case `$((1+))` ends the shell (bash: only fails
-  that command).
-
 - arith-comma-operator-missing: `echo $((a=2, a+1))` is a syntax error (bash: 3; a C operator that dash
   rejects too). [T25]
 
