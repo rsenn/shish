@@ -46,7 +46,7 @@ script.sh:2:1: unexpected token EOF, expecting 'fi'
 ```
 
 The same check works with `-c` too: `shish -n -c "$COMMAND"` reports a
-nonzero status for a syntax error there as well.
+nonzero status for a syntax error there as well. The text inside backquotes is checked along with the rest.
 
 ## Running untrusted commands
 

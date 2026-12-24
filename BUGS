@@ -1,6 +1,7 @@
-- ctrl-c during read in an interactive "( )" does not abort it, the list goes on
-  with status 0 (bash: 130, nothing more runs). repro, then press ctrl-c:
-  (read x; echo after)
+- ctrl-c is ignored by a read that is not from the line editor, the read is
+  restarted (bash: status 130). repro in an interactive shell, then ctrl-c:
+  mkfifo f; read x <f
+- ctrl-c at an empty prompt leaves "$?" alone (bash: 130).
 - autotools-distclean-leaves-objects: `make distclean` in an out-of-tree build keeps
   `src/sh_main.o`, `src/libshell.a`, `src/sh/*.o` and others, so a reconfigure with other
   switches reuses stale objects and fails to link, or silently lacks the new mode.
@@ -217,4 +218,12 @@
   **Repro:**
   ```sh
   ./shish -c 'x="1 2"; export a=$x; echo "$a"'   # export: 2: not a valid identifier
+  ```
+
+- term-eof-test-is-flaky: tests/term-eof.sh fails about 1 run in 5, "a single Ctrl-D at the next
+  prompt exits the shell".
+
+  **Repro:**
+  ```sh
+  i=0; while [ $i -lt 30 ]; do shish tests/term-eof.sh 2>&1 | grep FAIL; i=$((i+1)); done
   ```

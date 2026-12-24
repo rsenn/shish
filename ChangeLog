@@ -1,4 +1,10 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/term/term_read.c: Ctrl-C interrupts "read" and "cat" at a terminal with status 130, instead of handing them
+     an empty line. BUGS updated (fixes/515).
+   * TODO.md, doc/agents.md, doc/wasm.md: follow-ups of the parse-loop refactor, and how a syntax error behaves.
+     BUGS: term-eof-test-is-flaky added.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/parse/parse_unquoted.c: a word whose name part holds a '-' ("a-b=1") is a command name, not an assignment;
      function names may still hold one.
    * src/builtin/core/builtin_mkfifo.c: the builtin is "not supported" on WASI too (wasi-libc has no mkfifo()).

@@ -51,7 +51,23 @@ Taken in this order; each ends with BUGS entry removed, `fixes/NN`, a `tests/fix
 
 1. DONE: the actual libtool blocker, an `if` at the start of an `else` block (`fixes/516`).
 2. SHELVED: `name+=word`, only if something really needs it (`doc/append-assign.md`).
-3. Found on the way, not started: `BUGS: name-with-dash-is-an-assignment`, `export-argument-is-field-split`.
+3. Found on the way: `name-with-dash-is-an-assignment` is fixed (`fixes/517`); not started: `BUGS:
+   export-argument-is-field-split`.
+
+## Follow-ups of the parse-loop refactor (2026-12-24)
+
+Done: `parse_more()`/`parse_end()`, `source_file()`, `shutil_parse()` (`fixes/508-511`). Open, smallest first:
+
+1. `BUGS: unclosed-paren-after-word-is-not-a-syntax-error`; an unterminated `${` is accepted too (same family as
+   `unterminated-quote-is-not-a-syntax-error`).
+2. Columns inside backquotes count from the opening backquote (`BUGS`).
+3. An interactive shell prints a substitution's syntax error and still runs the rest of the command (`$( )` and
+   backquotes alike).
+4. `CMakeLists.txt` turns LTO off for `shish-reactor` because of `setjmp`, which `src/` no longer calls; check the
+   bundled libraries, then drop it. `doc/wasm.md` "Runtime requirement" says the same about the evaluator: check
+   `shish.wasm` with `wasm-objdump` and correct it.
+5. Optional, not wanted so far: one formatter loop for `shformat` and `shutil_format_n`; one input selector
+   (string, file, stdin) for `sh.c`, `shparse` and `shformat`.
 
 ## Follow-ups of `trap ... EXEC` and the `hash` map (implemented 2026-12-23)
 

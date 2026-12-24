@@ -1,0 +1,40 @@
+diff --git a/src/term/term_read.c b/src/term/term_read.c
+index 6e2ad368..161fdb9a 100644
+--- a/src/term/term_read.c
++++ b/src/term/term_read.c
+@@ -1,5 +1,7 @@
+ #include "../../lib/windoze.h"
+ #include "../../lib/byte.h"
++#include "../../lib/sig.h"
++#include "../interrupt.h"
+ #include "../job.h"
+ #include "../prompt.h"
+ #include "../term.h"
+@@ -154,8 +156,9 @@ term_read(int fd, void* vbuf, size_t len, void* arg) {
+     }
+ 
+     switch(c) {
+-      /* control-c discards the current line */
+-      case 3: stralloc_zero(&term_cmdline);
++      /* ISIG is off: control-c discards the line and interrupts like SIGINT,
++         at the prompt sh_loop() drops the interrupt again */
++      case 3: interrupt_catch(SIGINT); stralloc_zero(&term_cmdline);
+       /* newline */
+       case '\n':
+         term_newline();
+diff --git a/tests/term-interrupt.sh b/tests/term-interrupt.sh
+index fa404893..1d2557b2 100644
+--- a/tests/term-interrupt.sh
++++ b/tests/term-interrupt.sh
+@@ -75,6 +75,11 @@ check 'f() { while :; do :; done; }; f; echo after'
+ check '(while :; do :; done); echo after'
+ check '/bin/sleep 5; echo after'
+ 
++# the line editor gets Ctrl-C as a byte, not as SIGINT
++check 'read x; echo after'
++check '(read x; echo after)'
++check 'while read x; do :; done; echo after'
++
+ cd / && rm -rf "$TESTDIR"
+ 
+ summary

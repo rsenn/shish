@@ -75,6 +75,11 @@ check 'f() { while :; do :; done; }; f; echo after'
 check '(while :; do :; done); echo after'
 check '/bin/sleep 5; echo after'
 
+# the line editor gets Ctrl-C as a byte, not as SIGINT
+check 'read x; echo after'
+check '(read x; echo after)'
+check 'while read x; do :; done; echo after'
+
 cd / && rm -rf "$TESTDIR"
 
 summary

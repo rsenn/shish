@@ -174,8 +174,9 @@ a library module (no `main`, no shell state). Exports (`cwrap`; `HEAPU8`, `UTF8T
 | `shutil_free(p)` | frees any pointer returned above (not `shutil_error`'s) | |
 
 The `_n` forms take a byte length and keep embedded NULs; the others stop at the first NUL. A syntax error
-returns 0 and leaves the details in `shutil_error()` (valid until the next `shutil_*` call). Nothing touches the
-file system. Test: `node tests/shutil.js` (also runs under Bun).
+returns 0 and leaves the details in `shutil_error()` (valid until the next `shutil_*` call); the instance stays
+usable. Inside backquotes the line is the script's, the column counts from the opening backquote. Nothing touches
+the file system. Test: `node tests/shutil.js` (also runs under Bun).
 
 ## AI harness reactor (WASI, one instance, many scripts)
 

@@ -1,5 +1,7 @@
 #include "../../lib/windoze.h"
 #include "../../lib/byte.h"
+#include "../../lib/sig.h"
+#include "../interrupt.h"
 #include "../job.h"
 #include "../prompt.h"
 #include "../term.h"
@@ -154,8 +156,9 @@ term_read(int fd, void* vbuf, size_t len, void* arg) {
     }
 
     switch(c) {
-      /* control-c discards the current line */
-      case 3: stralloc_zero(&term_cmdline);
+      /* ISIG is off: control-c discards the line and interrupts like SIGINT,
+         at the prompt sh_loop() drops the interrupt again */
+      case 3: interrupt_catch(SIGINT); stralloc_zero(&term_cmdline);
       /* newline */
       case '\n':
         term_newline();
