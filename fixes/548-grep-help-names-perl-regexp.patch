@@ -1,0 +1,12 @@
+diff --git a/src/builtin/filter/builtin_grep.c b/src/builtin/filter/builtin_grep.c
+index 9ebbf3d0..c6843e48 100644
+--- a/src/builtin/filter/builtin_grep.c
++++ b/src/builtin/filter/builtin_grep.c
+@@ -24,6 +24,7 @@
+ const char help_grep[] = "    Search files for patterns.\n"
+                          "\n"
+                          "    -E              use Extended Regular Expressions (ERE)\n"
++                         "    -P              Perl regular expressions are not supported, use -E\n"
+                          "    -F              match fixed strings (newline separates several)\n"
+                          "    -i              ignore case (ASCII)\n"
+                          "    -v              select non-matching lines\n"

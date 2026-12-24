@@ -7778,4 +7778,6 @@ assert_match "$("$SHISH_SELF" -c "help grep")" "*-P*not supported*" "help grep n
 ## fixes/550: a "$((...))" nested in an expression is a number
 assert_equal "3 6 7" "$("$SHISH_SELF" -c 'echo $(($((1))+2)) $(($((1+2))*2)) $(($((2*3))+1))')" "nested arithmetic expansion"
 
+## fixes/551: shish.wasm has a 1 MiB shadow stack; checked by hand under wasmer, not from this file
+
 summary

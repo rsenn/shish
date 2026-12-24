@@ -24,6 +24,7 @@
 const char help_grep[] = "    Search files for patterns.\n"
                          "\n"
                          "    -E              use Extended Regular Expressions (ERE)\n"
+                         "    -P              Perl regular expressions are not supported, use -E\n"
                          "    -F              match fixed strings (newline separates several)\n"
                          "    -i              ignore case (ASCII)\n"
                          "    -v              select non-matching lines\n"
