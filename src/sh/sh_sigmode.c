@@ -75,40 +75,16 @@ sh_sigmode_child(void) {
 #endif
 }
 
-#if !WINDOWS_NATIVE
-#ifndef SI_KERNEL
-#define SI_KERNEL 0x80
-#endif
-
-/* INT inside an in-process "( )": the terminal's Ctrl-C (SI_KERNEL) interrupts
- * like interrupt_catch(), a kill(2) from a process kills the shell, as it would
- * kill a forked subshell
- * ----------------------------------------------------------------------- */
-static void
-sh_sigmode_int(int sig, siginfo_t* si, void* ctx) {
-  (void)ctx;
-
-  if(si->si_code == SI_KERNEL) {
-    interrupt_catch(sig);
-  } else {
-    sig_default(sig);
-    raise(sig); /* blocked while this handler runs: delivered on return */
-  }
-}
-#endif
-
-/* "( )" runs in this process: sh_sigmode_child() reset INT to the
- * default, which would kill the shell on Ctrl-C. QUIT and TERM stay default.
+/* "( )" runs in this process: sh_sigmode_child() reset INT to the default,
+ * which would kill the shell on Ctrl-C. QUIT and TERM stay default.
+ *
+ *   Ctrl-C     interrupts like interrupt_catch()
+ *   kill(2)    kills the shell, as it would kill a forked subshell
  * ----------------------------------------------------------------------- */
 void
 sh_sigmode_subshell(void) {
 #if !WINDOWS_NATIVE
-  struct sigaction sa;
-
-  if(sh_interactive && !sh_async && sig_handler(SIGINT) == SIG_DFL) {
-    sa.sa_sigaction = sh_sigmode_int;
-    sa.sa_flags = SA_SIGINFO | SA_NORESTART;
-    sig_action(SIGINT, &sa, NULL);
-  }
+  if(sh_interactive && !sh_async && sig_handler(SIGINT) == SIG_DFL)
+    sig_catch_tty(SIGINT, interrupt_catch);
 #endif
 }

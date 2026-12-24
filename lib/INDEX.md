@@ -24,7 +24,7 @@ arena.h 90 - whole arena released or rewound at once
 buffer.h 333 - the buffer struct and every buffer_* call
 stralloc.h 201 - {s, len, a} growing string
 path.h 86 - path_*, PATH_LIST_FOREACH
-sig.h 152 - two tiers for changing a signal's disposition, read before using
+sig.h 156 - two tiers for changing a signal's disposition, read before using
 walk.h 106 - walk the tree below a root, one visit per walk_read()
 dirlist.h 52 - a directory read into one packed blob in the caller's arena
 hashmap.h 77 - open addressing, string keys

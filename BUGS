@@ -1,3 +1,6 @@
+- ctrl-c during read in an interactive "( )" does not abort it, the list goes on
+  with status 0 (bash: 130, nothing more runs). repro, then press ctrl-c:
+  (read x; echo after)
 - mingw-mkfifo-does-not-link: with BUILTIN_MKFIFO on, a MinGW build fails to link shish.exe,
   "undefined reference to `mkfifo'" (builtin_mkfifo.c).
 

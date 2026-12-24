@@ -142,6 +142,8 @@ int sig_catch(int, sighandler_t_ref);
 #define sig_default(sig) sig_catch((sig), SIG_DFL)
 /* current handler of sig, SIG_ERR on failure or where unsupported */
 sighandler_t_ref sig_handler(int sig);
+/* f for a terminal signal, the default action for a kill(2) */
+int sig_catch_tty(int sig, sighandler_t_ref f);
 const char* sig_name(int);
 int sig_byname(const char* name);
 int sig_push(int, sighandler_t_ref);

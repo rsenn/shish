@@ -1,4 +1,9 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * lib/sig/sig_catch_tty.c: a handler for a terminal signal, the default action for a kill(2). Moved out of
+     src/sh/sh_sigmode.c.
+   * BUGS: Ctrl-C during read in a "( )" added.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * lib/sig/sig_action.c, lib/sig.h, tests/fixed.sh: sig_action() carries SA_SIGINFO and a missing SA_RESTART through
      save and restore, so "timeout" no longer breaks an ALRM trap (fixes/506). SA_NORESTART moved off 0x04.
    * src/sh/sh_sigignore.c renamed to sh_sigmode.c, its functions to sh_sigmode_{shell,child,subshell,async}(), built
