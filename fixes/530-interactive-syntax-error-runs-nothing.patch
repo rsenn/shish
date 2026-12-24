@@ -1,0 +1,139 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index bfa6d6b0..998171ad 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -370,8 +370,6 @@ if(BUILD_HARNESS_REACTOR)
+   set_target_properties(shish-reactor PROPERTIES OUTPUT_NAME "${PROGRAM_NAME}-reactor")
+   target_link_libraries(shish-reactor PRIVATE libshell ${LIBOWFAT_LIBRARY} ${MATH_LIBRARY})
+   target_compile_definitions(shish-reactor PUBLIC HARNESS_REACTOR=1 SHFORMAT=1 SHPARSE=1)
+-  # setjmp is lowered when compiling (-mllvm), which LTO would postpone
+-  set_target_properties(shish-reactor PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
+   set_target_properties(shish-reactor PROPERTIES SUFFIX ".wasm")
+ 
+   # same libarchive wiring as the shish target above
+diff --git a/src/parse.h b/src/parse.h
+index e9544306..67082b38 100644
+--- a/src/parse.h
++++ b/src/parse.h
+@@ -241,6 +241,7 @@ struct parser {
+   union node* tree;
+   struct location tokstart;
+   unsigned alias_ok : 1; /* the next word scanned is in command position: aliasable */
++  unsigned failed : 1;   /* a syntax error was reported while parsing this command (also from a substitution) */
+ };
+ 
+ /* parser flags
+diff --git a/src/parse/parse_bquoted.c b/src/parse/parse_bquoted.c
+index 80d7bd9d..b07e6eb5 100644
+--- a/src/parse/parse_bquoted.c
++++ b/src/parse/parse_bquoted.c
+@@ -89,6 +89,7 @@ parse_bquoted(struct parser* p) {
+     }
+ 
+     stralloc_free(&subp.sa);
++    p->failed |= subp.failed;
+ 
+     if(cmds == NULL)
+       return -1;
+@@ -134,6 +135,7 @@ parse_bquoted(struct parser* p) {
+     }
+ 
+     stralloc_free(&subp.sa);
++    p->failed |= subp.failed;
+ 
+     source_popfd(&fd);
+     stralloc_free(&raw);
+diff --git a/src/parse/parse_error.c b/src/parse/parse_error.c
+index 95f06bad..a26debec 100644
+--- a/src/parse/parse_error.c
++++ b/src/parse/parse_error.c
+@@ -11,6 +11,7 @@
+ void*
+ parse_error(struct parser* p, enum tok_flag toks) {
+   if(p->tok && !parse_aborted) {
++    p->failed = 1;
+     sh_msg("unexpected token ");
+ 
+     buffer_puts(fd_err->w, parse_tokname(p->tok, 0));
+diff --git a/src/parse/parse_more.c b/src/parse/parse_more.c
+index e509a031..3ba0c904 100644
+--- a/src/parse/parse_more.c
++++ b/src/parse/parse_more.c
+@@ -9,6 +9,8 @@ parse_more(struct parser* p) {
+   if(p->tok != T_EOF)
+     p->pushback = 0;
+ 
++  p->failed = 0;
++
+   if(parse_gettok(p, P_DEFAULT) & T_EOF)
+     return 0;
+ 
+diff --git a/src/sh/sh_loop.c b/src/sh/sh_loop.c
+index 0bad812c..bb5653d2 100644
+--- a/src/sh/sh_loop.c
++++ b/src/sh/sh_loop.c
+@@ -46,6 +46,7 @@ sh_loop(void) {
+   union node* list;
+   stralloc cmd;
+   int is_interactive = !!(source->mode & SOURCE_IACTIVE);
++  int ok;
+   int eofs = 0; /* end-of-files in a row that "set -o ignoreeof" has swallowed */
+ 
+   sh->parser = &p;
+@@ -87,6 +88,18 @@ sh_loop(void) {
+       break;
+     }
+ 
++    /* a syntax error anywhere in the command, also inside a substitution: run nothing of it */
++    ok = -1;
++
++    if(sh_interactive) {
++      ok = !p.failed && parse_end(&p);
++
++      if(!ok && list) {
++        tree_free(list);
++        list = NULL;
++      }
++    }
++
+     {
+       char peek;
+ 
+@@ -149,7 +162,10 @@ sh_loop(void) {
+     if(EVAL_UNWINDING())
+       break;
+ 
+-    if(!parse_end(&p)) {
++    if(ok < 0)
++      ok = !p.failed && parse_end(&p);
++
++    if(!ok) {
+       /* sh_interactive is the session's, not this source's */
+       if(!sh_interactive) {
+         sh_raise_exit(1);
+@@ -159,6 +175,10 @@ sh_loop(void) {
+       /* interactive: discard the input buffer */
+       source_flush();
+       p.pushback = 0;
++
++      /* the error's "end of input" is not the session's */
++      if(p.tok == T_EOF && p.failed)
++        p.tok = T_NL;
+     }
+ 
+     job_update();
+diff --git a/src/source/source_flush.c b/src/source/source_flush.c
+index d3c0d1ea..a5c890f0 100644
+--- a/src/source/source_flush.c
++++ b/src/source/source_flush.c
+@@ -13,6 +13,10 @@ source_flush(void) {
+   buffer* b = source->b;
+   size_t i;
+ 
++  /* the line is already read to its newline: the next one is not ours */
++  if(b->p > 0 && b->p <= b->n && b->x[b->p - 1] == '\n')
++    return;
++
+   for(i = b->p; i < b->n; i++) {
+     if(b->x[i] == '\n') {
+       b->p = i + 1;

@@ -13,6 +13,10 @@ source_flush(void) {
   buffer* b = source->b;
   size_t i;
 
+  /* the line is already read to its newline: the next one is not ours */
+  if(b->p > 0 && b->p <= b->n && b->x[b->p - 1] == '\n')
+    return;
+
   for(i = b->p; i < b->n; i++) {
     if(b->x[i] == '\n') {
       b->p = i + 1;

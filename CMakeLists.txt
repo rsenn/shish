@@ -370,8 +370,6 @@ if(BUILD_HARNESS_REACTOR)
   set_target_properties(shish-reactor PROPERTIES OUTPUT_NAME "${PROGRAM_NAME}-reactor")
   target_link_libraries(shish-reactor PRIVATE libshell ${LIBOWFAT_LIBRARY} ${MATH_LIBRARY})
   target_compile_definitions(shish-reactor PUBLIC HARNESS_REACTOR=1 SHFORMAT=1 SHPARSE=1)
-  # setjmp is lowered when compiling (-mllvm), which LTO would postpone
-  set_target_properties(shish-reactor PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
   set_target_properties(shish-reactor PROPERTIES SUFFIX ".wasm")
 
   # same libarchive wiring as the shish target above

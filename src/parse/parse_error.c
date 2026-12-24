@@ -11,6 +11,7 @@
 void*
 parse_error(struct parser* p, enum tok_flag toks) {
   if(p->tok && !parse_aborted) {
+    p->failed = 1;
     sh_msg("unexpected token ");
 
     buffer_puts(fd_err->w, parse_tokname(p->tok, 0));

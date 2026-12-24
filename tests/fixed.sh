@@ -7703,4 +7703,8 @@ assert_equal "hi" "$("$SHISH_SELF" -c 'f() { echo hi; }; f')" "a function defini
 ## fixes/527 (corrupt binary AST) and fixes/528 (backquote columns) need shparse: tests/binary-ast.sh
 ## fixes/529 is the test tests/term-eof.sh itself.
 
+## fixes/530: an interactive shell runs nothing of a command that has a syntax error, a substitution's included
+assert_equal "next" "$(printf 'echo a `echo ( ` b\necho next\n' | "$SHISH_SELF" -i 2>/dev/null)" "a failed backquote runs none of its command"
+assert_equal "next" "$(printf 'echo a )\necho next\n' | "$SHISH_SELF" -i 2>/dev/null)" "text before a stray ) is not run"
+
 summary

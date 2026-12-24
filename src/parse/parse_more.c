@@ -9,6 +9,8 @@ parse_more(struct parser* p) {
   if(p->tok != T_EOF)
     p->pushback = 0;
 
+  p->failed = 0;
+
   if(parse_gettok(p, P_DEFAULT) & T_EOF)
     return 0;
 

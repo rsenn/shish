@@ -106,29 +106,16 @@ and `memory`. `cfg-wasi` and `cfg-wasix` build with `BUILD_AST_HARNESS=ON`, so
 old `build/wasi` that was made with another toolchain keeps its system name and
 its bundled-library sub-builds: remove everything but `downloads-static` first.
 
-### Runtime requirement: WebAssembly exceptions
+### Runtime requirement: none
 
-`setjmp`/`longjmp` carry subshells, pipelines, functions, `break` and
-`return`, and wasi-sdk implements them with WebAssembly exception handling
-(the legacy `try`/`delegate`/`throw` opcodes in the current wasi-sdk build; checked with wasm-objdump). The engine
-must support it:
-
-```sh
-node --experimental-wasm-exnref run.mjs build/wasi/shish.wasm -c 'echo hello'   # Node 23
-```
-
-Node 24+, recent wasmtime and browsers that ship `exnref` need no flag.
-`wasmer` 7.5.0 rejects the legacy opcodes in its default compilers (singlepass,
-cranelift, llvm: `legacy_exceptions feature required for try instruction`); its V8
-backend accepts them:
+The evaluator no longer calls `setjmp`/`longjmp` (subshells, pipelines, functions, `break` and `return`
+unwind through return values), so `shish.wasm` and `shish-reactor.wasm` hold no exception opcodes
+(`wasm2wat --enable-all shish.wasm | grep -c -E '\(tag |try|throw'` is 0) and need no engine flag; the reactor is
+linked with LTO like the other targets. Checked 2026-12-24:
 
 ```sh
-wasmer run --v8 build/wasi/shish.wasm -- -c 'echo hi; (echo sub); echo a | cat'
+wasmer run build/wasi/shish.wasm -- -c 'echo hi; (echo sub); echo a | cat'   # default compiler
 ```
-qjsm built with `-DWASM_BACKEND=wamr` (qjs-modules, WAMR with `WAMR_BUILD_EXCE_HANDLING=1`, always
-set there) accepts the legacy opcodes; qjsm's default wasm3 backend fails on `_start` with `unknown memory`.
-Whether a given host supports it has to be checked per host: if it does
-not, instantiation fails before any shell code runs.
 
 ### webassembly.sh
 

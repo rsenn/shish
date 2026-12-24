@@ -46,6 +46,7 @@ sh_loop(void) {
   union node* list;
   stralloc cmd;
   int is_interactive = !!(source->mode & SOURCE_IACTIVE);
+  int ok;
   int eofs = 0; /* end-of-files in a row that "set -o ignoreeof" has swallowed */
 
   sh->parser = &p;
@@ -85,6 +86,18 @@ sh_loop(void) {
         tree_free(list);
 
       break;
+    }
+
+    /* a syntax error anywhere in the command, also inside a substitution: run nothing of it */
+    ok = -1;
+
+    if(sh_interactive) {
+      ok = !p.failed && parse_end(&p);
+
+      if(!ok && list) {
+        tree_free(list);
+        list = NULL;
+      }
     }
 
     {
@@ -149,7 +162,10 @@ sh_loop(void) {
     if(EVAL_UNWINDING())
       break;
 
-    if(!parse_end(&p)) {
+    if(ok < 0)
+      ok = !p.failed && parse_end(&p);
+
+    if(!ok) {
       /* sh_interactive is the session's, not this source's */
       if(!sh_interactive) {
         sh_raise_exit(1);
@@ -159,6 +175,10 @@ sh_loop(void) {
       /* interactive: discard the input buffer */
       source_flush();
       p.pushback = 0;
+
+      /* the error's "end of input" is not the session's */
+      if(p.tok == T_EOF && p.failed)
+        p.tok = T_NL;
     }
 
     job_update();

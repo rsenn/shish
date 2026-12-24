@@ -89,6 +89,7 @@ parse_bquoted(struct parser* p) {
     }
 
     stralloc_free(&subp.sa);
+    p->failed |= subp.failed;
 
     if(cmds == NULL)
       return -1;
@@ -134,6 +135,7 @@ parse_bquoted(struct parser* p) {
     }
 
     stralloc_free(&subp.sa);
+    p->failed |= subp.failed;
 
     source_popfd(&fd);
     stralloc_free(&raw);

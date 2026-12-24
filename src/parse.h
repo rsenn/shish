@@ -241,6 +241,7 @@ struct parser {
   union node* tree;
   struct location tokstart;
   unsigned alias_ok : 1; /* the next word scanned is in command position: aliasable */
+  unsigned failed : 1;   /* a syntax error was reported while parsing this command (also from a substitution) */
 };
 
 /* parser flags

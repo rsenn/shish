@@ -1,4 +1,12 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * CMakeLists.txt, doc/wasm.md: shish-reactor is linked with LTO (nothing calls setjmp any more); shish.wasm holds no
+     exception opcodes and runs on wasmer's default compiler, so the "Runtime requirement" section says so.
+   * src/parse.h, parse_error.c, parse_more.c, parse_bquoted.c, src/sh/sh_loop.c, src/source/source_flush.c: an
+     interactive shell runs nothing of a command that has a syntax error, also one inside a substitution (it ran the
+     rest, "echo a )" printed "a"); the parser's "failed" flag carries the error out of a nested parser; the flush after
+     the error leaves the next line alone when the bad one is already read.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/tree/tree_deserialize.c, src/ast/ast_node.c: a binary AST whose for or function node lacks its name is
      rejected (it made "shparse -D" crash), and an N_ARGPARAM without a name no longer crashes ast_node().
    * src/parse/parse_bquoted.c: the words inside backquotes carry the column and offset of the script, not of the
