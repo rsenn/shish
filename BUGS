@@ -4,7 +4,6 @@
 - with trap CMD INT, ctrl-c on a redirection that blocks makes the open fail and
   the list go on (bash: keeps waiting). repro, then ctrl-c:
   trap 'echo trapped' INT; mkfifo f; read x <f; echo after
-- ctrl-c at an empty prompt leaves "$?" alone (bash: 130).
 - autotools-distclean-leaves-objects: `make distclean` in an out-of-tree build keeps
   `src/sh_main.o`, `src/libshell.a`, `src/sh/*.o` and others, so a reconfigure with other
   switches reuses stale objects and fails to link, or silently lacks the new mode.

@@ -140,6 +140,9 @@ sh_loop(void) {
       }
 
       tree_free(list);
+    } else if(is_interactive && interrupt_take()) {
+      /* Ctrl-C at an empty prompt: "$?" is 130, as a command it ended would leave it */
+      sh->exitcode = 130;
     }
 
     /* break/continue/return out of a "."-sourced file: stop reading it */

@@ -1,0 +1,24 @@
+diff --git a/src/sh/sh_loop.c b/src/sh/sh_loop.c
+index baa2f64b..0bad812c 100644
+--- a/src/sh/sh_loop.c
++++ b/src/sh/sh_loop.c
+@@ -141,4 +141,7 @@ sh_loop(void) {
+ 
+       tree_free(list);
++    } else if(is_interactive && interrupt_take()) {
++      /* Ctrl-C at an empty prompt: "$?" is 130, as a command it ended would leave it */
++      sh->exitcode = 130;
+     }
+ 
+diff --git a/tests/term-interrupt.sh b/tests/term-interrupt.sh
+index 10df2d4c..2d59f88e 100644
+--- a/tests/term-interrupt.sh
++++ b/tests/term-interrupt.sh
+@@ -76,4 +76,7 @@ check '(while :; do :; done); echo after'
+ check '/bin/sleep 5; echo after'
+ 
++# at an empty prompt Ctrl-C leaves "$?" at 130 (the command is empty)
++check ''
++
+ # the line editor gets Ctrl-C as a byte, not as SIGINT
+ check 'read x; echo after'

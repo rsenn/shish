@@ -75,6 +75,9 @@ check 'f() { while :; do :; done; }; f; echo after'
 check '(while :; do :; done); echo after'
 check '/bin/sleep 5; echo after'
 
+# at an empty prompt Ctrl-C leaves "$?" at 130 (the command is empty)
+check ''
+
 # the line editor gets Ctrl-C as a byte, not as SIGINT
 check 'read x; echo after'
 check '(read x; echo after)'

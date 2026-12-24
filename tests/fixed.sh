@@ -7698,4 +7698,6 @@ printf 'echo (\necho no\n' | "$SHISH_SELF" >/dev/null 2>&1
 assert_equal "1" "$?" "a ( after a command word and a newline is a syntax error"
 assert_equal "hi" "$("$SHISH_SELF" -c 'f() { echo hi; }; f')" "a function definition still parses"
 
+## fixes/526 (Ctrl-C at an empty prompt leaves $? at 130) needs a pty: tests/term-interrupt.sh
+
 summary

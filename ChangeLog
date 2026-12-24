@@ -1,4 +1,5 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/sh/sh_loop.c, tests/term-interrupt.sh: Ctrl-C at an empty interactive prompt sets "$?" to 130.
    * premake4.lua, shish.pro removed. shish.sublime-project: build/ is left out of the folder listing.
 
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
