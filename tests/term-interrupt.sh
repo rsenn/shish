@@ -95,6 +95,14 @@ check '(read x <fifo); echo after'
 check 'read x <>fifo; echo after'
 check '(read x <>fifo; echo after)'
 
+# with a trap, a blocking redirection runs it and keeps waiting
+mkfifo lonely
+OUT=$("$PY" driver.py "$SELF" 'trap "echo trapped" INT; : <lonely; echo after' 2>&1)
+assert_match "$OUT" "*trapped*" "Ctrl-C on a blocking redirection runs the INT trap"
+assert_nomatch "$OUT" "*
+after
+*" "and the redirection keeps waiting"
+
 # a trap that runs "read" while a "read" waits at the terminal
 cat > nest.py <<'PYEOF'
 import os, pty, sys, time, select, signal

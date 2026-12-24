@@ -3,7 +3,14 @@
 #include "../fd.h"
 #include "../fdtable.h"
 #include "../sh.h"
+#include "../eval.h"
+#include "../interrupt.h"
 #include "../../lib/windoze.h"
+#include "builtin_config.h"
+#if BUILTIN_TRAP
+#include "../trap.h"
+#endif
+#include <errno.h>
 #if WINDOWS_NATIVE
 #include <io.h>
 #else
@@ -54,7 +61,22 @@ fdtable_open_impl(struct fd* d, int flags) {
   }
 
   /* now open the file, and return -1 if we failed */
-  e = open_file(d->name, d->fl /*| ((sh->opts.noclobber && (d->fl & O_CREAT)) ? O_EXCL : 0)*/, (0666 & ~sh->umask));
+  /* a signal with a trap ends a blocking open(): run the trap, then open again */
+  for(;;) {
+    e = open_file(d->name, d->fl /*| ((sh->opts.noclobber && (d->fl & O_CREAT)) ? O_EXCL : 0)*/, (0666 & ~sh->umask));
+
+    if(fd_ok(e) || errno != EINTR || interrupt_flag)
+      break;
+
+#if BUILTIN_TRAP
+    d->mode &= ~FD_OPEN; /* or the trap's own commands open this pending fd and block */
+    trap_run_pending();
+    d->mode |= FD_OPEN;
+#endif
+
+    if(EVAL_UNWINDING())
+      break;
+  }
 
   if(!fd_ok(e)) {
     sh_error_errno(d->name);

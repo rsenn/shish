@@ -1,4 +1,8 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/fdtable/fdtable_open.c: a signal with a trap runs the trap and opens the redirection again, instead
+     of failing it.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/expand/expand_command.c: Ctrl-C inside $( ) stops the substitution instead of killing an interactive
      shell.
 

@@ -9,11 +9,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
   redirection, `trap "echo trapped; exit 3" INT; read x <fifo`, it is 11 of 20 (5 of 20 with the T11 change).
   Cause unknown. [T28, diagnosis]
 
-- ctrl-c-trap-fails-redirection: `trap 'echo trapped' INT; mkfifo f; read x <f; echo after`, Ctrl-C: the open
-  fails and the list goes on (bash: keeps waiting).
-  Cause: fdtable_open_impl() does not retry after EINTR; the trap must run with that fd not marked pending,
-  or the trap's own commands open it and block. Solution tested. [T11]
-
 - arith-comma-operator-missing: `echo $((a=2, a+1))` is a syntax error (bash: 3; a C operator that dash
   rejects too). [T25]
 
