@@ -38,11 +38,11 @@ web/testworker.js 45
 
 tools/:
 tools/shast.js 303 - convert between JSON and binary AST (command line)
-tools/shast-binary.js 553 - binary AST reader and writer
-tools/shast-json.js 60 - JSON, JSON5, NDJSON text
+tools/shast/binary.js 553 - binary AST reader and writer
+tools/shast/json.js 60 - JSON, JSON5, NDJSON text
 tools/shast-lib.js 584 - dump of a binary AST
-tools/shast-printer.js 543 - AST -> shell source
-tools/shast-stats.js 375 - tree statistics
+tools/shast/printer.js 543 - AST -> shell source
+tools/shast/stats.js 375 - tree statistics
 tools/trace2seq 80 - SHISH_TRACE log -> process tree
 
 tests/:

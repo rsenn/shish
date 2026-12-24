@@ -1,4 +1,4 @@
-/* shast-binary.js - reader and writer of the shish binary AST (src/tree_ser.h)
+/* shast/binary.js - reader and writer of the shish binary AST (src/tree_ser.h)
  *
  * toStream(json, strip) writes a stream, one blob a command.
  * toBinary(json, strip, inline) turns the tree that "shparse" prints into the

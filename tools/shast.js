@@ -21,17 +21,17 @@
  * byte-identical to the one "shparse -S" makes from the same script, and
  * "shish FILE" runs it without parsing. Runs on qjsm, node, bun and deno
  * (deno needs --import-map for the bare names); a browser uses
- * shast-binary.js, shast-json.js, shast-printer.js and shast-lib.js directly.
+ * shast/binary.js, shast/json.js, shast/printer.js and shast-lib.js directly.
  */
 
 import { spawnSync } from 'child_process';
 import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, writeFileSync, writeSync } from 'fs';
 import process from 'process';
-import { isBinary, toBinary, toJSON, toStream } from './shast-binary.js';
-import { parseText, stringify } from './shast-json.js';
+import { isBinary, toBinary, toJSON, toStream } from './shast/binary.js';
+import { parseText, stringify } from './shast/json.js';
 import { dump } from './shast-lib.js';
-import { blobInfo, format as formatStats, stats } from './shast-stats.js';
-import { print, layout } from './shast-printer.js';
+import { blobInfo, format as formatStats, stats } from './shast/stats.js';
+import { print, layout } from './shast/printer.js';
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 

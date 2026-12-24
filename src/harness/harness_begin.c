@@ -13,7 +13,8 @@
 extern char** environ;
 
 /* the shell's one-time start, the part of main() a library caller needs: fd table, shell name,
- * the environment, sh_init(). Variables, functions and the cwd live on in the instance afterwards. */
+ * the environment, sh_init(). Variables, functions and the cwd live on in the instance afterwards.
+ */
 void
 harness_begin(void) {
   static int ready = 0;

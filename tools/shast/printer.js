@@ -1,4 +1,4 @@
-/* shast-printer.js - a shish AST (the JSON tree) back to shell source
+/* shast/printer.js - a shish AST (the JSON tree) back to shell source
  *
  * Exports print(tree, hooks) and layout(hooks), the hooks that keep the
  * positions of the script. No file or process I/O, so it runs in a browser too.

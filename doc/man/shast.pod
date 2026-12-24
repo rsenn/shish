@@ -298,7 +298,7 @@ C<#!> first line stays on its own). A comment where there is no list, as between
 the patterns of a C<case>, is put behind the enclosing command.
 
 The kinds and their fields are in F<src/tree_ser.h>, F<src/tree/tree_serialize.c> and
-the table at the top of F<tools/shast-binary.js>.
+the table at the top of F<tools/shast/binary.js>.
 
 =head1 EXAMPLES
 
@@ -368,9 +368,9 @@ When set, the dump is not coloured unless B<--color> is given.
 =head1 PORTABILITY
 
 B<shast.js> is an ES module that runs on QuickJS (B<qjsm>), Node.js, Bun and
-Deno. F<tools/shast-binary.js> reads and writes the binary AST,
-F<tools/shast-json.js> the JSON, F<tools/shast-printer.js> prints a tree as shell
-source, F<tools/shast-lib.js> dumps a blob and F<tools/shast-stats.js> counts what a
+Deno. F<tools/shast/binary.js> reads and writes the binary AST,
+F<tools/shast/json.js> the JSON, F<tools/shast/printer.js> prints a tree as shell
+source, F<tools/shast-lib.js> dumps a blob and F<tools/shast/stats.js> counts what a
 tree is made of. None of them uses files or
 processes, so a browser can import them.
 

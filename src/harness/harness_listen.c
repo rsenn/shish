@@ -12,8 +12,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 
-int harness_control_fd = -1;
-int harness_listen_fd = -1;
+int harness_control_fd = -1, harness_listen_fd = -1;
 pid_t harness_owner;
 
 static char harness_path[sizeof(((struct sockaddr_un*)0)->sun_path)];

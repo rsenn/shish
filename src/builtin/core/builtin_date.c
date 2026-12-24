@@ -17,18 +17,19 @@
 #include <sys/stat.h>
 #include <time.h>
 
-const char help_date[] = "    Print the date and time.\n"
-                         "\n"
-                         "    -u, --utc, --universal   use Coordinated Universal Time\n"
-                         "    -d, --date=STRING        show STRING instead of now: '@EPOCH', now/today/yesterday/\n"
-                         "                             tomorrow, 'YYYY-MM-DD[ hh:mm[:ss]]', 'hh:mm', '2 days ago'\n"
-                         "    -r, --reference=FILE     show the modification time of FILE\n"
-                         "    -I[FMT], --iso-8601[=FMT]  ISO 8601; FMT is date (default), hours, minutes, seconds\n"
-                         "    -R, --rfc-email          RFC 5322 format\n"
-                         "    --rfc-3339=FMT           RFC 3339; FMT is date, seconds\n"
-                         "    +format         strftime() format; default \"%a %b %e %H:%M:%S %Z %Y\"\n"
-                         "\n"
-                         "    Setting the clock is not supported.\n";
+const char help_date[] =
+    "    Print the date and time.\n"
+    "\n"
+    "    -u, --utc, --universal   use Coordinated Universal Time\n"
+    "    -d, --date=STRING        show STRING instead of now: '@EPOCH', now/today/yesterday/\n"
+    "                             tomorrow, 'YYYY-MM-DD[ hh:mm[:ss]]', 'hh:mm', '2 days ago'\n"
+    "    -r, --reference=FILE     show the modification time of FILE\n"
+    "    -I[FMT], --iso-8601[=FMT]  ISO 8601; FMT is date (default), hours, minutes, seconds\n"
+    "    -R, --rfc-email          RFC 5322 format\n"
+    "    --rfc-3339=FMT           RFC 3339; FMT is date, seconds\n"
+    "    +format         strftime() format; default \"%a %b %e %H:%M:%S %Z %Y\"\n"
+    "\n"
+    "    Setting the clock is not supported.\n";
 
 /* strftime() into a growing buffer; an empty result is a valid one
  * ----------------------------------------------------------------------- */
@@ -54,13 +55,18 @@ date_format(stralloc* out, const char* fmt, const struct tm* tm) {
 int
 builtin_date(int argc, char* argv[]) {
   int c, utc = 0, colon = 0;
-  char *date_arg = 0, *ref_arg = 0; const char *iso = 0, *rfc3339 = 0, *fmt = "%a %b %e %H:%M:%S %Z %Y";
+  char *date_arg = 0, *ref_arg = 0;
+  const char *iso = 0, *rfc3339 = 0, *fmt = "%a %b %e %H:%M:%S %Z %Y";
   char* oldtz = 0;
   time_t now;
   struct tm* tm;
   stralloc out;
 
-  while((c = shell_getopt_long(argc, argv, "ud:r:I::R", "utc=u universal=u date:=d reference:=r iso-8601?=I rfc-email=R rfc-3339:=3")) > 0) {
+  while((c = shell_getopt_long(argc,
+                               argv,
+                               "ud:r:I::R",
+                               "utc=u universal=u date:=d reference:=r iso-8601?=I rfc-email=R rfc-3339:=3")) >
+        0) {
     switch(c) {
       case 'u': utc = 1; break;
       case 'd': date_arg = shell_optarg; break;

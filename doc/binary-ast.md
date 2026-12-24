@@ -2,7 +2,7 @@
 
 The syntax tree of a shell script as written by `shparse -S` / `-I` / `-T` and `tools/shast.js -b`, and read by
 `shish`, `shformat`, `shparse -D` and `tools/shast.js`. Sources: `src/tree_ser.h`,
-`src/tree/tree_serialize.c`, `src/tree/tree_deserialize.c`, `tools/shast-binary.js`.
+`src/tree/tree_serialize.c`, `src/tree/tree_deserialize.c`, `tools/shast/binary.js`.
 
 The same tree and options give the same bytes. The format carries no version number: a change of layout
 does not change the magic, so read a blob with the build that wrote it.

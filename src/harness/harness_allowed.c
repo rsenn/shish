@@ -10,8 +10,10 @@
 int harness_restricted;
 
 /* the builtins of the harness prompt; functions it defined are its own */
-static const char* const harness_builtins[] = {"alias",  "break", "command", "dump",   "eval", "exit", "export", "hash",   "help",  "local", "readonly",
-                                               "return", "shift", ".",       "source", "trap", "true", "type",   "ulimit", "umask", "unset", 0};
+static const char* const harness_builtins[] = {
+    "alias",  "break", "command", "dump",   "eval", "exit", "export", "hash",   "help",  "local", "readonly",
+    "return", "shift", ".",       "source", "trap", "true", "type",   "ulimit", "umask", "unset", 0,
+};
 
 /* may the prompt run this command? "set" only as "set -o" / "set +o" */
 int
@@ -36,7 +38,10 @@ harness_allowed(const struct command* cmd, char** argv) {
 
 int
 harness_refuse(char** argv) {
-  buffer_putm_internal(fd_err->w, argv && argv[0] ? argv[0] : "", ": not allowed at the harness prompt\n", NULL);
+  buffer_putm_internal(fd_err->w,
+                       argv && argv[0] ? argv[0] : "",
+                       ": not allowed at the harness prompt\n",
+                       NULL);
   buffer_flush(fd_err->w);
   return 126;
 }

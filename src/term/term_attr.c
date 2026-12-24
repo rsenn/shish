@@ -12,8 +12,10 @@ term_attr(int fd, int set, struct termios* oldattr) {
 #if !WINDOWS_NATIVE
   if(set) {
     struct termios newattr;
+
     /* backup tty settings */
     newattr = *oldattr;
+
     /* set non-canonical and disable echo */
     newattr.c_lflag &= ~(ICANON | ECHO | ISIG);
     return tcsetattr(fd, TCSANOW, &newattr);

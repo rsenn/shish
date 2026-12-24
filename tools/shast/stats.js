@@ -1,4 +1,4 @@
-/* shast-stats.js - what a syntax tree is made of
+/* shast/stats.js - what a syntax tree is made of
  *
  * stats(tree, info) counts the tree that "shparse" prints (or toJSON() of a
  * binary AST gives): which nodes, commands, redirections, parameter

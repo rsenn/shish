@@ -1,4 +1,4 @@
-/* shast-json.js - the text of a syntax tree: JSON, JSON5 and NDJSON
+/* shast/json.js - the text of a syntax tree: JSON, JSON5 and NDJSON
  *
  * parseText(text, parsers) reads what "shparse" prints in any of these forms,
  * stringify(tree, indent) writes JSON. No file or process I/O.

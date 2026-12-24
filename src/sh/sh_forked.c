@@ -16,7 +16,7 @@ int sh_child = 0;
  * ----------------------------------------------------------------------- */
 int
 sh_forked(void) {
-  struct env* e = sh, *next;
+  struct env *e = sh, *next;
   char** keep_argv = e->arg.v;
   int old_pid = sh_pid;
 

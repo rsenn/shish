@@ -410,8 +410,16 @@ struct builtin_cmd builtin_table[] = {
     {"history", &builtin_history, B_DEFAULT, "[-c]", help_history},
 #endif
 #if BUILTIN_FETCH
-    {"fetch", &builtin_fetch, B_DEFAULT, "[-iIfO] [-o file] [-X method] [-H header] [-d data|-T file] URL", help_fetch},
-    {"curl", &builtin_fetch, B_DEFAULT, "[-iIfO] [-o file] [-X method] [-H header] [-d data|-T file] URL", help_fetch},
+    {"fetch",
+     &builtin_fetch,
+     B_DEFAULT,
+     "[-iIfO] [-o file] [-X method] [-H header] [-d data|-T file] URL",
+     help_fetch},
+    {"curl",
+     &builtin_fetch,
+     B_DEFAULT,
+     "[-iIfO] [-o file] [-X method] [-H header] [-d data|-T file] URL",
+     help_fetch},
     {"wget", &builtin_fetch, B_DEFAULT, "[-q] [-O file] [--post-data=text|--post-file=file] URL", help_fetch},
     {"wput", &builtin_fetch, B_DEFAULT, "file URL", help_fetch},
 #endif
@@ -514,7 +522,12 @@ struct builtin_cmd builtin_table[] = {
     {"rmdir", &builtin_rmdir, B_DEFAULT, "[-pv] directory...", help_rmdir},
 #endif
 #if BUILTIN_SED
-    {"sed", &builtin_sed, B_DEFAULT, "[-n] [-E|-r] {script | -e script | -f file}... [file]...", help_sed, &sed_filter},
+    {"sed",
+     &builtin_sed,
+     B_DEFAULT,
+     "[-n] [-E|-r] {script | -e script | -f file}... [file]...",
+     help_sed,
+     &sed_filter},
 #endif
 #if BUILTIN_SOURCE
     {"source", &builtin_source, B_SPECIAL, "file [arguments]", help_source},
@@ -528,7 +541,11 @@ struct builtin_cmd builtin_table[] = {
      &sort_filter},
 #endif
 #if BUILTIN_SPLIT
-    {"split", &builtin_split, B_DEFAULT, "[-l line_count | -b n[k|m]] [-a suffix_length] [file [name]]", help_split},
+    {"split",
+     &builtin_split,
+     B_DEFAULT,
+     "[-l line_count | -b n[k|m]] [-a suffix_length] [file [name]]",
+     help_split},
 #endif
 #if BUILTIN_TAIL
     {"tail", &builtin_tail, B_DEFAULT, "[-f] [-c number | -n number] [file...]", help_tail, &tail_filter},
@@ -545,13 +562,19 @@ struct builtin_cmd builtin_table[] = {
      &uniq_filter},
 #endif
 #if BUILTIN_CUT
-    {"cut", &builtin_cut, B_DEFAULT, "-b list | -c list | -f list [-d delim] [-s] [file...]", help_cut, &cut_filter},
+    {"cut",
+     &builtin_cut,
+     B_DEFAULT,
+     "-b list | -c list | -f list [-d delim] [-s] [file...]",
+     help_cut,
+     &cut_filter},
 #endif
 #if BUILTIN_NL
     {"nl",
      &builtin_nl,
      B_DEFAULT,
-     "[-p] [-b type] [-d delim] [-f type] [-h type] [-i incr] [-l num] [-n format] [-s sep] [-v start] [-w width] "
+     "[-p] [-b type] [-d delim] [-f type] [-h type] [-i incr] [-l num] [-n format] [-s sep] [-v start] [-w "
+     "width] "
      "[file]",
      help_nl,
      &nl_filter},
@@ -577,7 +600,11 @@ struct builtin_cmd builtin_table[] = {
     {"times", &builtin_times, B_SPECIAL, "", help_times},
 #endif
 #if BUILTIN_TIMEOUT
-    {"timeout", &builtin_timeout, B_DEFAULT, "[-v] [-k DURATION] [-s SIGNAL] DURATION COMMAND [ARG]...", help_timeout},
+    {"timeout",
+     &builtin_timeout,
+     B_DEFAULT,
+     "[-v] [-k DURATION] [-s SIGNAL] DURATION COMMAND [ARG]...",
+     help_timeout},
 #endif
 #if BUILTIN_TOUCH
     {"touch", &builtin_touch, B_DEFAULT, "[-amf] [-d DATE|-t STAMP|-r FILE] [--time=WORD] file...", help_touch},
@@ -622,7 +649,11 @@ struct builtin_cmd builtin_table[] = {
     {"pgrep", &builtin_pgrep, B_DEFAULT, "[-flxv] pattern", help_pgrep},
 #endif
 #if BUILTIN_SKILL
-    {"skill", &builtin_skill, B_DEFAULT, "[-finv] [-signal] [-t tty] [-u user] [-p pid] [-c command] ...", help_skill},
+    {"skill",
+     &builtin_skill,
+     B_DEFAULT,
+     "[-finv] [-signal] [-t tty] [-u user] [-p pid] [-c command] ...",
+     help_skill},
 #endif
 #if BUILTIN_SNICE
     {"snice",
@@ -662,7 +693,11 @@ struct builtin_cmd builtin_table[] = {
     {"which", &builtin_which, B_DEFAULT, "[-a] filename ...", help_which},
 #endif
 #if BUILTIN_XARGS
-    {"xargs", &builtin_xargs, B_DEFAULT, "[-0oprtx] [-a FILE] [-d DELIM] [-EILnPs ARG] command [arg...]", help_xargs},
+    {"xargs",
+     &builtin_xargs,
+     B_DEFAULT,
+     "[-0oprtx] [-a FILE] [-d DELIM] [-EILnPs ARG] command [arg...]",
+     help_xargs},
 #endif
 #if BUILTIN_COMPRESS
 #ifndef LIBARCHIVE_NO_GZIP
@@ -729,7 +764,12 @@ struct builtin_cmd builtin_table[] = {
 #endif
 #endif
 #if BUILTIN_TAR
-    {"tar", &builtin_tar, B_DEFAULT, "-c|-x|-t|-r|-u|-d|-A|--delete [-v] [-C dir] -f file [member...]", help_tar, &filter_tar},
+    {"tar",
+     &builtin_tar,
+     B_DEFAULT,
+     "-c|-x|-t|-r|-u|-d|-A|--delete [-v] [-C dir] -f file [member...]",
+     help_tar,
+     &filter_tar},
 #endif
     {NULL, NULL, 0, NULL, NULL},
 };

@@ -18,7 +18,7 @@
  *
  *   const char*  script      shell text
  *   size_t       script_len  its length
- *   const char*  policy      0 = default; "mode neutralise|reject" lines are all this build enforces
+ *   const char*  policy      0 = default, else "mode neutralise|reject" lines
  *   size_t       policy_len  its length
  *
  * returns the exit status (0..255), or HARNESS_SYNTAX / HARNESS_REJECTED / HARNESS_POLICY with

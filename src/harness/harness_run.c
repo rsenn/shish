@@ -42,7 +42,8 @@ is_rm_root(union node* c) {
 
   stralloc_init(&t);
 
-  if((s = word_text(c->ncmd.args, &t)) && (str_equal(s, "rm") || str_equal(s, "/bin/rm") || str_equal(s, "/usr/bin/rm"))) {
+  if((s = word_text(c->ncmd.args, &t)) &&
+     (str_equal(s, "rm") || str_equal(s, "/bin/rm") || str_equal(s, "/usr/bin/rm"))) {
     for(w = c->ncmd.args->next; w && (s = word_text(w, &t)); w = w->next) {
       if(s[0] == '-' && s[1] != '-') {
         if(s[str_chr(s, 'r')] || s[str_chr(s, 'R')])
@@ -93,7 +94,9 @@ harness_scan(union node* list, stralloc* reasons) {
         break;
       case N_PIPELINE: n += harness_scan(list->npipe.cmds, reasons); break;
       case N_AND:
-      case N_OR: n += harness_scan(list->nandor.left, reasons) + harness_scan(list->nandor.right, reasons); break;
+      case N_OR:
+        n += harness_scan(list->nandor.left, reasons) + harness_scan(list->nandor.right, reasons);
+        break;
       case N_NOT:
       case N_TIME: n += harness_scan(list->nnot.pipeline, reasons); break;
       case N_LIST: n += harness_scan(list->nlist.cmds, reasons); break;
@@ -102,9 +105,14 @@ harness_scan(union node* list, stralloc* reasons) {
       case N_FOR: n += harness_scan(list->nfor.cmds, reasons); break;
       case N_CASE: n += harness_scan(list->ncase.list, reasons); break;
       case N_CASENODE: n += harness_scan(list->ncasenode.cmds, reasons); break;
-      case N_IF: n += harness_scan(list->nif.test, reasons) + harness_scan(list->nif.cmd0, reasons) + harness_scan(list->nif.cmd1, reasons); break;
+      case N_IF:
+        n += harness_scan(list->nif.test, reasons) + harness_scan(list->nif.cmd0, reasons) +
+             harness_scan(list->nif.cmd1, reasons);
+        break;
       case N_WHILE:
-      case N_UNTIL: n += harness_scan(list->nloop.test, reasons) + harness_scan(list->nloop.cmds, reasons); break;
+      case N_UNTIL:
+        n += harness_scan(list->nloop.test, reasons) + harness_scan(list->nloop.cmds, reasons);
+        break;
       case N_FUNCTION: n += harness_scan(list->nfunc.body, reasons); break;
       default: break;
     }
@@ -117,10 +125,10 @@ harness_scan(union node* list, stralloc* reasons) {
  *
  *   buffer*           b        destination
  *   union node*       list     the tree after harness_scan()
- *   const stralloc*   reasons  "command\0reason\0" pairs from harness_scan(); empty = nothing blocked
- *   const stralloc*   text     tree_cat() of list, the script that runs on approval (unused when nothing blocked)
+ *   const stralloc*   reasons  "command\0reason\0" pairs, empty = nothing blocked
+ *   const stralloc*   text     tree_cat() of list: what runs on approval
  *
- * blocked:  {"harness":"confirm","ast":[..],"blocked":[{"command":"..","reason":".."}],"script":".."}
+ * blocked:  {"harness":"confirm","ast":[..],"blocked":[..],"script":".."}
  * nothing:  {"harness":"ok","ast":[..]}
  * ----------------------------------------------------------------------- */
 void
