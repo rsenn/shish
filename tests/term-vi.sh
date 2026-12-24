@@ -48,6 +48,29 @@ assert_equal "x .b c" "$(vi 'echo x a.b c\x1b0wwdw')" "dw stops at punctuation"
 assert_equal "x a.b" "$(vi 'echo x a.b c\x1b0WWWdW')" "W moves over a.b in one step"
 assert_equal "y c" "$(vi 'echo a.b c\x1bBcWy\x1b')" "B and cW change a big word"
 
+## undo, redo, restore, repeat
+assert_equal "abc" "$(vi 'echo abc\x1bxu')" "u undoes the x"
+assert_equal "ab" "$(vi 'echo abc\x1bxuu')" "a second u redoes it"
+assert_equal "abc" "$(vi 'echo abc\x1bxxU')" "U restores the line as it was when command mode began"
+assert_equal "abc" "$(vi 'echo abc\x1bAd\x1bu')" "u undoes an insert as a whole"
+assert_equal "c d" "$(vi 'echo a b c d\x1b0wdw.')" ". repeats dw"
+assert_equal "e f" "$(vi 'echo a b c d e f\x1b0wxx..' | sed 's/^ *//;s/^[a-d] //;s/^[a-d] //')" ". repeats x"
+
+## more edits and counts
+assert_equal "ABc" "$(vi 'echo abc\x1b0w2~')" "2~ toggles two characters"
+assert_equal "abbb" "$(vi 'echo ab\x1bx3p')" "3p puts the text back three times"
+assert_equal "xababab" "$(vi 'echo x\x1b3Aab\x1b')" "3A repeats the typed text"
+assert_equal "bcdef" "$(vi 'echo abcdef\x1b6|x')" "6| goes to column 6"
+assert_equal "xy" "$(vi 'echo x"(ab)"y\x1b0f(d%')" "d% deletes up to the matching bracket"
+assert_equal "foo Z" "$(vi 'echo foo bar\x1bbciwZ\x1b')" "ciw changes the word under the cursor"
+assert_equal "foo baz" "$(vi 'echo foo bar baz\x1b0wwdaw')" "daw deletes the word and the blank after it"
+assert_equal "Z c" "$(vi 'echo "a b" c\x1b0f"ci"Z\x1b')" 'ci" changes the text inside the quotes'
+assert_equal "(Q)" "$(vi 'echo "(x y)"\x1b0f(ci(Q\x1b')" "ci( changes the text inside the brackets"
+
+## insert mode: Ctrl-w and Ctrl-u
+assert_equal "one three" "$(vi 'echo one two\x17three')" "Ctrl-w deletes the word before the cursor"
+assert_equal "ok" "$(vi 'garbage\x15echo ok')" "Ctrl-u deletes everything before the cursor"
+
 cd /
 rm -rf "$TESTDIR"
 summary

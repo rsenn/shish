@@ -1533,20 +1533,20 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
 
 **Missing, roughly by how often they are used at a shell prompt**
 
-- [ ] **Undo and repeat:** `u`, `U`, `.` (repeat last change), `Ctrl-R`-style redo (`Ctrl-r` is the history search).
+- [ ] **Undo and repeat:** done `u` (again: redo), `U`, `.` (changes that stay in command mode; not a repeated insert such as `cwx<ESC>`); missing: `Ctrl-r` redo as its own key.
 - [ ] **History:** `G` / `[n]G` (go to entry n), `n` / `N` (repeat the last search), `?` (forward search; `/` today calls the emacs-style `Ctrl-R` incremental search, not a vi `/pattern<CR>` prompt), `+` / `-` (like `j` / `k`), `#` (comment the line out and enter it).
 - [ ] **Editor hand-off:** `v` (open the line in `$VISUAL` / `$EDITOR`; POSIX requires it).
-- [ ] **Motions:** `|` (column), `%` (matching bracket), `g_`, `ge` / `gE`, `H` / `L` / `M`, `{` / `}` / `(` / `)` (irrelevant on one line, but `d}` etc. would be used in multi-line entries), `_`, `-` / `+`.
-- [ ] **Operators:** `~` (toggle case), `g~` / `gu` / `gU`, `>` / `<` (no meaning on one line), `J` (join), `!`, `=`, `gq`.
-- [ ] **Text objects:** `iw` `aw` `iW` `aW`, `i"` `a"` `i'` `a'`, `i(` `a(` `ib`, `i[` `i{` `it` — `ciw`, `di"` and `ci(` are the most missed.
+- [ ] **Motions:** done `|`, `%`, `_`, `-` / `+`; missing: `g_`, `ge` / `gE`, `H` / `L` / `M`, `{` / `}` / `(` / `)` (multi-line entries only).
+- [ ] **Operators:** done `~`; missing: `g~` / `gu` / `gU`, `J` (join), `!`, `=`, `gq`.
+- [ ] **Text objects:** done `iw` `aw` `iW` `aW`, `i"` `a"` `i'` `a'` ``i` a` ``, `i(` `a(` `ib` `i[` `i{` `iB` `i<` (also with `d c y`); missing: `it` / `at`, counts (`d2aw`).
 - [ ] **Registers and marks:** named registers (`"ayw`, `"ap`), the numbered delete history (`"1p`), `m{a-z}` / `'x` / `` `x ``; there is a single unnamed yank register only.
-- [ ] **Insert mode:** `o` / `O` (meaningful only for multi-line), `gi`, `Ctrl-w` (delete word), `Ctrl-u` (delete to line start), `Ctrl-v` (literal), `Ctrl-t` / `Ctrl-d` (indent), `Ctrl-[` (as ESC), `Ctrl-o` (one command), `Ctrl-h` as backspace, `Ctrl-n` / `Ctrl-p` completion (`Tab` is the only completion).
+- [ ] **Insert mode:** done `Ctrl-w`, `Ctrl-u`; `Ctrl-[` and `Ctrl-h` always worked; missing: `o` / `O`, `gi`, `Ctrl-v` (literal), `Ctrl-t` / `Ctrl-d` (indent), `Ctrl-o` (one command), `Ctrl-n` / `Ctrl-p` completion.
 - [ ] **Visual mode:** `v` / `V` / `Ctrl-v` and their operators; nothing exists.
 - [ ] **Search inside the line:** `*` / `#` (word under the cursor), `/` and `?` within the current line.
-- [ ] **Counts:** missing are counts for `i a I A` (`3ix<ESC>` repeats), for `p` / `P` (`3p`), `.` and `~`.
+- [ ] **Counts:** done for `i a I A`, `p` / `P`, `~`; missing: a count for `.`.
 - [ ] **Repeat find:** `;` / `,` work, but `t` repeated with `;` does not skip past the adjacent character the way vim does when `cpo` has no `;`.
 - [ ] **Pending-state display:** no `-- INSERT --` / `-- NORMAL --` indicator, no cursor-shape change (`\e[2 q` block / `\e[6 q` bar), no display of a pending operator or count.
-- [ ] **Escape handling:** a lone ESC waits 50 ms for a following key (fixed timeout, not `ttimeoutlen`); there is no way to configure it.
+- [x] **Escape handling:** `$KEYTIMEOUT` (milliseconds, default 50) sets how long a lone ESC waits.
 - [ ] **Multi-line entries:** history entries with embedded newlines are shown on one line; there is no line-wise `j` / `k` / `o` / `dd` inside them.
 - [ ] **Wide characters:** columns are bytes, so `l` / `x` / `w` step through a UTF-8 sequence one byte at a time.
 - [ ] **Options:** none of `set -o vi`, `EDITRC` / `inputrc`-style key rebinding, `bind`, or a `vi`-mode `KEYTIMEOUT` is honoured.

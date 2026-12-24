@@ -203,7 +203,7 @@ endif()
 if(NOT ENABLE_LINE_EDITING)
   # what is left: terminal detection and modes, the window size, escape sequences
   list(FILTER LIBSHELL_SOURCES EXCLUDE REGEX
-       "src/term/term_(ansi|backspace|complete|delete|end|erase|getline|home|insertc|left|newline|overwritec|redraw|right|search|setline|vimode|vi_escape)\\.c")
+       "src/term/term_(ansi|backspace|complete|delete|end|erase|getline|home|insertc|killline|killword|left|newline|overwritec|redraw|right|search|setline|vimode|vi_escape)\\.c")
 endif()
 
 #dump_list(LIBSHELL_SOURCES)

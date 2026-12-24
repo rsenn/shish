@@ -56,6 +56,8 @@ void term_redraw(void);
 void term_insertc(char c);
 void term_overwritec(char c);
 void term_backspace(void);
+void term_killword(void); /* Ctrl-w */
+void term_killline(void); /* Ctrl-u */
 void term_delete(void);
 void term_home(void);
 void term_end(void);
@@ -83,6 +85,7 @@ void term_search(void);
 #else
 #define term_search() ((void)0)
 #endif
+void term_vi_reset(void); /* a new line is read: no undo yet */
 int term_vi_escape(void);
 void term_vimode(char c);
 

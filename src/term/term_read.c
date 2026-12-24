@@ -136,6 +136,7 @@ term_read(int fd, void* vbuf, size_t len, void* arg) {
 
   term_reading = 1;
   term_vi_cmd = 0;
+  term_vi_reset();
 
   for(;;) {
 #if !WINDOWS_NATIVE
@@ -185,6 +186,9 @@ term_read(int fd, void* vbuf, size_t len, void* arg) {
       /* backspace */
       case 127:
       case '\b': term_backspace(); break;
+      /* control-w and control-u delete the word and the text before the cursor */
+      case 23: term_killword(); break;
+      case 21: term_killline(); break;
       /* tab triggers filename completion */
       case '\t': term_complete(); break;
       /* printable chars */

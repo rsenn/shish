@@ -1,4 +1,10 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/term/term_vimode.c: vi mode gets u/U/. (undo, redo, restore, repeat), ~, counts for i a I A p P, the motions
+     | % _ - +, text objects (iw aw iW aW, quotes, brackets) for d c y, and $KEYTIMEOUT for the ESC wait.
+   * src/term/term_killword.c, term_killline.c, term_read.c, CMakeLists.txt: Ctrl-w and Ctrl-u in insert mode.
+   * tests/term-vi.sh: the cases.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * doc/archivers.md, lib/byte/byte_triml.3, byte_trimr.3 added.
 
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
