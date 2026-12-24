@@ -304,10 +304,10 @@ exec_program(char* path, char** argv, enum execflag flag) {
     sig_blocknone();
   }
 
-  sh_sigrestore();
+  sh_sigmode_child();
 
   if((flag & X_NOWAIT) && !job_monitor())
-    sh_sigasync();
+    sh_sigmode_async();
 
   fdtable_exec();
   fdstack_flatten();

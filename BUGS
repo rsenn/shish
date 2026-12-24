@@ -1,3 +1,8 @@
+- mingw-mkfifo-does-not-link: with BUILTIN_MKFIFO on, a MinGW build fails to link shish.exe,
+  "undefined reference to `mkfifo'" (builtin_mkfifo.c).
+
+  **Repro:** `cmake --build build/x86_64-w64-mingw32`
+
 - autotools-distclean-leaves-objects: `make distclean` in an out-of-tree build keeps
   `src/sh_main.o`, `src/libshell.a`, `src/sh/*.o` and others, so a reconfigure with other
   switches reuses stale objects and fails to link, or silently lacks the new mode.

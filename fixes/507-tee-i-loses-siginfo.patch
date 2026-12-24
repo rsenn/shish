@@ -1,0 +1,48 @@
+diff --git a/src/builtin/core/builtin_tee.c b/src/builtin/core/builtin_tee.c
+index e559ad3f..dcf312ec 100644
+--- a/src/builtin/core/builtin_tee.c
++++ b/src/builtin/core/builtin_tee.c
+@@ -7,6 +7,8 @@
+ #include "../../../lib/shell.h"
+ #include "../../../lib/open.h"
+ #include "../../../lib/alloc.h"
++#include "../../../lib/sig.h"
++#include "../../../lib/windoze.h"
+ #include <signal.h>
+ #include <unistd.h>
+ 
+@@ -42,7 +44,9 @@ builtin_tee(int argc, char* argv[]) {
+   int* fds = NULL;
+   char buf[4096];
+   int n;
++#if WINDOWS_NATIVE
+   void (*old_int)(int) = NULL;
++#endif
+ 
+   while((c = shell_getopt_long(argc, argv, "ai", "append=a ignore-interrupts=i")) > 0) {
+     switch(c) {
+@@ -70,7 +74,11 @@ builtin_tee(int argc, char* argv[]) {
+   }
+ 
+   if(ignore_int)
+-    old_int = signal(SIGINT, SIG_IGN);
++#if WINDOWS_NATIVE
++    old_int = signal(SIGINT, SIG_IGN); /* lib/sig cannot set one here */
++#else
++    sig_push(SIGINT, SIG_IGN);
++#endif
+ 
+   while((n = buffer_get_until(fd_in->r, buf, sizeof(buf), "", 0)) > 0) {
+     buffer_put(fd_out->w, buf, n);
+@@ -90,7 +98,11 @@ builtin_tee(int argc, char* argv[]) {
+   }
+ 
+   if(ignore_int)
++#if WINDOWS_NATIVE
+     signal(SIGINT, old_int);
++#else
++    sig_pop(SIGINT);
++#endif
+ 
+   for(i = 0; i < nfiles; i++)
+     if(fds[i] != -1)

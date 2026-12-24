@@ -100,12 +100,10 @@ struct sigaction {
 
 typedef unsigned long sigset_type;
 
-/* SA_MASKALL has no real-system counterpart (sig_action() only ever
-   tests it against sa_flags words this file itself builds) -- its
-   value must stay clear of any real SA_* bit though, since callers
-   OR it together with SA_NOCLDSTOP/SA_NORESTART, which do reuse the
-   real values when the system already defines them (0x01/0x04 on
-   Linux): 0x01 would silently double as the real SA_NOCLDSTOP. */
+/* SA_MASKALL and SA_NORESTART have no real-system counterpart, only
+ * sig_action() reads them: their values must stay clear of every real
+ * SA_* bit, which callers OR in alongside (SA_NOCLDSTOP, SA_SIGINFO).
+ * ----------------------------------------------------------------------- */
 #ifndef SA_MASKALL
 #define SA_MASKALL ((unsigned long)0x10000)
 #endif
@@ -120,7 +118,7 @@ typedef unsigned long sigset_type;
  * the trap body can actually run promptly, not have the kernel
  * silently resume that syscall as if nothing happened. */
 #ifndef SA_NORESTART
-#define SA_NORESTART ((unsigned long)0x04)
+#define SA_NORESTART ((unsigned long)0x20000)
 #endif
 
 #define SIGSTACKSIZE 16
@@ -140,6 +138,10 @@ void sig_block(int);
 void sig_unblock(int);
 void sig_blocknone(void);
 int sig_catch(int, sighandler_t_ref);
+#define sig_ignore(sig) sig_catch((sig), SIG_IGN)
+#define sig_default(sig) sig_catch((sig), SIG_DFL)
+/* current handler of sig, SIG_ERR on failure or where unsupported */
+sighandler_t_ref sig_handler(int sig);
 const char* sig_name(int);
 int sig_byname(const char* name);
 int sig_push(int, sighandler_t_ref);

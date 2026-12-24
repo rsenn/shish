@@ -144,10 +144,10 @@ void sh_exit(int retcode);
 int sh_child_exit(int status); /* run the EXIT trap a forked child set, then pass status on */
 size_t sh_fmtflags(char* dest, const struct shopt*);
 int sh_forked(void);
-void sh_sigignore(void); /* interactive shell ignores INT QUIT TERM */
-void sh_sigrestore(void);
-void sh_siginterrupt(void); /* interactive: INT is caught again after sh_sigrestore(), for the in-process "( )" */
-void sh_sigasync(void); /* async list without job control: ignore INT QUIT */ /* ...children get the defaults back */
+void sh_sigmode_shell(void);    /* interactive shell: catch INT, ignore QUIT TERM */
+void sh_sigmode_child(void);    /* forked child or subshell: defaults back */
+void sh_sigmode_subshell(void); /* interactive "( )": catch INT again, after sh_sigmode_child() */
+void sh_sigmode_async(void);    /* async list without job control: ignore INT QUIT */
 void sh_getcwd(struct env* sh);
 const char* sh_gethome(void);
 void sh_init(void);

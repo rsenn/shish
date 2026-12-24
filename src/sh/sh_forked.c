@@ -70,7 +70,7 @@ sh_forked(void) {
   eval_pending_clear();
 
   sh_child = 1;
-  sh_sigrestore();
+  sh_sigmode_child();
   fdstack_closerd();
 
   /* sh_pid must reflect this child process's own pid from here on --

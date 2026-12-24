@@ -290,7 +290,7 @@ set plus one extra and checks that `shish -c 'type NAME'` works) and the ASan/UB
 `(...)` (`eval_subshell()`) and `$(...)` (`expand_command()`) run in this process, and
 each repeats the same saves around its body: `fdstack_push`, `fd_state_save`/`restore`
 (which also journals fds owned outside the scope), `vartab_push`, `sh_push`,
-`exec_functions_save`, `trap_snapshot_save`, plus `sh_sigrestore()` and the job level.
+`exec_functions_save`, `trap_snapshot_save`, plus `sh_sigmode_child()` and the job level.
 `eval_pipeline()`'s in-process stages repeat a subset. A new in-process scope has to
 copy all of them in the right order, and a missed one is a corruption bug.
 
@@ -2468,8 +2468,8 @@ catches `SIGINT`, builtins and filter chains poll, the evaluator polls before ev
 iteration and unwinds to the prompt (native and WASI), a foreground child killed by INT ends the list,
 `AbortSignal` in `web/wasi-host.js`, `tests/term-interrupt.sh`. Open:
 
-1. Ctrl-C inside `$( )` kills an interactive shell (`expand_command()` calls `sh_sigrestore()` and the
-   in-process substitution keeps the default INT). `sh_siginterrupt()` there fails `posix/sigint5-p.tst` and
+1. Ctrl-C inside `$( )` kills an interactive shell (`expand_command()` calls `sh_sigmode_child()` and the
+   in-process substitution keeps the default INT). `sh_sigmode_subshell()` there fails `posix/sigint5-p.tst` and
    `sigint6-p.tst` ("SIGINT kills child process (cmdsub, ...)"): find out why before enabling it.
 2. Poll in the other long loops: `cp`/`mv` copy, `sort`, `xargs`, `find`/`walk`, `read`, `wait`.
 3. A child killed by INT inside a subshell or `$( )` does not end the outer list (`sigint5-p.tst` expects the

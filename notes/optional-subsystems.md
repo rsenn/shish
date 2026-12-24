@@ -22,7 +22,7 @@ alias change. All counts come from `grep` over `src/`; line counts are from `wc 
    row and call that exists only for it. A build with it off must not contain the symbols (check with `nm` on
    the object files in `libshell.a`).
 2. **Precedent exists.** `BUILTIN_TRAP` already gates code outside the builtin: `#if BUILTIN_TRAP` in
-   `src/sh/sh_exit.c`, `sh_loop.c`, `sh_sigignore.c` and `src/term/term_read.c`; those files include the
+   `src/sh/sh_exit.c`, `sh_loop.c`, `sh_sigmode.c` and `src/term/term_read.c`; those files include the
    generated `builtin_config.h`. The new gates follow that style.
 3. **A module header with stubs, not scattered `#if`s.** Each subsystem gets (or keeps) a header in `src/`
    (`history.h` is the model: `src/history/*.c` plus `history.h`, with the command in `builtin_history.c`).
@@ -302,7 +302,7 @@ set      builtin_set.c          m     -                                         
 - `src/trap.h` (new): the prototypes of the `trap_*` calls that evaluator, jobs, line editor and three builtins
   made (each file used to declare them by hand), with constant stubs when `BUILTIN_TRAP` is off
   (`trap_run_pending()`, `trap_snapshot_save()` ... and `trap_run_count`/`trap_run_sig` as `0`). The `#if BUILTIN_TRAP`
-  islands in `sh_loop.c`, `sh_sigignore.c`, `term_read.c` and the first one in `sh_exit.c` became plain calls.
+  islands in `sh_loop.c`, `sh_sigmode.c`, `term_read.c` and the first one in `sh_exit.c` became plain calls.
 - `lib/wait/waitpid_nointr.c` used to read `trap_signaled` from `builtin_trap.c`: a library file depending on a
   shell symbol. The flag is now defined in the library file and `builtin_trap.c` declares it `extern`.
 - Check: `BUILTIN_{COMMAND,EVAL,SOURCE,TRAP,HISTORY,ALIAS}=OFF` each build, link and run.

@@ -53,7 +53,7 @@ expand_command(struct nargcmd* cmd, wordlist* wl, int flags) {
   /* make the output buffer write to the stralloc */
   fdstack_push(&fdst);
   TRACE(TRACE_EVAL, "subst.enter");
-  sh_sigrestore();
+  sh_sigmode_child();
   sh_subshell++;
   expand_cmdsub_depth++;
   /* the real-kernel-fd bookkeeping (fd_expected, fd_list[], ...) is
@@ -119,7 +119,7 @@ expand_command(struct nargcmd* cmd, wordlist* wl, int flags) {
   sh_subshell--;
   expand_cmdsub_depth--;
   job_discard(sh_subshell);
-  sh_sigignore();
+  sh_sigmode_shell();
   TRACE(TRACE_EVAL, "subst.leave", trace_int("status", ret), trace_int("len", sa.len));
 
   /* an "exit" from a real-signal trap ends the process, as in eval_subshell() */

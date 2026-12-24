@@ -1,4 +1,11 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * lib/sig/sig_action.c, lib/sig.h, tests/fixed.sh: sig_action() carries SA_SIGINFO and a missing SA_RESTART through
+     save and restore, so "timeout" no longer breaks an ALRM trap (fixes/506). SA_NORESTART moved off 0x04.
+   * src/sh/sh_sigignore.c renamed to sh_sigmode.c, its functions to sh_sigmode_{shell,child,subshell,async}(), built
+     on the new sig_ignore(), sig_default() and sig_handler(); builtin_trap.c uses lib/sig too.
+   * src/builtin/core/builtin_tee.c: "tee -i" saves and restores INT with sig_push()/sig_pop(), so an INT trap keeps
+     its sender information (fixes/507).
+   * BUGS: mingw-mkfifo-does-not-link added.
    * tools/shast.js, tools/shast-json.js, tests/binary-ast.sh: shast.js -w 0 writes one line with a space between the
      tokens; only -m minifies.
 

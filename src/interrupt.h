@@ -8,7 +8,7 @@
  * the loop returns early and the builtin reports status 130, as if a child
  * had died of SIGINT.
  *
- *   NULL handler   default: stop once interrupt_flag is set (SIGINT, see sh_sigignore())
+ *   NULL handler   default: stop once interrupt_flag is set (SIGINT, see sh_sigmode_shell())
  *   opaque         passed back to the handler unchanged
  * ----------------------------------------------------------------------- */
 typedef int interrupt_fn(void* opaque);

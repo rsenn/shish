@@ -282,17 +282,10 @@ static volatile pid_t trap_sender[256];
 static volatile sig_atomic_t trap_sender_fg[256];
 
 #if WINDOWS_NATIVE
-/* mingw has no sigaction(): plain handler through sig_action() (a stub there) */
-#define sigemptyset(s) (*(s) = 0)
-
+/* mingw has no sigaction(): plain handler through sig_catch() (a stub there) */
 static void
 trap_arm(int sig) {
-  struct sigaction sa;
-
-  sa.sa_handler = trap_relay;
-  sa.sa_flags = 0;
-  sigemptyset(&sa.sa_mask);
-  sig_action(sig, &sa, NULL);
+  sig_catch(sig, trap_relay);
 }
 #else
 static void
@@ -305,16 +298,15 @@ trap_relay_info(int sig, siginfo_t* si, void* ctx) {
   trap_relay(sig);
 }
 
-/* install trap_relay_info() for sig: sig_push()/sig_action() only carry a plain
- * handler, so the sender-aware one is set on top of them */
+/* install trap_relay_info() for sig: sig_push() only takes a plain handler, so
+ * the sender-aware one is set on top of it */
 static void
 trap_arm(int sig) {
   struct sigaction sa;
 
-  sigfillset(&sa.sa_mask);
   sa.sa_sigaction = trap_relay_info;
-  sa.sa_flags = SA_SIGINFO | (sig == SIGCHLD ? SA_NOCLDSTOP : 0);
-  sigaction(sig, &sa, NULL);
+  sa.sa_flags = SA_SIGINFO | SA_MASKALL | SA_NORESTART | (sig == SIGCHLD ? SA_NOCLDSTOP : 0);
+  sig_action(sig, &sa, NULL);
 }
 #endif
 
@@ -579,17 +571,12 @@ trap_exit(int exitcode) {
  * ----------------------------------------------------------------------- */
 static void
 trap_set_relay(trap* t, void (*handler)(int)) {
-  struct sigaction sa;
-
   if(handler == trap_relay) {
     trap_arm(t->sig);
     return;
   }
 
-  sa.sa_handler = handler;
-  sa.sa_flags = 0;
-  sigemptyset(&sa.sa_mask);
-  sig_action(t->sig, &sa, NULL);
+  sig_catch(t->sig, handler);
 }
 
 /* an interactive shell may reset a signal that was ignored on entry:
@@ -598,22 +585,16 @@ trap_set_relay(trap* t, void (*handler)(int)) {
  * ----------------------------------------------------------------------- */
 static void
 trap_reset_entry_ignore(int sig) {
-  struct sigaction sa;
   int shell_sig = sig == SIGINT || sig == SIGQUIT || sig == SIGTERM;
-
-  sigemptyset(&sa.sa_mask);
-  sa.sa_flags = 0;
 
   if((char)sig > 0 && shell_sig && (sh_async || (sh_interactive && sh_subshell))) {
     /* "trap - SIG" in a subshell: default action, not the shell's own ignore */
-    sa.sa_handler = SIG_DFL;
-    sig_action(sig, &sa, NULL);
+    sig_default(sig);
 
     if(sig_was_ignored(sig))
       sig_unignore(sig);
   } else if((char)sig > 0 && sig_was_ignored(sig) && sh_interactive) {
-    sa.sa_handler = shell_sig ? SIG_IGN : SIG_DFL;
-    sig_action(sig, &sa, NULL);
+    sig_catch(sig, shell_sig ? SIG_IGN : SIG_DFL);
     sig_unignore(sig);
   }
 }
@@ -795,17 +776,12 @@ trap_scope_defer(int sig) {
       /* sent by a command this subshell started ("kill -s SIG $PPID"): meant for
          the subshell, whose trap is reset, so the default action applies */
       if(trap_sender_fg[sig] || (j && j->level > 0)) {
-        struct sigaction dfl;
-
         TRACE(TRACE_SIG, "trap.scope.default", trace_int("sig", sig));
 
         if(sig == SIGSTOP || sig == SIGTSTP || sig == SIGTTIN || sig == SIGTTOU)
           return 1;
 
-        sigemptyset(&dfl.sa_mask);
-        dfl.sa_handler = SIG_DFL;
-        dfl.sa_flags = 0;
-        sigaction(sig, &dfl, NULL);
+        sig_default(sig);
         kill(getpid(), sig);
         trap_arm(sig);
         return 1;

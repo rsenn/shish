@@ -22,9 +22,9 @@ int  interrupt_take(void);                /* returns and clears the flag */
 
 ## Native flow
 
-1. `sh_sigignore()` (interactive shell only) installs `interrupt_catch` for `SIGINT`; `QUIT` and `TERM`
+1. `sh_sigmode_shell()` (interactive shell only) installs `interrupt_catch` for `SIGINT`; `QUIT` and `TERM`
    stay ignored. A signal ignored on entry, or a `trap` on INT, is left alone. Forked children get the
-   default back (`sh_sigrestore()`).
+   default back (`sh_sigmode_child()`).
 2. `exec_command.c` gives a builtin that was running when the flag got set the status 130; the flag stays set.
 3. The builtin returns early when its poll says stop. Poll points: `filter_drain()` and `fd_filter_op()`
    (every filter and chain), `wc`, `vmstat`. `sleep` returns 130 when `sleep()` ends early.
@@ -40,7 +40,7 @@ A new loop polls like this:
 while(!interrupt_poll() && step(ctx, &unit, &len)) { ... }
 ```
 
-`( )` does not fork, so `sh_siginterrupt()` re-arms INT there: a terminal Ctrl-C (`si_code == SI_KERNEL`)
+`( )` does not fork, so `sh_sigmode_subshell()` re-arms INT there: a terminal Ctrl-C (`si_code == SI_KERNEL`)
 interrupts, a `kill -INT` from a process still kills the shell. Not yet done for `$( )`: a Ctrl-C inside
 one kills an interactive shell. See `TODO.md`, "Interrupt handler for builtins".
 

@@ -54,8 +54,8 @@ eval_subshell(struct eval* e, struct nlist* ngrp) {
 
   eval_push(&en, E_ROOT);
   TRACE(TRACE_EVAL, "subshell.enter");
-  sh_sigrestore();
-  sh_siginterrupt(); /* "( )" does not fork: Ctrl-C still reaches interrupt_catch() */
+  sh_sigmode_child();
+  sh_sigmode_subshell(); /* "( )" does not fork: Ctrl-C still reaches interrupt_catch() */
   sh_subshell++;
 
   en.jump = 1;
@@ -91,7 +91,7 @@ eval_subshell(struct eval* e, struct nlist* ngrp) {
   sh_subshell--;
   job_discard(sh_subshell);
   job_bgpid = saved_bgpid;
-  sh_sigignore();
+  sh_sigmode_shell();
   TRACE(TRACE_EVAL, "subshell.leave", trace_int("status", ret));
 
   sh->exitcode = ret;

@@ -11,17 +11,7 @@ int sh_async; /* this process is an asynchronous list ignoring INT/QUIT */
 
 #include "../trap.h"
 
-static const int sh_sigignore_list[] = {SIGINT, SIGQUIT, SIGTERM};
-
-static void
-sh_sigset(int sig, void (*handler)(int)) {
-  struct sigaction sa;
-
-  sa.sa_handler = handler;
-  sa.sa_flags = 0;
-  sigemptyset(&sa.sa_mask);
-  sig_action(sig, &sa, NULL);
-}
+static const int sigmodes[] = {SIGINT, SIGQUIT, SIGTERM};
 #endif
 
 /* an interactive shell ignores QUIT and TERM for itself and catches INT
@@ -29,21 +19,22 @@ sh_sigset(int sig, void (*handler)(int)) {
  * ignored on entry (then they stay ignored)
  * ----------------------------------------------------------------------- */
 void
-sh_sigignore(void) {
+sh_sigmode_shell(void) {
 #if !WINDOWS_NATIVE
   unsigned i;
 
   if(!sh_interactive)
     return;
 
-  for(i = 0; i < sizeof(sh_sigignore_list) / sizeof(sh_sigignore_list[0]); i++) {
-    struct sigaction cur;
+  for(i = 0; i < sizeof(sigmodes) / sizeof(sigmodes[0]); i++) {
+    int sig = sigmodes[i];
+    sighandler_t_ref cur = sig_handler(sig);
 
     /* a trap's handler or an ignore already in place is left alone */
-    if(sig_was_ignored(sh_sigignore_list[i]) || (sigaction(sh_sigignore_list[i], NULL, &cur) == 0 && cur.sa_handler != SIG_DFL))
+    if(sig_was_ignored(sig) || (cur != SIG_ERR && cur != SIG_DFL))
       continue;
 
-    sh_sigset(sh_sigignore_list[i], sh_sigignore_list[i] == SIGINT ? interrupt_catch : SIG_IGN);
+    sig_catch(sig, sig == SIGINT ? interrupt_catch : SIG_IGN);
   }
 #endif
 }
@@ -51,11 +42,11 @@ sh_sigignore(void) {
 /* POSIX 2.11: without job control, an asynchronous list ignores INT and QUIT
  * ----------------------------------------------------------------------- */
 void
-sh_sigasync(void) {
+sh_sigmode_async(void) {
 #if !WINDOWS_NATIVE
   sh_async = 1;
-  sh_sigset(SIGINT, SIG_IGN);
-  sh_sigset(SIGQUIT, SIG_IGN);
+  sig_ignore(SIGINT);
+  sig_ignore(SIGQUIT);
 #endif
 }
 
@@ -63,7 +54,7 @@ sh_sigasync(void) {
  * default unless the signal was ignored on entry or by "trap '' SIG"
  * ----------------------------------------------------------------------- */
 void
-sh_sigrestore(void) {
+sh_sigmode_child(void) {
 #if !WINDOWS_NATIVE
   unsigned i;
 
@@ -72,14 +63,14 @@ sh_sigrestore(void) {
   if(!sh_interactive)
     return;
 
-  for(i = 0; i < sizeof(sh_sigignore_list) / sizeof(sh_sigignore_list[0]); i++) {
-    int sig = sh_sigignore_list[i];
+  for(i = 0; i < sizeof(sigmodes) / sizeof(sigmodes[0]); i++) {
+    int sig = sigmodes[i];
 
     if(sig_was_ignored(sig) || (sh_async && sig != SIGTERM))
       continue;
     if(trap_ignores(sig))
       continue;
-    sh_sigset(sig, SIG_DFL);
+    sig_default(sig);
   }
 #endif
 }
@@ -94,31 +85,30 @@ sh_sigrestore(void) {
  * kill a forked subshell
  * ----------------------------------------------------------------------- */
 static void
-sh_siginterrupt_catch(int sig, siginfo_t* si, void* ctx) {
+sh_sigmode_int(int sig, siginfo_t* si, void* ctx) {
   (void)ctx;
 
   if(si->si_code == SI_KERNEL) {
     interrupt_catch(sig);
   } else {
-    signal(sig, SIG_DFL);
+    sig_default(sig);
     raise(sig); /* blocked while this handler runs: delivered on return */
   }
 }
 #endif
 
-/* "( )" runs in this process: sh_sigrestore() reset INT to the
+/* "( )" runs in this process: sh_sigmode_child() reset INT to the
  * default, which would kill the shell on Ctrl-C. QUIT and TERM stay default.
  * ----------------------------------------------------------------------- */
 void
-sh_siginterrupt(void) {
+sh_sigmode_subshell(void) {
 #if !WINDOWS_NATIVE
-  struct sigaction cur, sa;
+  struct sigaction sa;
 
-  if(sh_interactive && !sh_async && sigaction(SIGINT, NULL, &cur) == 0 && cur.sa_handler == SIG_DFL) {
-    sa.sa_sigaction = sh_siginterrupt_catch;
-    sa.sa_flags = SA_SIGINFO;
-    sigemptyset(&sa.sa_mask);
-    sigaction(SIGINT, &sa, NULL);
+  if(sh_interactive && !sh_async && sig_handler(SIGINT) == SIG_DFL) {
+    sa.sa_sigaction = sh_sigmode_int;
+    sa.sa_flags = SA_SIGINFO | SA_NORESTART;
+    sig_action(SIGINT, &sa, NULL);
   }
 #endif
 }

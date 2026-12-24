@@ -7586,4 +7586,22 @@ rm -f "$HC"
 ## fixes/503 (scan-ulongn-32bit-uint64): no assertion, only a 32-bit build compiles
 ## that branch; check with an Emscripten (cfg-emscripten) build.
 
+## fixes/506: restoring a handler after "timeout" keeps the trap's sender information
+if [ -n "$SHISH_SELF" ]; then
+  SIGT="trap 'echo trapped' ALRM"
+  SUB='(sh -c "kill -ALRM \$PPID"; echo after)'
+  assert_equal "$("$SHISH_SELF" -c "$SIGT; $SUB; echo \$?" 2>/dev/null)" \
+    "$("$SHISH_SELF" -c "$SIGT; timeout 9 true; $SUB; echo \$?" 2>/dev/null)" \
+    "a signal from inside ( ) acts the same after timeout"
+fi
+
+## fixes/507: "tee -i" puts an INT trap back as it was, with its sender information
+if [ -n "$SHISH_SELF" ]; then
+  SIGT="trap 'echo trapped' INT"
+  SUB='(sh -c "kill -INT \$PPID"; echo after)'
+  assert_equal "$("$SHISH_SELF" -c "$SIGT; $SUB; echo \$?" 2>/dev/null)" \
+    "$("$SHISH_SELF" -c "$SIGT; tee -i </dev/null; $SUB; echo \$?" 2>/dev/null)" \
+    "a signal from inside ( ) acts the same after tee -i"
+fi
+
 summary

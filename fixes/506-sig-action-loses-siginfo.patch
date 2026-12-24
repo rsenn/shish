@@ -1,0 +1,64 @@
+diff --git a/lib/sig.h b/lib/sig.h
+index 253b27ec..98931050 100644
+--- a/lib/sig.h
++++ b/lib/sig.h
+@@ -100,12 +100,10 @@ struct sigaction {
+ 
+ typedef unsigned long sigset_type;
+ 
+-/* SA_MASKALL has no real-system counterpart (sig_action() only ever
+-   tests it against sa_flags words this file itself builds) -- its
+-   value must stay clear of any real SA_* bit though, since callers
+-   OR it together with SA_NOCLDSTOP/SA_NORESTART, which do reuse the
+-   real values when the system already defines them (0x01/0x04 on
+-   Linux): 0x01 would silently double as the real SA_NOCLDSTOP. */
++/* SA_MASKALL and SA_NORESTART have no real-system counterpart, only
++ * sig_action() reads them: their values must stay clear of every real
++ * SA_* bit, which callers OR in alongside (SA_NOCLDSTOP, SA_SIGINFO).
++ * ----------------------------------------------------------------------- */
+ #ifndef SA_MASKALL
+ #define SA_MASKALL ((unsigned long)0x10000)
+ #endif
+@@ -120,7 +118,7 @@ typedef unsigned long sigset_type;
+  * the trap body can actually run promptly, not have the kernel
+  * silently resume that syscall as if nothing happened. */
+ #ifndef SA_NORESTART
+-#define SA_NORESTART ((unsigned long)0x04)
++#define SA_NORESTART ((unsigned long)0x20000)
+ #endif
+ 
+ #define SIGSTACKSIZE 16
+diff --git a/lib/sig/sig_action.c b/lib/sig/sig_action.c
+index a925d899..c514afc3 100644
+--- a/lib/sig/sig_action.c
++++ b/lib/sig/sig_action.c
+@@ -13,6 +13,12 @@ sig_action(int sig, struct sigaction const* new, struct sigaction* old) {
+ 
+   sanew.sa_handler = new->sa_handler;
+   sanew.sa_flags = (new->sa_flags & SA_NOCLDSTOP) ? SA_NOCLDSTOP : 0;
++#ifdef SA_SIGINFO
++  if(new->sa_flags & SA_SIGINFO) {
++    sanew.sa_flags |= SA_SIGINFO;
++    sanew.sa_sigaction = new->sa_sigaction;
++  }
++#endif
+ #ifndef FLAG_PREFERSELECT
+   if(!(new->sa_flags & SA_NORESTART))
+     sanew.sa_flags |= SA_RESTART;
+@@ -35,7 +41,16 @@ sig_action(int sig, struct sigaction const* new, struct sigaction* old) {
+     if(saold.sa_flags & SA_NOCLDSTOP)
+       old->sa_flags |= SA_NOCLDSTOP;
+ 
++    if(!(saold.sa_flags & SA_RESTART))
++      old->sa_flags |= SA_NORESTART;
++
+     old->sa_handler = saold.sa_handler;
++#ifdef SA_SIGINFO
++    if(saold.sa_flags & SA_SIGINFO) {
++      old->sa_flags |= SA_SIGINFO;
++      old->sa_sigaction = saold.sa_sigaction;
++    }
++#endif
+   }
+ 
+   return 0;

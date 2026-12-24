@@ -13,6 +13,12 @@ sig_action(int sig, struct sigaction const* new, struct sigaction* old) {
 
   sanew.sa_handler = new->sa_handler;
   sanew.sa_flags = (new->sa_flags & SA_NOCLDSTOP) ? SA_NOCLDSTOP : 0;
+#ifdef SA_SIGINFO
+  if(new->sa_flags & SA_SIGINFO) {
+    sanew.sa_flags |= SA_SIGINFO;
+    sanew.sa_sigaction = new->sa_sigaction;
+  }
+#endif
 #ifndef FLAG_PREFERSELECT
   if(!(new->sa_flags & SA_NORESTART))
     sanew.sa_flags |= SA_RESTART;
@@ -35,7 +41,16 @@ sig_action(int sig, struct sigaction const* new, struct sigaction* old) {
     if(saold.sa_flags & SA_NOCLDSTOP)
       old->sa_flags |= SA_NOCLDSTOP;
 
+    if(!(saold.sa_flags & SA_RESTART))
+      old->sa_flags |= SA_NORESTART;
+
     old->sa_handler = saold.sa_handler;
+#ifdef SA_SIGINFO
+    if(saold.sa_flags & SA_SIGINFO) {
+      old->sa_flags |= SA_SIGINFO;
+      old->sa_sigaction = saold.sa_sigaction;
+    }
+#endif
   }
 
   return 0;
