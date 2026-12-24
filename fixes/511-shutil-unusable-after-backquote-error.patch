@@ -1,0 +1,157 @@
+--- a/src/shutil/shutil.h
++++ b/src/shutil/shutil.h
+@@ -12,26 +12,22 @@
+ #endif
+ 
+ #ifdef SHUTIL_EXPORT
+-#include <setjmp.h>
+ #include <stddef.h>
+ 
+ #include "../../lib/stralloc.h"
+ 
+ /* internals shared by the shutil_*.c exports (BUILD_SHUTIL_WASM).
+  * Every export starts with shutil_begin() and parses with shutil_parse(),
+- * or its own setjmp(shutil_syntax_error) around source_buffer().
++ * or checks parse_aborted itself.
+  * ----------------------------------------------------------------------- */
+ 
+-/* target of a syntax error: parse_error() longjmps here via parse_exit_hook */
+-extern jmp_buf shutil_syntax_error;
+-
+ /* one-time shell setup, then forget the last error */
+ void shutil_begin(void);
+ 
+ /* fd table setup, once; then parse_exit_hook = shutil_exit_hook */
+ void shutil_fd_init(void);
+ 
+-/* parse_exit_hook target: records the error, then longjmps to shutil_syntax_error */
++/* parse_exit_hook target: records the error */
+ void shutil_exit_hook(int code);
+ 
+ /* the last error, JSON text; len 0 = none */
+--- a/src/shutil/shutil_exit_hook.c
++++ b/src/shutil/shutil_exit_hook.c
+@@ -3,15 +3,14 @@
+ #ifdef SHUTIL_EXPORT
+ #include "../parse.h"
+ 
+-/* parse_exit_hook target: a syntax error must unwind back to the
+- * current shutil_*() call, not exit(1) the whole WASM runtime
+- * (the plain-exit(1) fallback parse_error() would otherwise take) or
+- * pull in sh_exit()'s interpreter/trap machinery (see fixes/219).
+- * Matches sh_exit()'s own "never returns" contract. */
++/* parse_exit_hook target: records the error and returns, so that the parser
++ * unwinds with parse_aborted set and pops every fd and source it pushed.
++ * ----------------------------------------------------------------------- */
+ void
+ shutil_exit_hook(int code) {
+   stralloc msg;
+ 
++  (void)code;
+   stralloc_init(&msg);
+   stralloc_cats(&msg, "unexpected token ");
+   stralloc_cats(&msg, parse_tokname(parse_errtok, 0));
+@@ -24,6 +23,5 @@
+ 
+   shutil_fail_at(msg.s, msg.len, parse_errline, parse_errcol);
+   stralloc_free(&msg);
+-  longjmp(shutil_syntax_error, code ? code : -1);
+ }
+ #endif
+--- a/src/shutil/shutil_parse.c
++++ b/src/shutil/shutil_parse.c
+@@ -4,6 +4,7 @@
+ #include "../fd.h"
+ #include "../parse.h"
+ #include "../source.h"
++#include "../tree.h"
+ 
+ /* parses src[0..len) whole into *script, NULL for an empty one.
+  * 0 on a syntax error (details: shutil_error()).
+@@ -14,14 +15,16 @@
+   struct source in;
+ 
+   source_buffer(&in, &fd, src, len);
+-
+-  if(setjmp(shutil_syntax_error)) {
+-    source_popfd(&fd);
+-    return 0;
+-  }
+-
+   *script = parse_program();
+   source_popfd(&fd);
+-  return 1;
++
++  if(!parse_aborted)
++    return 1;
++
++  if(*script)
++    tree_free(*script);
++
++  *script = 0;
++  return 0;
+ }
+ #endif
+--- a/src/shutil/shutil_format_n.c
++++ b/src/shutil/shutil_format_n.c
+@@ -30,14 +30,6 @@
+ 
+   source_buffer(&srcbuf, &fd, src, len);
+ 
+-  /* a syntax error longjmps here via the parse_exit_hook (parse_error()
+-   * never returns in that case) instead of exiting the WASM runtime
+-   * or pulling in sh_exit()'s interpreter machinery. */
+-  if(setjmp(shutil_syntax_error)) {
+-    source_popfd(&fd);
+-    return 0;
+-  }
+-
+   stralloc_init(&cmd);
+   stralloc_init(&out);
+   parse_init(&p, P_COMMENT);
+@@ -64,6 +56,12 @@
+ 
+   source_popfd(&fd);
+   stralloc_free(&cmd);
++  stralloc_free(&p.sa);
++
++  if(parse_aborted) {
++    stralloc_free(&out);
++    return 0;
++  }
+ 
+   result = malloc(out.len + 1);
+ 
+--- a/src/shutil/shutil_wasm.c
++++ b/src/shutil/shutil_wasm.c
+@@ -8,7 +8,8 @@
+ #include <stdlib.h>
+ 
+ #include "../sh.h"
+-#include "../source.h"
++#include "../parse.h"
++#include "../redir.h"
+ #include "../../lib/stralloc.h"
+ 
+ int sh_argc;
+@@ -16,8 +17,6 @@
+ const char* sh_name = "shutil";
+ int sh_interactive = 0;
+ 
+-jmp_buf shutil_syntax_error;
+-
+ /* the last error as JSON, one allocation reused for the module's life */
+ stralloc shutil_err;
+ 
+@@ -25,7 +24,10 @@
+ shutil_begin(void) {
+   shutil_fd_init();
+   shutil_err.len = 0;
+-  source = 0; /* a syntax error may have left nested frames behind */
++
++  /* what the last syntax error left behind */
++  parse_aborted = 0;
++  redir_list = 0;
+ }
+ 
+ SHUTIL_EXPORT

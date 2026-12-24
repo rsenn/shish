@@ -2,10 +2,6 @@
 
 #ifdef SHUTIL_EXPORT
 #include "../harness.h"
-#include "../parse.h"
-#include "../fd.h"
-#include "../fdtable.h"
-#include "../source.h"
 #include "../../lib/buffer.h"
 
 /* the gate as a pure call: parse src[0..len), run the scan, return the verdict as JSON
@@ -26,8 +22,6 @@
 SHUTIL_EXPORT
 char*
 shutil_check_n(const char* src, size_t len, const char* policy, size_t policy_len) {
-  struct fd fd;
-  struct source srcbuf;
   union node* list;
   stralloc reasons, text, out;
   buffer b;
@@ -39,17 +33,8 @@ shutil_check_n(const char* src, size_t len, const char* policy, size_t policy_le
     return 0;
   }
 
-  fd_push(&fd, STDSRC_FILENO, FD_READ);
-  source_push(&srcbuf);
-  fd_string(&fd, src, len);
-
-  if(setjmp(shutil_syntax_error)) {
-    source_popfd(&fd);
+  if(!shutil_parse(src, len, &list))
     return 0;
-  }
-
-  list = parse_program();
-  source_popfd(&fd);
 
   stralloc_init(&reasons);
   stralloc_init(&text);

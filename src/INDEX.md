@@ -5,8 +5,8 @@ Programs: sh.c (shish), shformat.c (pretty-printer), shparse.c (script -> JSON /
 
 Task -> files:
 - startup, main loop, shell state: sh.c, sh/sh_init.c, sh/sh_loop.c, sh/ (sh.h)
-- tokens and grammar: parse/ (parse.h), entry: parse/parse_program.c, parse/parse_list.c; tokens: parse/parse_gettok.c
-- input, aliases, locations: source/ (source.h)
+- tokens and grammar: parse/ (parse.h), entry: parse/parse_program.c, parse/parse_list.c; list loop: parse/parse_more.c, parse/parse_end.c; tokens: parse/parse_gettok.c
+- input, aliases, locations: source/ (source.h); push a string or file: source/source_buffer.c, source/source_file.c
 - syntax tree: tree/ (tree.h), back to text: tree/tree_cat.c, binary AST: tree/tree_serialize.c, tree_deserialize.c (tree_ser.h)
 - tree -> JSON: ast/ (ast.h, json.h)
 - running a tree: eval/ (eval.h)
@@ -25,8 +25,8 @@ Task -> files:
 
 Key files:
 sh.c 565 - main() of shish, option parsing
-shparse.c 569 - main() of shparse
-shformat.c 241 - main() of shformat
+shparse.c 539 - main() of shparse
+shformat.c 230 - main() of shformat
 tree.h 450 - node types and structs
 parse.h 387 - parser state and entry points
 eval/eval_simple_command.c 416 - one simple command

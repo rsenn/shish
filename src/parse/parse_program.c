@@ -1,6 +1,7 @@
 #include "../parse.h"
 #include "../source.h"
 #include "../tree.h"
+#include "../../lib/stralloc.h"
 
 /* parse the current source to EOF into one chain of lists
  * ----------------------------------------------------------------------- */
@@ -11,20 +12,19 @@ parse_program(void) {
 
   parse_init(&p, P_DEFAULT);
 
-  for(;;) {
-    p.pushback = 0;
+  while(parse_more(&p)) {
+    size_t start = p.tokstart.offset;
+    union node* list;
 
-    if(parse_gettok(&p, P_DEFAULT) & T_EOF)
-      break;
-
-    p.pushback++;
     parse_lineno = source->position.line;
-    nptr = tree_append(nptr, parse_list(&p));
 
-    /* a clean T_EOF right after the last command is not an error */
-    if(!(p.tok & (T_NL | T_SEMI | T_BGND)) && p.tok != T_EOF)
-      parse_error(&p, 0);
+    if((list = parse_list(&p)) && parse_list_item_hook)
+      parse_list_item_hook(list, start);
+
+    nptr = tree_append(nptr, list);
+    parse_end(&p);
   }
 
+  stralloc_free(&p.sa);
   return script;
 }

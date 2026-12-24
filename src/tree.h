@@ -419,6 +419,14 @@ struct tree_comments {
 /* appends one, unplaced, with *loc and the text; 0 when out of memory */
 struct tree_comment* tree_comment_add(struct tree_comments*, const struct location*, const char*, size_t);
 
+/* 1 when an "else" branch is the node parse_if() makes of an "elif". An "if" written
+ * inside an else block differs: it has commands after it, redirections or a "&".
+ * ----------------------------------------------------------------------- */
+static inline int
+tree_is_elif(const union node* n) {
+  return n->id == N_IF && !n->nif.next && !n->nif.rdir && !n->nif.bgnd;
+}
+
 union node* tree_newnode(enum kind nod);
 
 void tree_delnode(union node* node);

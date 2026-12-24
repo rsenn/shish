@@ -103,6 +103,7 @@ async function open() {
   // syntax error: no exit, details through shutil_error, next call fine
   eq('syntax error returns SYNTAX, nothing runs', (r => [r.code, r.stdout])(sh.run('echo ran; fi')), [SYNTAX, '']);
   eq('syntax error details', sh.error(), { message: 'unexpected token fi', line: 1, column: 13 });
+  for (const src of ['echo ran `if`', 'echo ran `a; )`', 'fi']) eq(`${src} is SYNTAX`, sh.run(src).code, SYNTAX);
   eq('the instance survives a syntax error, state intact', (r => [r.code, r.stdout])(sh.run('echo $FOO')), [0, '1\n']);
   eq('a syntax error inside eval ends only the call (as in shish), the instance lives', [sh.run('eval "fi"; echo after').stdout, sh.run('echo alive').stdout], ['', 'alive\n']);
   eq('a good call clears the error', (sh.run('true'), sh.error()), null);

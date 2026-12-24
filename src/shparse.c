@@ -85,8 +85,6 @@ const char* tmpl = 0;
 
 const char* in_file = 0;
 stralloc out_file;
-int out_fd = 1;
-buffer out_buf;
 
 int  sh_interactive = 0;
 
@@ -311,9 +309,6 @@ main(int argc, char** argv, char** envp) {
   struct source src;
   char* cmds = NULL;
   /*  struct var* envvars;*/
-  struct parser p;
-  stralloc cmd;
-  enum tok_flag tok;
   stralloc separator;
   stralloc_init(&separator);
   stralloc_init(&out_file);
@@ -424,7 +419,7 @@ main(int argc, char** argv, char** envp) {
   tree_separator = separator.s;
 
   {
-    union node *script = 0, **nptr = &script;
+    union node* script = 0;
 #ifdef BINARY_AST
     arena ar;
 
@@ -468,32 +463,7 @@ main(int argc, char** argv, char** envp) {
       sh_argc = argc - shell_optind;
 
       source_push(&src);
-
-      stralloc_init(&cmd);
-      parse_init(&p, P_DEFAULT);
-      buffer_init(&out_buf, &buffer_op_write, out_fd, alloca(1024), 1024);
-
-      for(;;) {
-        p.pushback = 0;
-        tok = parse_gettok(&p, P_DEFAULT);
-
-        if(tok & T_EOF)
-          break;
-
-        p.pushback++;
-        parse_lineno = source->position.line;
-
-        /* launch the parser to get a complete command */
-        {
-          size_t start = p.tokstart.offset;
-          union node* cmd_list = parse_list(&p);
-
-          if(cmd_list && parse_list_item_hook)
-            parse_list_item_hook(cmd_list, start);
-
-          nptr = tree_append(nptr, cmd_list);
-        }
-      }
+      script = parse_program();
     }
 
     /* the script is a list too */

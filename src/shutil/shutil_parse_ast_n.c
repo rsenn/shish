@@ -1,11 +1,6 @@
 #include "shutil.h"
 
 #ifdef SHUTIL_EXPORT
-#include "../fd.h"
-#include "../fdtable.h"
-#include "../sh.h"
-#include "../source.h"
-#include "../parse.h"
 #include "../ast.h"
 #include "../tree.h"
 #include "../../lib/buffer.h"
@@ -22,8 +17,6 @@
 SHUTIL_EXPORT
 char*
 shutil_parse_ast_n(const char* src, size_t len, int loc_mode) {
-  struct fd fd;
-  struct source srcbuf;
   union node* script;
   stralloc sa;
   buffer b;
@@ -31,19 +24,8 @@ shutil_parse_ast_n(const char* src, size_t len, int loc_mode) {
 
   shutil_begin();
 
-  fd_push(&fd, STDSRC_FILENO, FD_READ);
-  source_push(&srcbuf);
-  fd_string(&fd, src, len);
-
-  /* see the matching comment in shutil_format_n(). */
-  if(setjmp(shutil_syntax_error)) {
-    source_popfd(&fd);
+  if(!shutil_parse(src, len, &script))
     return 0;
-  }
-
-  script = parse_program();
-
-  source_popfd(&fd);
 
   stralloc_init(&sa);
   buffer_tosa(&b, &sa);

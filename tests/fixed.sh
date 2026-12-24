@@ -7604,4 +7604,49 @@ if [ -n "$SHISH_SELF" ]; then
     "a signal from inside ( ) acts the same after tee -i"
 fi
 
+## fixes/508: a sourced file does not leave the parser's buffers behind (/proc: Linux only)
+if [ -n "$SHISH_SELF" ] && [ -r /proc/self/status ]; then
+  SRCL=${TMPDIR:-/tmp}/fixed-srcleak.$$
+  awk 'BEGIN { printf ": "; for(i = 0; i < 65536; i++) printf "a"; print "" }' >"$SRCL"
+  GROWN=$("$SHISH_SELF" -c 'vm() { while read -r k v u; do [ "$k" = VmData: ] && echo "$v"; done </proc/$$/status; }
+    . "$1"; a=$(vm); i=0; while [ $i -lt 200 ]; do . "$1"; i=$((i+1)); done; echo $(($(vm) - a))' sh "$SRCL")
+  assert_less "$GROWN" 4096 "sourcing a file 200 times does not grow the data segment"
+  rm -f "$SRCL"
+fi
+
+## fixes/509 (shparse accepted a syntax error) needs shparse: tests/binary-ast.sh
+
+## fixes/510: a list that ends badly inside backquotes is a syntax error, as inside "$( )"
+if [ -n "$SHISH_SELF" ]; then
+  for SRC in 'echo `a; )`' 'echo `a;;`' 'echo `)`' 'echo "`then`"'; do
+    "$SHISH_SELF" -c "$SRC" >/dev/null 2>&1
+    assert_equal 1 "$?" "syntax error: $SRC"
+  done
+  assert_equal "ok" "$("$SHISH_SELF" -c 'echo `echo ok;` ``' 2>&1)" "a trailing ';' and empty backquotes are fine"
+  assert_equal "next" "$(printf '%s\n' "alias x='echo a; )'" 'echo `x` >/dev/null' 'echo next' | "$SHISH_SELF" -i 2>/dev/null)" \
+    "a syntax error in alias text inside backquotes leaves the input readable"
+  assert_match "$("$SHISH_SELF" -c 'echo a
+echo b >/dev/null
+x=`fi`' 2>&1)" '*:3:*' "an error inside backquotes names its own line"
+fi
+
+## fixes/511 (a syntax error inside backquotes left the shutil library unusable): tests/shutil.js
+
+## fixes/516: an "if" at the start of an "else" block is no "elif"
+assert_equal "one two" "$(echo $(
+  if false; then :; else
+    if true; then echo one; fi
+    echo two
+  fi
+))" "commands after an inner if in an else block run"
+assert_equal "end" "$(if false; then :; else if true; then echo one; fi >/dev/null; fi; echo end)" \
+  "the redirection of an if alone in an else block applies"
+assert_equal "two" "$(if false; then :; elif false; then :; else if false; then :; fi; echo two; fi)" \
+  "the same after an elif"
+if [ -n "$SHISH_SELF" ]; then
+  assert_equal "fg
+bg" "$("$SHISH_SELF" -c 'if false; then :; else if true; then sleep 1; echo bg; fi & fi; echo fg; wait' 2>&1)" \
+    "an if alone in an else block can run in the background"
+fi
+
 summary

@@ -294,5 +294,10 @@ else
   report "shast.js (no node, qjsm or bun to run it)" 0
 fi
 
+## fixes/509: a syntax error fails shparse, whatever the output
+printf 'echo a; )\n' >"$W/err.sh"
+"$SHPARSE" "$W/err.sh" >/dev/null 2>&1
+assert_equal 1 "$?" "shparse fails on a syntax error"
+
 rm -rf "$W"
 summary

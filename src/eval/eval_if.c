@@ -37,7 +37,7 @@ elif:
 
   /* do not recurse for elifs */
   if(ret && nif->cmd1) {
-    if(nif->cmd1->nif.id == N_IF) {
+    if(tree_is_elif(nif->cmd1)) {
       nif = &nif->cmd1->nif;
       goto elif;
     }

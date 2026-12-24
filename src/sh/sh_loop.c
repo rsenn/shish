@@ -59,7 +59,7 @@ sh_loop(void) {
 
   parse_init(&p, is_interactive ? P_IACTIVE : P_DEFAULT);
 
-  while(!(parse_gettok(&p, P_DEFAULT) & T_EOF) || (is_interactive && sh->opts.ignoreeof && ++eofs < IGNOREEOF)) {
+  while(parse_more(&p) || (is_interactive && sh->opts.ignoreeof && ++eofs < IGNOREEOF)) {
     /* "set -o ignoreeof": an interactive shell asks for "exit" instead of leaving, but gives up after
        IGNOREEOF end-of-files in a row (a closed stdin would loop forever) */
     if(p.tok & T_EOF) {
@@ -70,7 +70,6 @@ sh_loop(void) {
     }
 
     eofs = 0;
-    p.pushback++;
     sh_errloc_set = 0; /* parse errors report the parser's position */
     parse_lineno = source->position.line;
 
@@ -147,27 +146,17 @@ sh_loop(void) {
     if(EVAL_UNWINDING())
       break;
 
-    if(!(p.tok & (T_NL | T_SEMI | T_BGND))) {
-      /* a clean T_EOF after the last command is no error: the loop ends.
-         sh_interactive is the session's, not this source's */
-      if(p.tok != T_EOF) {
-        parse_error(&p, 0);
-
-        if(!sh_interactive) {
-          sh_raise_exit(1);
-          break;
-        }
+    if(!parse_end(&p)) {
+      /* sh_interactive is the session's, not this source's */
+      if(!sh_interactive) {
+        sh_raise_exit(1);
+        break;
       }
 
       /* interactive: discard the input buffer */
-      if(sh_interactive) {
-        source_flush();
-        p.pushback = 0;
-      }
-    }
-
-    if(p.tok & (T_NL | T_SEMI | T_BGND))
+      source_flush();
       p.pushback = 0;
+    }
 
     job_update();
 
@@ -189,4 +178,7 @@ sh_loop(void) {
     /* reset prompt */
     prompt_reset();
   }
+
+  stralloc_free(&p.sa);
+  stralloc_free(&cmd);
 }

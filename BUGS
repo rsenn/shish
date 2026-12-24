@@ -208,6 +208,40 @@
   echo 'echo "$x y"' >s; shparse -S -o a s; shparse s | shast.js -b | cmp - a    # -P: identical
   even with -P the bytes differ for 4 corpus scripts (cause not looked into): tests/posix/comment-p.tst,
   for-p.tst and tests/yash/errexit-y.tst, errretur-y.tst
-- positions inside backquotes start over at the substitution's text: "shparse" gives
-  a word in `...` the line and column within that text, not within the script; comments
-  there alike. "$( )" is right
+- columns inside backquotes start over at the substitution's text: "shparse" gives
+  a word in `...` the column within that text, not within the script (lines are right);
+  comments there alike. "$( )" is right
+
+- unclosed-paren-after-word-is-not-a-syntax-error: a "(" after a command word that no ")"
+  closes parses as nothing: no diagnostic, status 0 (bash: "syntax error", status 2).
+
+  **Repro:**
+  ```sh
+  ./shish -c 'echo ('; echo $?                   # 0, prints nothing
+  ```
+
+- builtin-cut-test-has-stray-case-end: tests/builtin-cut.sh ends in "summary ;;" and "esac",
+  which is a syntax error after summary has already exited.
+
+  **Repro:** `bash -n tests/builtin-cut.sh`
+
+- wasi-mkfifo-does-not-compile: with BUILTIN_MKFIFO on, a WASI build fails in
+  builtin_mkfifo.c, "call to undeclared function 'mkfifo'".
+
+  **Repro:** `cmake -S . -B build/wasi -DBUILTIN_MKFIFO=ON && cmake --build build/wasi`
+
+- name-with-dash-is-an-assignment: "a-b=1" is accepted as an assignment with status 0; POSIX
+  names have no "-", so it is a command name (bash: "command not found", 127).
+
+  **Repro:**
+  ```sh
+  ./shish -c 'a-b=1; echo $?'                    # 0
+  ```
+
+- export-argument-is-field-split: the value of an assignment given to export is split at IFS.
+  POSIX.1-2024 makes export a declaration utility: no splitting (bash: keeps "1 2").
+
+  **Repro:**
+  ```sh
+  ./shish -c 'x="1 2"; export a=$x; echo "$a"'   # export: 2: not a valid identifier
+  ```

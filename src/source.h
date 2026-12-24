@@ -65,6 +65,7 @@ extern unsigned long source_skips; /* characters skipped so far */
 extern int source_bs;              /* the last skipped char was an unescaped backslash */
 
 void source_buffer(struct source*, struct fd*, const char* x, size_t n);
+int source_file(struct source*, struct fd*, const char* path);
 
 void source_alias_push(const void* alias, const char* code, size_t n);
 int source_alias_active(const void* alias);

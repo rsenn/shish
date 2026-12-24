@@ -8,14 +8,14 @@
 #include <stdlib.h>
 
 #include "../sh.h"
+#include "../parse.h"
+#include "../redir.h"
 #include "../../lib/stralloc.h"
 
 int sh_argc;
 char** sh_argv;
 const char* sh_name = "shutil";
 int sh_interactive = 0;
-
-jmp_buf shutil_syntax_error;
 
 /* the last error as JSON, one allocation reused for the module's life */
 stralloc shutil_err;
@@ -24,6 +24,10 @@ void
 shutil_begin(void) {
   shutil_fd_init();
   shutil_err.len = 0;
+
+  /* what the last syntax error left behind */
+  parse_aborted = 0;
+  redir_list = 0;
 }
 
 SHUTIL_EXPORT

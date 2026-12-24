@@ -87,6 +87,7 @@ parse_bquoted(struct parser* p) {
     stralloc raw;
     struct source src;
     struct fd fd;
+    unsigned int line = source->position.line;
 
     parse_skip(p);
     stralloc_init(&raw);
@@ -97,9 +98,21 @@ parse_bquoted(struct parser* p) {
     }
 
     source_buffer(&src, &fd, raw.s, raw.len);
+    src.position.line = line;
     parse_init(&subp, p->quot == Q_DQUOTED ? P_NOALIAS : P_DEFAULT); /* "$(echo x)": no aliases */
 
     cmds = parse_compound_list(&subp, T_EOF);
+
+    /* anything but the end of the text stopped the list: a syntax error */
+    if(parse_gettok(&subp, P_DEFAULT) != T_EOF) {
+      parse_error(&subp, 0);
+
+      if(cmds)
+        tree_free(cmds);
+
+      cmds = NULL;
+    }
+
     stralloc_free(&subp.sa);
 
     source_popfd(&fd);

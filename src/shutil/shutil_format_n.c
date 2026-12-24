@@ -22,35 +22,23 @@ shutil_format_n(const char* src, size_t len) {
   struct source srcbuf;
   struct parser p;
   stralloc cmd, out;
-  enum tok_flag tok;
   char* result;
 
   shutil_begin();
 
   tree_separator = "  ";
 
-  fd_push(&fd, STDSRC_FILENO, FD_READ);
-  source_push(&srcbuf);
-  fd_string(&fd, src, len);
-
-  /* a syntax error longjmps here via the parse_exit_hook (parse_error()
-   * never returns in that case) instead of exiting the WASM runtime
-   * or pulling in sh_exit()'s interpreter machinery. */
-  if(setjmp(shutil_syntax_error)) {
-    source_popfd(&fd);
-    return 0;
-  }
+  source_buffer(&srcbuf, &fd, src, len);
 
   stralloc_init(&cmd);
   stralloc_init(&out);
   parse_init(&p, P_COMMENT);
 
-  while(!(((tok = parse_gettok(&p, P_DEFAULT)) & T_EOF))) {
+  while(parse_more(&p)) {
     union node* list;
-    stralloc* sa = tok == -2 ? &p.sa : &cmd;
+    stralloc* sa = p.tok == -2 ? &p.sa : &cmd;
 
-    if(tok >= 0) {
-      p.pushback++;
+    if(p.tok >= 0) {
       parse_lineno = source->position.line;
 
       list = parse_list(&p);
@@ -59,11 +47,7 @@ shutil_format_n(const char* src, size_t len) {
       if(list)
         tree_cat(list, &cmd);
 
-      if(!(p.tok & (T_NL | T_SEMI | T_BGND)) && p.tok != T_EOF)
-        parse_error(&p, 0);
-
-      if(p.tok & (T_NL | T_SEMI | T_BGND))
-        p.pushback = 0;
+      parse_end(&p);
     }
 
     stralloc_cat(&out, sa);
@@ -72,6 +56,12 @@ shutil_format_n(const char* src, size_t len) {
 
   source_popfd(&fd);
   stralloc_free(&cmd);
+  stralloc_free(&p.sa);
+
+  if(parse_aborted) {
+    stralloc_free(&out);
+    return 0;
+  }
 
   result = malloc(out.len + 1);
 

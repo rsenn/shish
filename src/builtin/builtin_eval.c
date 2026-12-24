@@ -49,9 +49,7 @@ builtin_eval(int argc, char* argv[]) {
      earlier line is already in effect when the next one is parsed */
   eval_push(&e, sh->opts.xtrace ? E_PRINT : 0);
 
-  while(!(parse_gettok(&p, P_DEFAULT) & T_EOF)) {
-    p.pushback++;
-
+  while(parse_more(&p)) {
     cmds = parse_list(&p);
 
     if(cmds && !EVAL_UNWINDING())
@@ -67,15 +65,10 @@ builtin_eval(int argc, char* argv[]) {
        error, so it has to be reported and fail. "eval" is a special
        builtin, so returning nonzero is also what ends a non-interactive
        shell (exec_command.c). */
-    if(!(p.tok & (T_NL | T_SEMI | T_BGND))) {
-      if(p.tok != T_EOF) {
-        parse_error(&p, 0);
-        err = 1;
-      }
+    if(!parse_end(&p)) {
+      err = 1;
       break;
     }
-
-    p.pushback = 0;
   }
 
   ret = eval_pop(&e);

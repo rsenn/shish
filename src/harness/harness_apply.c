@@ -78,19 +78,11 @@ harness_apply(const char* s, size_t len) {
   source_buffer(&src, &fd, s, len);
   parse_init(&p, P_DEFAULT);
 
-  while(!harness_syntax) {
-    p.pushback = 0;
-
-    if(parse_gettok(&p, P_DEFAULT) & T_EOF)
-      break;
-
-    p.pushback++;
+  while(!harness_syntax && parse_more(&p)) {
     nptr = tree_append(nptr, parse_list(&p));
 
-    if(!(p.tok & (T_NL | T_SEMI | T_BGND)) && p.tok != T_EOF) {
-      parse_error(&p, 0);
+    if(!parse_end(&p))
       harness_syntax = 1;
-    }
   }
 
   source_popfd(&fd);

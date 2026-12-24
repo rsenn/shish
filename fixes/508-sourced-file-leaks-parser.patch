@@ -1,0 +1,12 @@
+diff --git a/src/sh/sh_loop.c b/src/sh/sh_loop.c
+index 0de21cd..e229812 100644
+--- a/src/sh/sh_loop.c
++++ b/src/sh/sh_loop.c
+@@ -189,4 +189,7 @@ sh_loop(void) {
+     /* reset prompt */
+     prompt_reset();
+   }
++
++  stralloc_free(&p.sa);
++  stralloc_free(&cmd);
+ }

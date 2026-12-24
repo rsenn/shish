@@ -47,6 +47,12 @@ Taken in this order; each ends with BUGS entry removed, `fixes/NN`, a `tests/fix
 3. DONE `BUGS: unset-invalid-name-accepted` (`fixes/431`).
 4. NEW, not started: **web demo** (interactive shish on a page with xterm.js): section 22, "Web demo"; design in `doc/wasm.md`.
 
+## Work queue (2026-12-24): libtool under shish
+
+1. DONE: the actual libtool blocker, an `if` at the start of an `else` block (`fixes/516`).
+2. SHELVED: `name+=word`, only if something really needs it (`doc/append-assign.md`).
+3. Found on the way, not started: `BUGS: name-with-dash-is-an-assignment`, `export-argument-is-field-split`.
+
 ## Follow-ups of `trap ... EXEC` and the `hash` map (implemented 2026-12-23)
 
 - `command`/`builtin` inner dispatch does not go through the `hash` map (only the command word does).

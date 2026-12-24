@@ -77,7 +77,6 @@ main(int argc, char** argv, char** envp) {
   char* cmds = NULL;
   struct parser p;
   stralloc cmd;
-  enum tok_flag tok;
   stralloc separator;
   stralloc_init(&separator);
   stralloc_init(&out_file);
@@ -187,12 +186,11 @@ main(int argc, char** argv, char** envp) {
     }
   } else
 #endif
-    while(!(((tok = parse_gettok(&p, P_DEFAULT)) & T_EOF))) {
+    while(parse_more(&p)) {
       union node* list;
-      stralloc* sa = tok == -2 ? &p.sa : &cmd;
+      stralloc* sa = p.tok == -2 ? &p.sa : &cmd;
 
-      if(tok >= 0) {
-        p.pushback++;
+      if(p.tok >= 0) {
         parse_lineno = source->position.line;
 
         /* launch the parser to get a complete command */
@@ -202,12 +200,7 @@ main(int argc, char** argv, char** envp) {
         if(list)
           tree_cat(list, &cmd);
 
-        if(!(p.tok & (T_NL | T_SEMI | T_BGND)) && p.tok != T_EOF) {
-          /* a genuine syntax error -- a clean T_EOF right after the
-             last command (no trailing separator) is not one, and
-             falls through to be formatted like any other line. */
-          parse_error(&p, 0);
-
+        if(!parse_end(&p)) {
           /* exit if not interactive */
           if(!sh_interactive)
             exit(1);
@@ -216,9 +209,6 @@ main(int argc, char** argv, char** envp) {
           source_flush();
           p.pushback = 0;
         }
-
-        if(p.tok & (T_NL | T_SEMI | T_BGND))
-          p.pushback = 0;
       }
 
       buffer_putsa(&out_buf, sa);

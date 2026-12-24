@@ -98,12 +98,10 @@ builtin_source(int argc, char* argv[]) {
     path_to_open = fname;
   }
 
-  fd_push(&src, STDSRC_FILENO, FD_READ);
-  source_push(&in);
+  ret = source_file(&in, &src, path_to_open);
   in.mode |= SOURCE_VERBOSE;
-  in.fd = &src;
 
-  if(!fd_mmap(&src, path_to_open)) {
+  if(!ret) {
     /* the frame "return" targets */
     eval_push(&e, E_ROOT | E_SOURCE);
     e.jump = 1;

@@ -256,7 +256,7 @@ again:
 
       if(node->nif.cmd1) {
         /* handle elif */
-        if(node->nif.cmd1->id == N_IF && node->nif.cmd1->next == NULL) {
+        if(tree_is_elif(node->nif.cmd1)) {
           tree_catseparator(sa, "\nel", depth);
           node = node->nif.cmd1;
           goto print_if;

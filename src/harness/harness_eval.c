@@ -39,19 +39,11 @@ harness_eval(const char* script, size_t script_len, const char* policy, size_t p
     return HARNESS_POLICY;
   }
 
-  /* the gate: parse once, only to scan; a syntax error leaves through the hook */
-  fd_push(&fd, STDSRC_FILENO, FD_READ);
-  source_push(&src);
-  fd_string(&fd, script, script_len);
-
-  if(setjmp(shutil_syntax_error)) {
-    source_popfd(&fd);
-    return HARNESS_SYNTAX;
-  }
-
+  /* the gate: parse once, only to scan */
   sh_errloc_set = 0; /* the diagnostic reports the parser's position, not a stale command's */
-  list = parse_program();
-  source_popfd(&fd);
+
+  if(!shutil_parse(script, script_len, &list))
+    return HARNESS_SYNTAX;
 
   stralloc_init(&reasons);
   stralloc_init(&text);
@@ -69,9 +61,7 @@ harness_eval(const char* script, size_t script_len, const char* policy, size_t p
   }
 
   /* run: the same loop as "sh -c", under a root frame so that "exit" ends this call only */
-  fd_push(&fd, STDSRC_FILENO, FD_READ);
-  source_push(&src);
-  fd_string(&fd, script, script_len);
+  source_buffer(&src, &fd, script, script_len);
   parse_exit_hook = sh_raise_exit;
 
   eval_push(&e, E_ROOT);

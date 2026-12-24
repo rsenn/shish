@@ -372,6 +372,9 @@ union node* parse_arith_value(struct parser* p);
 union node* parse_arith_assign(struct parser*, union node*);
 
 void* parse_error(struct parser* p, enum tok_flag toks);
+/* list loop: while(parse_more(&p)) { parse_list(&p); parse_end(&p); } */
+int parse_more(struct parser* p); /* 0 at end of input */
+int parse_end(struct parser* p);  /* 0: the list ended in a syntax error, reported */
 
 /* 1 from a raised syntax error until it is consumed: every parser sees T_EOF */
 extern int parse_aborted;

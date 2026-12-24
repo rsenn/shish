@@ -30,11 +30,7 @@ sh_source(const char* path) {
   if(access(path, R_OK) != 0)
     return;
 
-  fd_push(&fd, STDSRC_FILENO, FD_READ);
-  source_push(&src);
-  src.fd = &fd;
-
-  if(!fd_mmap(&fd, path))
+  if(!source_file(&src, &fd, path))
     sh_loop();
 
   source_popfd(&fd);

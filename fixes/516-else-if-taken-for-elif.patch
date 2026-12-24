@@ -1,0 +1,39 @@
+--- a/src/tree.h
++++ b/src/tree.h
+@@ -419,6 +419,14 @@
+ /* appends one, unplaced, with *loc and the text; 0 when out of memory */
+ struct tree_comment* tree_comment_add(struct tree_comments*, const struct location*, const char*, size_t);
+ 
++/* 1 when an "else" branch is the node parse_if() makes of an "elif". An "if" written
++ * inside an else block differs: it has commands after it, redirections or a "&".
++ * ----------------------------------------------------------------------- */
++static inline int
++tree_is_elif(const union node* n) {
++  return n->id == N_IF && !n->nif.next && !n->nif.rdir && !n->nif.bgnd;
++}
++
+ union node* tree_newnode(enum kind nod);
+ 
+ void tree_delnode(union node* node);
+--- a/src/eval/eval_if.c
++++ b/src/eval/eval_if.c
+@@ -37,7 +37,7 @@
+ 
+   /* do not recurse for elifs */
+   if(ret && nif->cmd1) {
+-    if(nif->cmd1->nif.id == N_IF) {
++    if(tree_is_elif(nif->cmd1)) {
+       nif = &nif->cmd1->nif;
+       goto elif;
+     }
+--- a/src/tree/tree_cat.c
++++ b/src/tree/tree_cat.c
+@@ -256,7 +256,7 @@
+ 
+       if(node->nif.cmd1) {
+         /* handle elif */
+-        if(node->nif.cmd1->id == N_IF && node->nif.cmd1->next == NULL) {
++        if(tree_is_elif(node->nif.cmd1)) {
+           tree_catseparator(sa, "\nel", depth);
+           node = node->nif.cmd1;
+           goto print_if;

@@ -49,6 +49,12 @@ createShutil({ print() {}, printErr() {} }).then(M => {
   check('error with a stray paren is valid JSON', (() => { w.format('echo a; ) '); const e = error(); return e && typeof e.message === 'string' && e.line === 1; })());
   eq('check on a syntax error returns 0 and sets the error', [w.check('fi', 0), error().line], [0, 1]);
 
+  eq('a list ending badly inside backquotes is an error', [w.format('echo `a; )`'), error().message], [0, 'unexpected token )']);
+  // errors inside backquotes and after a here-document operator leave nothing behind
+  for (const src of ['\n\necho `if`', 'echo `for`', 'fi', 'cat <<E $(fi)\nx\nE\n']) eq(`fails: ${JSON.stringify(src)}`, w.format(src), 0);
+  eq('the next error has its own line', (w.format('a; )'), error().line), 1);
+  eq('the next script is formatted', take(w.format('cat <<E\n`echo y`\nE')), 'cat <<E\n`echo y`\nE\n');
+
   // 2. parse_ast without a temp file
   for (const mode of [0, 1, 2, 3]) {
     for (const src of ['echo a | tr a b; ls && pwd', 'cat <<EOF\nhi $x\nEOF\n', 'case $x in a) echo 1;; *) echo 2;; esac', 'echo $(date +%s) `id`']) {

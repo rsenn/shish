@@ -1,4 +1,21 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/parse/parse_more.c, parse_end.c: the step and the terminator check of a list loop, used by sh_loop, eval,
+     parse_program, harness_apply, shformat and shutil_format_n.
+   * src/shparse.c parses with parse_program(), which runs parse_list_item_hook: a syntax error now fails shparse
+     (fixes/509).
+   * src/sh/sh_loop.c frees its parser and history buffers, so a sourced file no longer leaks them (fixes/508).
+   * src/source/source_file.c (".", startup files) and src/shutil/shutil_parse.c (the library parses) replace the
+     hand-written source setups.
+   * src/parse/parse_bquoted.c reports a list that ends badly inside backquotes, and gives the text
+     the line of its opening backquote; src/source/source_popfd.c pops alias frames a stopped parse left (fixes/510).
+   * src/shutil: a syntax error no longer longjmps out of the parser, which left fd and source frames on dead
+     stack memory and made later calls hang or trap (fixes/511).
+   * src/tree.h, src/eval/eval_if.c, src/tree/tree_cat.c: an "if" at the start of an "else" block is no longer
+     taken for an "elif", which skipped the rest of the block and dropped its redirections (fixes/516).
+   * doc/append-assign.md: plan for name+=word, shelved; TODO.md: work queue for libtool.
+   * BUGS: unclosed paren, builtin-cut.sh, WASI mkfifo, "a-b=1" and export field splitting added.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * lib/sig/sig_catch_tty.c: a handler for a terminal signal, the default action for a kill(2). Moved out of
      src/sh/sh_sigmode.c.
    * BUGS: Ctrl-C during read in a "( )" added.
