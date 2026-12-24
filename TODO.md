@@ -56,10 +56,8 @@ Done: `parse_more()`/`parse_end()`, `source_file()`, `shutil_parse()` (`fixes/50
 1. [ ] Optional, not wanted so far: one formatter loop for `shformat` and `shutil_format_n`; one input selector
    (string, file, stdin) for `sh.c`, `shparse` and `shformat`.
 
-## Follow-ups of `trap ... EXEC` and the `hash` map (implemented 2026-12-23)
+## Follow-ups of `trap ... EXEC` and the `hash` map (implemented 2026-12-23; `command` and the subshell snapshot: `fixes/531`)
 
-- [ ] `command`/`builtin` inner dispatch does not go through the `hash` map (only the command word does).
-- [ ] an in-process subshell's `hash A:T B:T` leaks out (the map is not snapshotted like functions).
 - no separate build switch: both live under `BUILTIN_TRAP` / `BUILTIN_HASH`.
 - [ ] the `EXEC` handler cannot see the command's type; add `$EXEC_TYPE` if the harness needs it.
 

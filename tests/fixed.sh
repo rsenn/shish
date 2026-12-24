@@ -7707,4 +7707,10 @@ assert_equal "hi" "$("$SHISH_SELF" -c 'f() { echo hi; }; f')" "a function defini
 assert_equal "next" "$(printf 'echo a `echo ( ` b\necho next\n' | "$SHISH_SELF" -i 2>/dev/null)" "a failed backquote runs none of its command"
 assert_equal "next" "$(printf 'echo a )\necho next\n' | "$SHISH_SELF" -i 2>/dev/null)" "text before a stray ) is not run"
 
+## fixes/531: "command NAME" goes through the "hash A:T B:T" maps; a subshell's maps do not leak out
+assert_equal "mapped" "$("$SHISH_SELF" -c 'hash "ls:*" "echo:builtin"; command ls mapped')" "command runs the map's target"
+assert_equal "fn|" "$("$SHISH_SELF" -c 'f() { echo fn; }; hash "g:*" "f:*"; echo "$(g)|$(command g 2>/dev/null)"')" "command never runs a function a map points at"
+assert_equal "x: not found" "$("$SHISH_SELF" -c '(hash "x:*" "echo:*"); x 2>&1 | sed "s/.*: \\(x: \\)/\\1/;s/No such file or directory/not found/"')" "a map made in a subshell is gone after it"
+assert_equal "in" "$("$SHISH_SELF" -c 'hash "x:*" "echo:*"; (hash -d "x:*"); x in')" "a map deleted in a subshell is back after it"
+
 summary

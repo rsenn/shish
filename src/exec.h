@@ -66,6 +66,7 @@ union node;
 struct func_snapshot {
   size_t n;
   union node** nodes;
+  void* maps; /* the "hash A:T B:T" maps (a copy of the list), see exec_map_save() */
 };
 
 extern struct exechash* exec_hashtbl[EXEC_HASHSIZE];
@@ -96,7 +97,9 @@ struct command exec_hash(char* name, int mask);
 int exec_map_add(const char* from, const char* to); /* "hash NAME:TYPE NAME:TYPE" */
 int exec_map_del(const char* from);
 void exec_map_each(void (*fn)(const char*, const char*, const char*, const char*, void*), void* arg);
-void exec_map_apply(struct command* cmd, char** argv); /* a command word's lookup result through the maps */
+void exec_map_apply(struct command* cmd, char** argv, int mask); /* a lookup result through the maps; mask: kinds the target may not be */
+void* exec_map_save(void);                                       /* a subshell's copy-on-entry of the maps */
+void exec_map_restore(void* saved);
 void exec_hash_invalidate_all(void); /* forget every remembered command location */
 struct command exec_search(char* name, int mask);
 void exec_function_enter(void);

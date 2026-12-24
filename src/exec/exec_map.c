@@ -127,12 +127,34 @@ exec_map_each(void (*fn)(const char*, const char*, const char*, const char*, voi
     fn(m->fname, m->ftype, m->tname, m->ttype, arg);
 }
 
+/* a copy of the maps for a subshell to restore on exit: its "hash A:T B:T" must not leak out.
+ * The strings are shared (they are never freed), the nodes are not (a map may be changed in place).
+ * ----------------------------------------------------------------------- */
+void*
+exec_map_save(void) {
+  struct execmap *m, *head = NULL, **pp = &head;
+
+  for(m = exec_maps; m; m = m->next) {
+    *pp = alloc(sizeof(*m));
+    **pp = *m;
+    pp = &(*pp)->next;
+  }
+
+  *pp = NULL;
+  return head;
+}
+
+void
+exec_map_restore(void* saved) {
+  exec_maps = saved;
+}
+
 /* replace *cmd (what the search found for argv[0]) by the best matching map's target,
  * whose name then becomes argv[0]; nothing changes when no map matches or the target
- * does not exist.
+ * does not exist. skip is added to the search mask ("command" never runs a function).
  * ----------------------------------------------------------------------- */
 void
-exec_map_apply(struct command* cmd, char** argv) {
+exec_map_apply(struct command* cmd, char** argv, int skip) {
   struct execmap *m, *best = NULL;
   const char *type = map_type(cmd), *name;
   unsigned score, top = 0;
@@ -160,7 +182,7 @@ exec_map_apply(struct command* cmd, char** argv) {
 
   name = !str_diff(best->tname, "*") ? argv[0] : best->tname;
   mask = map_mask(best->ttype);
-  found = exec_hash((char*)name, mask);
+  found = exec_hash((char*)name, mask | skip);
 
   if(!found.ptr)
     return;

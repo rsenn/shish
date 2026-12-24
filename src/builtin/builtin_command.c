@@ -164,7 +164,13 @@ builtin_command(int argc, char* argv[]) {
   }
 
   /* look up the command and exec if found */
-  if((cmd = exec_hash(name, H_FUNCTION)).ptr) {
+  cmd = exec_hash(name, H_FUNCTION);
+
+#if BUILTIN_HASH
+  exec_map_apply(&cmd, &argv[shell_optind], H_FUNCTION);
+#endif
+
+  if(cmd.ptr) {
     /* the program is resolved; the child sees the caller's PATH */
     if(oldpath) {
       var_setv("PATH", oldpath, str_len(oldpath), 0);

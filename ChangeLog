@@ -1,4 +1,8 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/exec/exec_map.c, exec_search.c, exec.h, src/builtin/builtin_command.c: "command NAME" runs the "hash A:T B:T"
+     target like a command word does (never a function); a subshell restores the maps on exit, as it does the functions.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * CMakeLists.txt, doc/wasm.md: shish-reactor is linked with LTO (nothing calls setjmp any more); shish.wasm holds no
      exception opcodes and runs on wasmer's default compiler, so the "Runtime requirement" section says so.
    * src/parse.h, parse_error.c, parse_more.c, parse_bquoted.c, src/sh/sh_loop.c, src/source/source_flush.c: an

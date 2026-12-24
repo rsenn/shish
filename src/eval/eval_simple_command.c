@@ -98,7 +98,7 @@ eval_simple_command(struct eval* e, struct ncmd* ncmd) {
     cmd = exec_hash(argv[0], 0);
 
 #if BUILTIN_HASH
-    exec_map_apply(&cmd, argv);
+    exec_map_apply(&cmd, argv, 0);
 #endif
 
     /* "command [-p] [--] exec ..." runs as "exec ...", so its

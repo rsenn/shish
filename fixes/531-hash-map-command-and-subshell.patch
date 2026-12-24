@@ -1,0 +1,137 @@
+diff --git a/src/builtin/builtin_command.c b/src/builtin/builtin_command.c
+index 85cb5199..ce45a381 100644
+--- a/src/builtin/builtin_command.c
++++ b/src/builtin/builtin_command.c
+@@ -164,7 +164,13 @@ builtin_command(int argc, char* argv[]) {
+   }
+ 
+   /* look up the command and exec if found */
+-  if((cmd = exec_hash(name, H_FUNCTION)).ptr) {
++  cmd = exec_hash(name, H_FUNCTION);
++
++#if BUILTIN_HASH
++  exec_map_apply(&cmd, &argv[shell_optind], H_FUNCTION);
++#endif
++
++  if(cmd.ptr) {
+     /* the program is resolved; the child sees the caller's PATH */
+     if(oldpath) {
+       var_setv("PATH", oldpath, str_len(oldpath), 0);
+diff --git a/src/eval/eval_simple_command.c b/src/eval/eval_simple_command.c
+index 0b83add2..f417b2cc 100644
+--- a/src/eval/eval_simple_command.c
++++ b/src/eval/eval_simple_command.c
+@@ -98,7 +98,7 @@ eval_simple_command(struct eval* e, struct ncmd* ncmd) {
+     cmd = exec_hash(argv[0], 0);
+ 
+ #if BUILTIN_HASH
+-    exec_map_apply(&cmd, argv);
++    exec_map_apply(&cmd, argv, 0);
+ #endif
+ 
+     /* "command [-p] [--] exec ..." runs as "exec ...", so its
+diff --git a/src/exec.h b/src/exec.h
+index 49a80d76..606e5fd5 100644
+--- a/src/exec.h
++++ b/src/exec.h
+@@ -66,6 +66,7 @@ union node;
+ struct func_snapshot {
+   size_t n;
+   union node** nodes;
++  void* maps; /* the "hash A:T B:T" maps (a copy of the list), see exec_map_save() */
+ };
+ 
+ extern struct exechash* exec_hashtbl[EXEC_HASHSIZE];
+@@ -96,7 +97,9 @@ struct command exec_hash(char* name, int mask);
+ int exec_map_add(const char* from, const char* to); /* "hash NAME:TYPE NAME:TYPE" */
+ int exec_map_del(const char* from);
+ void exec_map_each(void (*fn)(const char*, const char*, const char*, const char*, void*), void* arg);
+-void exec_map_apply(struct command* cmd, char** argv); /* a command word's lookup result through the maps */
++void exec_map_apply(struct command* cmd, char** argv, int mask); /* a lookup result through the maps; mask: kinds the target may not be */
++void* exec_map_save(void);                                       /* a subshell's copy-on-entry of the maps */
++void exec_map_restore(void* saved);
+ void exec_hash_invalidate_all(void); /* forget every remembered command location */
+ struct command exec_search(char* name, int mask);
+ void exec_function_enter(void);
+diff --git a/src/exec/exec_map.c b/src/exec/exec_map.c
+index 05f8cbde..7bffba67 100644
+--- a/src/exec/exec_map.c
++++ b/src/exec/exec_map.c
+@@ -127,12 +127,34 @@ exec_map_each(void (*fn)(const char*, const char*, const char*, const char*, voi
+     fn(m->fname, m->ftype, m->tname, m->ttype, arg);
+ }
+ 
++/* a copy of the maps for a subshell to restore on exit: its "hash A:T B:T" must not leak out.
++ * The strings are shared (they are never freed), the nodes are not (a map may be changed in place).
++ * ----------------------------------------------------------------------- */
++void*
++exec_map_save(void) {
++  struct execmap *m, *head = NULL, **pp = &head;
++
++  for(m = exec_maps; m; m = m->next) {
++    *pp = alloc(sizeof(*m));
++    **pp = *m;
++    pp = &(*pp)->next;
++  }
++
++  *pp = NULL;
++  return head;
++}
++
++void
++exec_map_restore(void* saved) {
++  exec_maps = saved;
++}
++
+ /* replace *cmd (what the search found for argv[0]) by the best matching map's target,
+  * whose name then becomes argv[0]; nothing changes when no map matches or the target
+- * does not exist.
++ * does not exist. skip is added to the search mask ("command" never runs a function).
+  * ----------------------------------------------------------------------- */
+ void
+-exec_map_apply(struct command* cmd, char** argv) {
++exec_map_apply(struct command* cmd, char** argv, int skip) {
+   struct execmap *m, *best = NULL;
+   const char *type = map_type(cmd), *name;
+   unsigned score, top = 0;
+@@ -160,7 +182,7 @@ exec_map_apply(struct command* cmd, char** argv) {
+ 
+   name = !str_diff(best->tname, "*") ? argv[0] : best->tname;
+   mask = map_mask(best->ttype);
+-  found = exec_hash((char*)name, mask);
++  found = exec_hash((char*)name, mask | skip);
+ 
+   if(!found.ptr)
+     return;
+diff --git a/src/exec/exec_search.c b/src/exec/exec_search.c
+index 8cfe9eb8..f097d9ad 100644
+--- a/src/exec/exec_search.c
++++ b/src/exec/exec_search.c
+@@ -1,3 +1,4 @@
++#include "builtin_config.h"
+ #include "../builtin.h"
+ #include "../exec.h"
+ #include "../tree.h"
+@@ -60,6 +61,11 @@ exec_functions_save(struct func_snapshot* snap) {
+ 
+   snap->n = 0;
+   snap->nodes = NULL;
++  snap->maps = NULL;
++
++#if BUILTIN_HASH
++  snap->maps = exec_map_save();
++#endif
+ 
+   for(p = functions; p; p = p->next)
+     snap->n++;
+@@ -82,6 +88,10 @@ exec_functions_restore(struct func_snapshot* snap) {
+ 
+   exec_subshell_depth--;
+ 
++#if BUILTIN_HASH
++  exec_map_restore(snap->maps);
++#endif
++
+   TRACE(TRACE_EXEC, "func.restore", trace_int("count", snap->n), trace_int("depth", exec_subshell_depth));
+ 
+   /* relink the saved nodes in their original order. Anything the subshell

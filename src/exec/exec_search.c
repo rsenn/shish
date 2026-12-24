@@ -1,3 +1,4 @@
+#include "builtin_config.h"
 #include "../builtin.h"
 #include "../exec.h"
 #include "../tree.h"
@@ -60,6 +61,11 @@ exec_functions_save(struct func_snapshot* snap) {
 
   snap->n = 0;
   snap->nodes = NULL;
+  snap->maps = NULL;
+
+#if BUILTIN_HASH
+  snap->maps = exec_map_save();
+#endif
 
   for(p = functions; p; p = p->next)
     snap->n++;
@@ -81,6 +87,10 @@ exec_functions_restore(struct func_snapshot* snap) {
   size_t k;
 
   exec_subshell_depth--;
+
+#if BUILTIN_HASH
+  exec_map_restore(snap->maps);
+#endif
 
   TRACE(TRACE_EXEC, "func.restore", trace_int("count", snap->n), trace_int("depth", exec_subshell_depth));
 
