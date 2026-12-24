@@ -1,4 +1,11 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/builtin/filter/builtin_tar.c: an empty archive file is status 2, and --help names every long option
+     in full.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/builtin/filter/builtin_grep.c: help says that -P is not supported.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/Makefile.in, text/Makefile.in: make distclean removes src/sh.o, src/shformat.o, src/libshell.a and
      text/libtext.a.
 

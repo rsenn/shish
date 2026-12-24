@@ -15,13 +15,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 - arith-nested-expansion-fails: `echo $(($((1))+2))` prints "arithmetic syntax error" (bash: 3). Cause not
   looked into. [T26]
 
-- grep-perl-regexp-unsupported: `echo abc | grep -oP 'a\w+'` is "invalid option" (GNU extension, not POSIX;
-  no PCRE engine here) and help_grep does not say so. Seen in the harness gap log. [T27]
-
-- tar-empty-archive-and-help-gaps: (tests/fixed.sh, only run with BUILTIN_TAR=ON) `tar -tf` on an empty
-  file is status 1 (GNU: 2), and `tar --help` does not name --no-anchored, --no-recursion, --no-wildcards,
-  --no-wildcards-match-slash or some of the omissions the test lists.
-
 - autotools-parallel-make-race: `./configure && make -j8` fails in about 1 of 3 clean builds on
   src/libshell.a ("ar: bad value", ".libdep Error 1"). Cause unknown: the
   subdirectory recursion is serial, so two directories do not run `ar` at once. [T14, diagnosis]

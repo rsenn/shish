@@ -1,0 +1,46 @@
+diff --git a/src/builtin/filter/builtin_tar.c b/src/builtin/filter/builtin_tar.c
+index ccdc60f5..15350393 100644
+--- a/src/builtin/filter/builtin_tar.c
++++ b/src/builtin/filter/builtin_tar.c
+@@ -1371,7 +1371,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+     if((r = archive_read_next_header(t->ar, &entry)) == ARCHIVE_EOF) {
+       if(!t->nent && archive_filter_bytes(t->ar, -1) == 0) {
+         tar_error(t, "empty archive file");
+-        t->status = 1;
++        t->status = 2;
+       }
+ 
+       if(t->sel_init) {
+@@ -1433,7 +1433,7 @@ tar_step(void* ctxv, const char** unit, size_t* len) {
+     if((r = archive_read_next_header(t->ar, &entry)) == ARCHIVE_EOF) {
+       if(!t->nent && archive_filter_bytes(t->ar, -1) == 0) {
+         tar_error(t, "empty archive file");
+-        t->status = 1;
++        t->status = 2;
+       }
+ 
+       if(t->sel_init) {
+@@ -1526,7 +1526,7 @@ const char help_tar[] = "    Create, extract, list and update tar archives (liba
+                         "      -t  --list                       list members\n"
+                         "      -r  --append                     append files to the end\n"
+                         "      -u  --update                     append files newer than the archived copy\n"
+-                        "      -d  --diff --compare             compare members with the file system\n"
++                        "      -d  --diff --compare --difference  compare members with the file system\n"
+                         "      -A  --catenate --concatenate     append the members of other archives\n"
+                         "          --delete                     delete members from the archive\n"
+                         "\n"
+@@ -1539,10 +1539,10 @@ const char help_tar[] = "    Create, extract, list and update tar archives (liba
+                         "          --exclude=pat                exclude names matching pat\n"
+                         "          --exclude-vcs                exclude version control directories\n"
+                         "          --exclude-backups            exclude backup and lock files\n"
+-                        "          --[no-]wildcards             patterns are wildcards or literal\n"
+-                        "          --[no-]anchored              patterns match from the start or anywhere\n"
+-                        "          --[no-]wildcards-match-slash '*' matches '/' or not\n"
+-                        "          --[no-]recursion             descend into directories (default) or not\n"
++                        "          --wildcards --no-wildcards   patterns are wildcards or literal\n"
++                        "          --anchored --no-anchored     patterns match from the start or anywhere\n"
++                        "          --wildcards-match-slash --no-wildcards-match-slash  '*' matches '/' or not\n"
++                        "          --recursion --no-recursion   descend into directories (default) or not\n"
+                         "      -h  --dereference                follow symlinks\n"
+                         "          --hard-dereference           store a hard link as a file of its own\n"
+                         "          --one-file-system            stay on one file system\n"
