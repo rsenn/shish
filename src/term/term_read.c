@@ -189,6 +189,11 @@ term_read(int fd, void* vbuf, size_t len, void* arg) {
       /* control-w and control-u delete the word and the text before the cursor */
       case 23: term_killword(); break;
       case 21: term_killline(); break;
+      /* control-v inserts the next key as it is */
+      case 22:
+        if(buffer_getc(&term_input, &c) > 0)
+          term_insertc(c);
+        break;
       /* tab triggers filename completion */
       case '\t': term_complete(); break;
       /* printable chars */

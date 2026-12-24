@@ -1540,11 +1540,11 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
 - [ ] **Undo and repeat:** done `u` (again: redo), `U`, `.` (changes that stay in command mode; not a repeated insert such as `cwx<ESC>`); missing: `Ctrl-r` redo as its own key.
 - [ ] **History:** `G` / `[n]G` (go to entry n), `n` / `N` (repeat the last search), `?` (forward search; `/` today calls the emacs-style `Ctrl-R` incremental search, not a vi `/pattern<CR>` prompt), `+` / `-` (like `j` / `k`), `#` (comment the line out and enter it).
 - [ ] **Editor hand-off:** `v` (open the line in `$VISUAL` / `$EDITOR`; POSIX requires it).
-- [ ] **Motions:** done `|`, `%`, `_`, `-` / `+`; missing: `g_`, `ge` / `gE`, `H` / `L` / `M`, `{` / `}` / `(` / `)` (multi-line entries only).
+- [ ] **Motions:** done `|`, `%`, `_`, `-` / `+`, `g_`, `ge` / `gE`; missing: `H` / `L` / `M`, `{` / `}` / `(` / `)` (multi-line entries only).
 - [ ] **Operators:** done `~`; missing: `g~` / `gu` / `gU`, `J` (join), `!`, `=`, `gq`.
 - [ ] **Text objects:** done `iw` `aw` `iW` `aW`, `i"` `a"` `i'` `a'` ``i` a` ``, `i(` `a(` `ib` `i[` `i{` `iB` `i<` (also with `d c y`); missing: `it` / `at`, counts (`d2aw`).
 - [ ] **Registers and marks:** named registers (`"ayw`, `"ap`), the numbered delete history (`"1p`), `m{a-z}` / `'x` / `` `x ``; there is a single unnamed yank register only.
-- [ ] **Insert mode:** done `Ctrl-w`, `Ctrl-u`; `Ctrl-[` and `Ctrl-h` always worked; missing: `o` / `O`, `gi`, `Ctrl-v` (literal), `Ctrl-t` / `Ctrl-d` (indent), `Ctrl-o` (one command), `Ctrl-n` / `Ctrl-p` completion.
+- [ ] **Insert mode:** done `Ctrl-w`, `Ctrl-u`; `Ctrl-[` and `Ctrl-h` always worked; `Ctrl-v` (literal); missing: `o` / `O`, `gi`, `Ctrl-t` / `Ctrl-d` (indent), `Ctrl-o` (one command), `Ctrl-n` / `Ctrl-p` completion.
 - [ ] **Visual mode:** `v` / `V` / `Ctrl-v` and their operators; nothing exists.
 - [ ] **Search inside the line:** `*` / `#` (word under the cursor), `/` and `?` within the current line.
 - [ ] **Counts:** done for `i a I A`, `p` / `P`, `~`; missing: a count for `.`.

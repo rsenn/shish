@@ -13,7 +13,7 @@
 /* minimal vi editing. insert mode is the normal line editor; ESC enters
  * command mode, where a key is a command read by term_vimode():
  *
- *   [n]h l 0 ^ _ $ | % w b e W B E f F t T ; ,  motions
+ *   [n]h l 0 ^ _ $ g_ | % w b e ge W B E gE f F t T ; ,  motions
  *   [n]d c y <motion>  dd cc yy         operators (cw acts like ce)
  *   d c y i|a w W " ' ` ( [ { <         text objects (diw, ci", da()
  *   [n]x X D C s S r<c> ~ p P           single-key edits
@@ -164,6 +164,35 @@ vi_motion(char m, unsigned long n, int* incl) {
         ;
       return p;
     case '$': *incl = 1; return len ? len - 1 : 0;
+    case 'g':
+      if(!vi_getc(&c))
+        return -1;
+
+      if(c == '_') {
+        /* last non-blank */
+        for(p = len; p > 0 && vi_class(s[p - 1], 0) == 0;)
+          p--;
+
+        *incl = 1;
+        return p ? p - 1 : 0;
+      }
+
+      if(c == 'e' || c == 'E') {
+        /* end of the previous word */
+        big = c == 'E';
+        *incl = 1;
+
+        while(n--) {
+          for(c = p < len ? vi_class(s[p], big) : 0; p > 0 && vi_class(s[p], big) == c && c;)
+            p--;
+          while(p > 0 && vi_class(s[p], big) == 0)
+            p--;
+        }
+
+        return p;
+      }
+
+      return -1;
     case '|': return (long)n - 1 >= len ? len - 1 : (long)n - 1;
     case '%': {
       const char* b = "()[]{}";

@@ -1,4 +1,7 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/term/term_vimode.c, term_read.c: vi mode g_, ge and gE; Ctrl-v inserts the next key literally.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/term/term_complete.c: tab completion of signal names (kill -HU, trap : TER) and job ids (kill %, fg %).
 
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>

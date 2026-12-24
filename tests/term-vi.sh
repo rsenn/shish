@@ -71,6 +71,10 @@ assert_equal "(Q)" "$(vi 'echo "(x y)"\x1b0f(ci(Q\x1b')" "ci( changes the text i
 assert_equal "one three" "$(vi 'echo one two\x17three')" "Ctrl-w deletes the word before the cursor"
 assert_equal "ok" "$(vi 'garbage\x15echo ok')" "Ctrl-u deletes everything before the cursor"
 
+## g_ and ge
+assert_equal "Z" "$(vi 'echo ab cd\x1b0wdg_AZ\x1b')" "dg_ deletes up to the last non-blank"
+assert_equal "a cd" "$(vi 'echo ab cd\x1b$gex')" "ge goes to the end of the previous word"
+
 cd /
 rm -rf "$TESTDIR"
 summary
