@@ -1,4 +1,7 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * doc/complete-plan.md: steps per builtin, task order and needs columns made to work, tasks named C1..C16.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * doc/complete-plan.md (new), TODO.md: plan for complete, compgen and compopt, locked from implementation.
 
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
