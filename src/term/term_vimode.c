@@ -1,4 +1,5 @@
 #include "../history.h"
+#include "../prompt.h"
 #include "../term.h"
 #include "../var.h"
 #include "../../lib/byte.h"
@@ -22,6 +23,7 @@
  *   k j - + [n]G                        history up, down, to entry n
  *   /pat ?pat n N                       search older, newer; repeat, reverse
  *   #                                   comment the line out and enter it
+ *   [n]v                                edit the line, or entry n, in $VISUAL and run it
  *
  * $KEYTIMEOUT is how many milliseconds a lone ESC waits for a following key (50).
  * ----------------------------------------------------------------------- */
@@ -657,8 +659,33 @@ vi_cmd(char c) {
       history_add(n.s, n.len); /* sh_loop() records no line without a command */
       stralloc_free(&n);
       vi_enter = 1;
+      vi_dirty = 0; /* "." must not enter the next line */
       break;
     }
+#if BUILTIN_FC && BUILTIN_HISTORY
+    case 'v':
+      /* "fc" edits the newest entry, so the line goes into the history first; an empty
+         line leaves the previous command there. Not at PS2: the line is half a command. */
+      if(prompt_number == 1) {
+        stralloc n;
+
+        stralloc_init(&n);
+        stralloc_cats(&n, "fc -e \"${VISUAL:-${EDITOR:-vi}}\"");
+
+        if(n1) {
+          stralloc_catc(&n, ' ');
+          stralloc_catulong0(&n, n1, 0);
+        } else {
+          history_add(term_cmdline.s, len);
+        }
+
+        vi_set(&n, 0);
+        stralloc_free(&n);
+        vi_enter = 1;
+        vi_dirty = 0;
+      }
+      break;
+#endif
   }
 }
 

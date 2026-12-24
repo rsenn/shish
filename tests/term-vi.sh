@@ -90,6 +90,30 @@ assert_equal "alpha" "$(hist '\x1bG')" "G goes to the oldest entry"
 assert_equal "beta" "$(hist '\x1b2G')" "2G goes to entry 2"
 assert_equal "gamma" "$(hist 'echo no\x1b#\n\x1bkk')" "# enters the line as a comment, running nothing"
 
+## v: the line, or entry n, goes through $VISUAL and then runs
+cat >ed.sh <<'EOF'
+#!/bin/sh
+: >edited.flag
+sed 's/echo /echo new-/' "$1" >ed.tmp && cat ed.tmp >"$1"
+EOF
+chmod +x ed.sh
+VISUAL=$TESTDIR/ed.sh
+TMPDIR=$TESTDIR
+export VISUAL TMPDIR
+
+assert_equal "new-orig" "$(hist 'echo orig\x1bv')" "v runs the edited line"
+assert_equal "new-beta" "$(hist '\x1b2v')" "2v edits history entry 2"
+rm -f "$TESTDIR"/.[a-z]*
+vi 'echo orig\x1bv' >/dev/null
+assert_equal "echo orig|echo new-orig" "$(cat "$TESTDIR"/.history | grep -v exit | tr '\n' '|' | sed 's/|$//')" "the edited command is in the history, the fc line is not"
+
+rm -f edited.flag
+vi 'echo "a\nb\x1bv\n"' >/dev/null
+assert_equal "no" "$(test -f edited.flag && echo yes || echo no)" "v does nothing at a continuation prompt"
+
+VISUAL=false
+assert_equal "no" "$(vi 'touch ran\x1bv' >/dev/null; test -f ran && echo yes || echo no)" "a failing editor runs nothing"
+
 cd /
 rm -rf "$TESTDIR"
 summary

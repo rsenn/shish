@@ -1541,7 +1541,7 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
 
 - [ ] **Undo and repeat:** done `u` (again: redo), `U`, `.` (changes that stay in command mode; not a repeated insert such as `cwx<ESC>`); missing: `Ctrl-r` redo as its own key.
 - [x] **History:** `[n]G`, `/pattern<CR>`, `?pattern<CR>` (shell patterns, `^` anchors), `n` / `N`, `+` / `-`, `#`.
-- [ ] **Editor hand-off:** `v` (open the line in `$VISUAL` / `$EDITOR`; POSIX requires it).
+- [x] **Editor hand-off:** `[n]v`, through `fc -e "${VISUAL:-${EDITOR:-vi}}"` (see BUGS `fc-editor-with-arguments`).
 - [ ] **Motions:** done `|`, `%`, `_`, `-` / `+`, `g_`, `ge` / `gE`; missing: `H` / `L` / `M`, `{` / `}` / `(` / `)` (multi-line entries only).
 - [ ] **Operators:** done `~`; missing: `g~` / `gu` / `gU`, `J` (join), `!`, `=`, `gq`.
 - [ ] **Text objects:** done `iw` `aw` `iW` `aW`, `i"` `a"` `i'` `a'` ``i` a` ``, `i(` `a(` `ib` `i[` `i{` `iB` `i<` (also with `d c y`); missing: `it` / `at`, counts (`d2aw`).

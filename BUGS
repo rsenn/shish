@@ -125,3 +125,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 
 - interactive-comment-line: typing "# x" at the prompt shows "> " (bash: "$ ") and the line never
   reaches the history; sh_loop() takes it as part of the next command.
+
+- fc-editor-with-arguments: `fc -e "cat -n" -1` says "cat -n: command not found", so vi mode "v" fails
+  with EDITOR="vim -u NONE" (bash runs the editor string through the shell).

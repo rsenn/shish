@@ -1,4 +1,8 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/term/term_vimode.c: vi mode [n]v edits the line or history entry n through fc and runs the result;
+     "." no longer repeats "#". BUGS: fc-editor-with-arguments. Text +0.3 KB.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/eval/eval_pipeline.c: a two-stage pipeline whose last stage cannot read a chain is not chained (it forked
      once more than with a pipe).
    * src/builtin/builtin_eager.c: only forms that cannot fail are chained, so an error is not printed twice.
