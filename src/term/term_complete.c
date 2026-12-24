@@ -96,7 +96,7 @@ term_complete_is_command(unsigned long start) {
   return 0;
 }
 
-/* adds 'name' to the candidate list unless already there, narrowing the
+/* adds 'name' to the candidate list, duplicates included, narrowing the
  * common prefix; a candidate that does not start with 'base' is ignored.
  * The list keeps the pointer: 'name' must stay valid until the list is dropped.
  *
@@ -119,10 +119,6 @@ term_complete_add(const char* name,
   if(nlen < base->len || str_diffn(name, base->s, base->len))
     return;
 
-  for(j = 0; j < *nmatch; j++)
-    if(!str_diff((*names)[j], name))
-      return;
-
   if(++*nmatch == 1) {
     stralloc_copys(common, name);
   } else {
@@ -142,6 +138,42 @@ term_complete_add(const char* name,
   (*names)[*nmatch - 1] = (char*)name;
 }
 
+/* sorts the candidates and drops the repeated ones; returns how many are left */
+static unsigned int
+term_complete_uniq(char** names, unsigned int n) {
+  unsigned int i, k = 1;
+
+  if(n < 2)
+    return n;
+
+  qsort(names, n, sizeof(char*), term_complete_cmp);
+
+  for(i = 1; i < n; i++)
+    if(str_diff(names[i], names[k - 1]))
+      names[k++] = names[i];
+
+  return k;
+}
+
+/* "Display all N possibilities?" for a long list; one key answers */
+static int
+term_complete_confirm(unsigned int n) {
+  char num[FMT_ULONG], c = 'n';
+
+  if(n <= 100)
+    return 1;
+
+  buffer_puts(term_output, "\r\nDisplay all ");
+  buffer_put(term_output, num, fmt_ulong(num, n));
+  buffer_puts(term_output, " possibilities? (y or n)");
+  buffer_flush(term_output);
+
+  if(buffer_getc(&term_input, &c) <= 0)
+    return 0;
+
+  return c == 'y' || c == 'Y' || c == ' ';
+}
+
 /* prints the list of completion candidates in a multi-column layout,
  * column-major (down each column before moving to the next), same
  * arrangement `ls`/bash use -- then redraws the in-progress line
@@ -151,7 +183,11 @@ term_complete_list(char** names, unsigned int nmatch) {
   unsigned long maxlen = 0, colwidth, i;
   unsigned int ncols, nrows, row, col;
 
-  qsort(names, nmatch, sizeof(char*), term_complete_cmp);
+  if(!term_complete_confirm(nmatch)) {
+    buffer_puts(term_output, "\r\n");
+    term_complete_redraw();
+    return;
+  }
 
   for(i = 0; i < nmatch; i++) {
     unsigned long l = str_len(names[i]);
@@ -662,6 +698,8 @@ term_complete(void) {
 
     term_complete_path(&names_a, &base, &common, &names, &nmatch, &nalloc);
   }
+
+  nmatch = term_complete_uniq(names, nmatch);
 
   if(nmatch && common.len > base.len)
     for(i = base.len; i < common.len; i++)

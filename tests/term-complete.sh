@@ -145,6 +145,22 @@ assert_nomatch "$OUT" '*inner_file*' "a single-quoted \$ is a literal one"
 OUT=$(complete 'echo $nosuch_var/cf_al' '\t' '\x03')
 assert_nomatch "$OUT" '*cf_alpha.txt*' "an unset variable offers nothing"
 
+## a long list is asked about first
+mkdir many
+i=100
+while [ $i -lt 230 ]; do
+  : >many/f$i
+  i=$((i + 1))
+done
+
+OUT=$(complete 'echo many/f' '\t' 'n' 'done\n')
+assert_match "$OUT" '*Display all 130 possibilities?*' "more than 100 candidates are asked about"
+assert_nomatch "$OUT" '*f105  *' "n shows none of them"
+assert_match "$OUT" '*echo many/fdone*' "and the line is as it was"
+
+OUT=$(complete 'echo many/f' '\t' 'y' '\x03')
+assert_match "$OUT" '*f105  *' "y lists them"
+
 ## $PATH commands, directories for cd, variable names, the "in" of a for
 mkdir bin
 printf '#!/bin/sh\necho pathcmd-ran\n' > bin/zzqexec_cmd

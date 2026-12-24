@@ -1085,7 +1085,7 @@ returning NULL, nothing printed) for anything that changes shell state, which is
 - [ ] Phase 0: refactor `term_complete.c` and add a test switch.
 - [ ] Phase 2 rest: quote/escape-aware listing and insertion rules.
 - [ ] Phase 3: context and sources. Done 2026-12-24: `$PATH` commands at the command word, directories for `cd`/`pushd`,
-  variable names (`$HO`, `${HO`, `unset`/`export`/`readonly`), `in` after `for NAME`/`case WORD`. Also done: `kill -SIG`, `%N` jobs (`fg bg wait kill jobs`), the signal after a `trap` action. Also done: `$VAR/` and `${VAR}/` in a path (`~user/x` always worked). Open: user names after `~`, the "Display all N?" question, a `$PATH` index (the dedupe is quadratic).
+  variable names (`$HO`, `${HO`, `unset`/`export`/`readonly`), `in` after `for NAME`/`case WORD`. Also done: `kill -SIG`, `%N` jobs (`fg bg wait kill jobs`), the signal after a `trap` action. Also done: `$VAR/` and `${VAR}/` in a path (`~user/x` always worked). Open: user names after `~`, a `$PATH` index. "Display all N?" is asked above 100 candidates.
 - [ ] Phase 4: valid reserved words across lines.
 - [ ] Phase 5: `complete`/`compgen`/`compopt`.
 - [ ] Phase 6-7: polish, exactness through the parser (optional).
@@ -1135,8 +1135,7 @@ Facts about the code that shape the design (all checked 2026-09-20):
   commands, not all of `$PATH`), `sig_name()`, `expand_tilde_lookup()`.
 - shish has **no arrays** (`a=(1 2)` is a syntax error), so bash's
   `COMP_WORDS`/`COMPREPLY` arrays need an equivalent (see Phase 5).
-- Candidates are de-duplicated by a linear scan; fine for hundreds,
-  quadratic for a `$PATH` with 3000 commands.
+- Candidates are sorted once and de-duplicated after it.
 
 ### Design
 
