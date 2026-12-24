@@ -1086,7 +1086,7 @@ returning NULL, nothing printed) for anything that changes shell state, which is
 - [x] Phase 1: all reserved words at command position (the closers `done`, `esac`, `fi` too).
 - [ ] Phase 0: refactor `term_complete.c` and add a test switch.
 - [x] Phase 2 rest: `<` and `>` end a word; directories listed with `/`; the list only when TAB inserts nothing.
-- [ ] Phase 3: context and sources. Done 2026-12-24: `$PATH` commands at the command word, directories for `cd`/`pushd`,
+- [ ] Phase 3: context and sources. A TAB over 15000 PATH entries takes under 30 ms, so no index yet. Also done: `NAME=` values, commands after `command exec env nohup nice xargs type which hash`, aliases for `unalias`/`alias`; open: `set -o` names, user names, a table instead of the if-chain. Done 2026-12-24: `$PATH` commands at the command word, directories for `cd`/`pushd`,
   variable names (`$HO`, `${HO`, `unset`/`export`/`readonly`), `in` after `for NAME`/`case WORD`. Also done: `kill -SIG`, `%N` jobs (`fg bg wait kill jobs`), the signal after a `trap` action. Also done: `$VAR/` and `${VAR}/` in a path (`~user/x` always worked). Open: user names after `~`, a `$PATH` index. "Display all N?" is asked above 100 candidates.
 - [ ] Phase 4: valid reserved words across lines.
 - [ ] Phase 5: `complete`/`compgen`/`compopt`.

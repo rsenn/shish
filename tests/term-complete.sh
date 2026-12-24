@@ -242,6 +242,22 @@ assert_match "$OUT" '*"echo" *' "and so does a command word"
 
 mkdir -p sig/TERM && OUT=$(complete 'cd sig\n' 'trap : TE' '\t' '\x03')
 assert_match "$OUT" '*trap : TERM *' "a signal name is not taken for a directory"
+## values after NAME=, command names after "command"/"type", aliases for unalias
+OUT=$(complete 'v=cf_al' '\t' '; echo "<$v>"\n')
+assert_match "$OUT" '*<cf_alpha.txt>*' "the value of an assignment completes"
+
+OUT=$(complete 'export v=cf_al' '\t' '\x03')
+assert_match "$OUT" '*export v=cf_alpha.txt *' "also behind export"
+
+OUT=$(complete 'command ech' '\t' '\x03')
+assert_match "$OUT" '*command echo *' "a command name after command"
+
+OUT=$(complete 'type unti' '\t' '\x03')
+assert_match "$OUT" '*type until *' "and after type"
+
+OUT=$(complete 'alias zzalias=ls\n' 'unalias zza' '\t' '\x03')
+assert_match "$OUT" '*unalias zzalias *' "unalias completes alias names"
+
 ## $PATH commands, directories for cd, variable names, the "in" of a for
 mkdir bin
 printf '#!/bin/sh\necho pathcmd-ran\n' > bin/zzqexec_cmd

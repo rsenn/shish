@@ -8,6 +8,7 @@
 #include "../../lib/fmt.h"
 #include "../expand.h"
 #include "../parse.h"
+#include "../source.h"
 #include "../../lib/str.h"
 #include "../../lib/byte.h"
 #include "../../lib/alloc.h"
@@ -64,6 +65,10 @@ static const char* const term_complete_keywords[] = {
 /* words after which another command name follows: "if <cmd>", "{ <cmd>" */
 static const char* const term_complete_leaders[] = {
     "{", "!", "if", "then", "elif", "else", "while", "until", "do", NULL};
+
+/* commands whose next word is a command again, and those that take command names */
+static const char* const term_complete_runners[] = {"command", "exec", "env", "nohup", "nice", "xargs", NULL};
+static const char* const term_complete_lookups[] = {"type", "which", "hash", NULL};
 
 static int
 term_complete_is_delim(char c) {
@@ -484,6 +489,30 @@ term_complete_sigs(arena* a, const char* pre, const stralloc* base, stralloc* co
   }
 }
 
+/* adds the alias names, for "unalias" and "alias" */
+static void
+term_complete_aliases(arena* a, const stralloc* base, stralloc* common, char*** names, unsigned int* nmatch, unsigned int* nalloc) {
+  struct alias* al;
+
+  for(al = alias_scan.list; al; al = al->next) {
+    char* n = arena_alloc(a, al->namelen + 1, 1);
+
+    byte_copy(n, al->namelen, al->def);
+    n[al->namelen] = '\0';
+    term_complete_add(n, base, common, names, nmatch, nalloc);
+  }
+}
+
+/* is <name> one of the NUL-terminated strings in <list>? */
+static int
+term_complete_oneof(const char* name, const char* const* list) {
+  while(*list)
+    if(!str_diff(name, *list++))
+      return 1;
+
+  return 0;
+}
+
 /* adds "%1", "%2" ... for the jobs of the current shell */
 static void
 term_complete_jobs(arena* a, const stralloc* base, stralloc* common, char*** names, unsigned int* nmatch, unsigned int* nalloc) {
@@ -582,9 +611,9 @@ term_complete(void) {
   char** names = NULL;
   unsigned int nalloc = 0;
   unsigned int nfile, nargs = 0;
-  int hascmd, varmode = 0, dirsonly = 0, nofiles = 0, braced = 0, sigmode = 0, jobmode = 0;
+  int hascmd, varmode = 0, dirsonly = 0, nofiles = 0, braced = 0, sigmode = 0, jobmode = 0, aliasmode = 0;
   stralloc cmd;
-  int baddir = 0, target;
+  int baddir = 0, target, assign = 0, command;
 
   stralloc_init(&cooked);
   term_complete_word(&start, &cooked, &quote);
@@ -596,6 +625,16 @@ term_complete(void) {
 
   word = cooked.s;
   wlen = cooked.len;
+
+  /* "NAME=value": the value alone is completed */
+  for(i = 0; i < wlen && parse_isname(word[i], i); i++)
+    ;
+
+  if(i && i < wlen && word[i] == '=') {
+    assign = 1;
+    word += i + 1;
+    wlen -= i + 1;
+  }
 
   slash = NULL;
 
@@ -621,7 +660,9 @@ term_complete(void) {
     sigmode = 1;
   } else if(!slash && hascmd && !str_diff(cmd.s, "trap") && nargs >= 1) {
     sigmode = 2;
-  } else if(!slash && hascmd && (!str_diff(cmd.s, "unset") || !str_diff(cmd.s, "export") || !str_diff(cmd.s, "readonly"))) {
+  } else if(!slash && !assign && hascmd && (!str_diff(cmd.s, "unalias") || !str_diff(cmd.s, "alias"))) {
+    aliasmode = 1;
+  } else if(!slash && !assign && hascmd && (!str_diff(cmd.s, "unset") || !str_diff(cmd.s, "export") || !str_diff(cmd.s, "readonly"))) {
     varmode = 1;
   } else if(hascmd && (!str_diff(cmd.s, "cd") || !str_diff(cmd.s, "pushd"))) {
     dirsonly = 1;
@@ -686,6 +727,9 @@ term_complete(void) {
   } else if(jobmode) {
     term_complete_jobs(&names_a, &base, &common, &names, &nmatch, &nalloc);
     dl.s = NULL;
+  } else if(aliasmode) {
+    term_complete_aliases(&names_a, &base, &common, &names, &nmatch, &nalloc);
+    dl.s = NULL;
   } else if(varmode) {
     term_complete_vars(&names_a, &base, &common, &names, &nmatch, &nalloc);
     dl.s = NULL;
@@ -709,12 +753,16 @@ term_complete(void) {
       term_complete_add(dirlist_name(rec), &base, &common, &names, &nmatch, &nalloc);
     }
 
-  nfile = varmode || sigmode || jobmode || nofiles ? 0 : nmatch; /* how many are file names */
+  nfile = varmode || sigmode || jobmode || aliasmode || nofiles ? 0 : nmatch; /* how many are file names */
 
   /* first word of a command, and something typed: also offer the
      reserved words, builtins and functions (not for a bare TAB, which
      would list every one of them) */
-  if(!dlen && !varmode && !target && base.len && term_complete_is_command(start)) {
+  command = !assign && !target &&
+            (term_complete_is_command(start) || (hascmd && nargs == 0 && term_complete_oneof(cmd.s, term_complete_runners)) ||
+             (hascmd && term_complete_oneof(cmd.s, term_complete_lookups)));
+
+  if(!dlen && !varmode && base.len && command) {
     union node* f;
     struct builtin_cmd* b;
 

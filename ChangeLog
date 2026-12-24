@@ -1,4 +1,8 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/term/term_complete.c: completes the value after NAME=, command names after command, exec, env, type and
+     the like, and alias names for unalias and alias.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/term/term_complete.c: names with control characters are not offered, an inserted leading "~" is escaped,
      an open quote is closed after a variable or command name, signal and job names are not taken for directories.
 
