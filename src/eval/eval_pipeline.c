@@ -604,7 +604,8 @@ eval_pipeline(struct eval* e, struct npipe* npipe) {
      A candidate can still decline at open() (`grep -c`, a bad pattern);
      open() has no side effects before it commits, so the stages before it
      are rolled back (.close()) and the pipeline runs as if never chained. */
-  if(lastpipe)
+  /* one stage feeding a pumped last stage would cost a fork more than a pipe does */
+  if(lastpipe && (npipe->ncmd > 2 || pipeline_last_reads_in_process(npipe->cmds)))
     chain_n = pipeline_filter_prepare_chain(npipe, &chain_b, &chain_argv, &chain_argc);
 
   TRACE(TRACE_EVAL,

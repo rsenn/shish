@@ -956,7 +956,9 @@ Steps, in order:
 1. [ ] `sed_step`: one input line per call (`text/sed` needs a resumable run).
 2. [ ] Let `eval_pipeline_sequential()` chain the steppable prefix and the last stage.
 3. [ ] Chain words with expansions: expand in pipeline order, decline on `$( )` and side effects.
-4. [ ] `awk` and `tee` as streaming filters; `filter_eager` (below) for finite producers.
+4. [ ] `awk` and `tee` as streaming filters; `filter_eager` (below) for finite producers. To settle
+   first: a chained stage is pulled on demand, so `echo x | tee f | true` would never write `f` (the
+   same for `awk`'s `print > file` and `system()`).
 5. [ ] Poll Ctrl-C in the step loop, so an endless chain can be stopped.
 6. [ ] Open: compound commands, functions and external commands as stages. The evaluator recurses on
    the C stack, so suspending a stage needs a resumable evaluator or one stack per stage
@@ -1538,7 +1540,7 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
 **Missing, roughly by how often they are used at a shell prompt**
 
 - [ ] **Undo and repeat:** done `u` (again: redo), `U`, `.` (changes that stay in command mode; not a repeated insert such as `cwx<ESC>`); missing: `Ctrl-r` redo as its own key.
-- [x] **History:** `[n]G`, `/pattern<CR>`, `?pattern<CR>` (substring, `^` anchors), `n` / `N`, `+` / `-`, `#`.
+- [x] **History:** `[n]G`, `/pattern<CR>`, `?pattern<CR>` (shell patterns, `^` anchors), `n` / `N`, `+` / `-`, `#`.
 - [ ] **Editor hand-off:** `v` (open the line in `$VISUAL` / `$EDITOR`; POSIX requires it).
 - [ ] **Motions:** done `|`, `%`, `_`, `-` / `+`, `g_`, `ge` / `gE`; missing: `H` / `L` / `M`, `{` / `}` / `(` / `)` (multi-line entries only).
 - [ ] **Operators:** done `~`; missing: `g~` / `gu` / `gU`, `J` (join), `!`, `=`, `gq`.

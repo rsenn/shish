@@ -2,6 +2,7 @@
 #include "../term.h"
 #include "../../lib/byte.h"
 #include "../../lib/str.h"
+#include "../../lib/path.h"
 #include "../../lib/windoze.h"
 
 #ifndef NO_LINE_EDITING /* comes in with BUILTIN_HISTORY, whatever the editor does */
@@ -99,17 +100,22 @@ term_search_prompt(char key, stralloc* pat) {
   }
 }
 
-/* "^foo" matches the start of a line only */
+/* a shell pattern found anywhere in the line, "^pat" at its start only */
 static int
 term_search_match(const stralloc* line, const stralloc* pat) {
-  stralloc rest = *pat;
+  stralloc glob;
+  int anchored = pat->len && pat->s[0] == '^', ret;
 
-  if(!pat->len || pat->s[0] != '^')
-    return term_search_contains(line, pat);
+  stralloc_init(&glob);
 
-  rest.s++;
-  rest.len--;
-  return line->len >= rest.len && !byte_diff(line->s, rest.len, rest.s);
+  if(!anchored)
+    stralloc_catb(&glob, "*", 1);
+
+  stralloc_catb(&glob, pat->s + anchored, pat->len - anchored);
+  stralloc_catb(&glob, "*", 1);
+  ret = !path_fnmatch(glob.s, glob.len, line->s, line->len, 0);
+  stralloc_free(&glob);
+  return ret;
 }
 
 /* (reverse-i-search)`query': line */

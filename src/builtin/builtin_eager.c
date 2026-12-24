@@ -22,10 +22,14 @@ eager_setup(void* ctx) {
   buffer out, *saved = fd_out->w;
   int argc;
 
-  /* "set -e", "set a b", "alias x=y" change the shell: decline, they get a fork */
   for(argc = 1; argv[argc]; argc++)
-    if(argv[argc][str_chr(argv[argc], '=')] || !str_diff(argv[0], "set"))
-      return -1;
+    ;
+
+  /* open() may be rolled back and rerun, so only forms that cannot fail or change anything:
+     set, alias, alias -p, pwd, pwd -L, pwd -P */
+  if(argc > 2 || (argc == 2 && !(!str_diff(argv[0], "alias") && !str_diff(argv[1], "-p")) &&
+                  !(!str_diff(argv[0], "pwd") && (!str_diff(argv[1], "-L") || !str_diff(argv[1], "-P")))))
+    return -1;
 
   if(!(b = builtin_search(argv[0], B_DEFAULT)))
     b = builtin_search(argv[0], B_SPECIAL);

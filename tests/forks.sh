@@ -45,6 +45,10 @@ assert_equal "1" "$("$SELF" -c 'set | X=2 grep -c ^X=; :' | grep -c '^0$')" "set
 assert_equal "2 a" "$("$SELF" -c 'set -- a b; set -- c | cat; echo $# $1')" "a set that changes the shell is not chained"
 assert_equal "none" "$("$SELF" -c 'alias x=y | cat; alias x >/dev/null 2>&1 || echo none')" "an alias definition is not chained"
 
+assert_equal "2" "$(forks 'pwd | /bin/cat')" "one builtin before a program: no dearer than a pipe"
+assert_equal "1" "$(forks 'pwd | while read l; do :; done')" "one builtin before a loop: no dearer than a pipe"
+assert_equal "1" "$("$SELF" -c 'pwd junk | cat' 2>&1 | grep -c .)" "a failing producer reports once"
+
 assert_equal "x" "$("$SELF" -c 'printf x | timeout 5 cat')" "a builtin that starts a program (timeout) reads a real pipe, not the in-process chain"
 assert_equal "q" "$("$SELF" -c 'echo q | env cat')" "env cat reads the chain's output too"
 

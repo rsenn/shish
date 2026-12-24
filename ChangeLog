@@ -1,6 +1,12 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/eval/eval_pipeline.c: a two-stage pipeline whose last stage cannot read a chain is not chained (it forked
+     once more than with a pipe).
+   * src/builtin/builtin_eager.c: only forms that cannot fail are chained, so an error is not printed twice.
+   * src/term/term_search.c: /pattern and ?pattern take shell patterns.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/term/term_search.c, term_vimode.c, term_read.c: vi mode [n]G, /pattern, ?pattern, n, N and #. "/" reads a
-     pattern now; Ctrl-R is still the incremental search. BUGS: interactive-comment-line.
+     pattern now; Ctrl-R is still the incremental search. Text +1.7 KB. BUGS: interactive-comment-line.
 
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/builtin/builtin_eager.c (new), builtin_table.c, src/eval/eval_pipeline.c: the read-only forms of set,
