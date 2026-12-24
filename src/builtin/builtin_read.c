@@ -14,6 +14,7 @@
 #include "../var.h"
 #include "../term.h"
 #include "../program.h"
+#include "../interrupt.h"
 #include <unistd.h>
 #include <errno.h>
 
@@ -36,6 +37,16 @@ predicate_function(stralloc* sa, void* ptr) {
     return sa->len >= (size_t)p->nchars;
 
   return 0;
+}
+
+static buffer_op_proto* read_op; /* the input's own, while "read" runs */
+
+/* a Ctrl-C ends the input, where buffer_feed() would retry on EINTR */
+static ssize_t
+read_interruptible(int fd, void* buf, size_t len, void* b) {
+  ssize_t r = read_op(fd, buf, len, b);
+
+  return r < 0 && errno == EINTR && interrupt_flag ? 0 : r;
 }
 
 /* one input character; without -r a backslash escapes the next one
@@ -258,6 +269,7 @@ builtin_read(int argc, char* argv[]) {
     size_t len;
     struct termios attrs;
     buffer* input = fdtable[fd]->r;
+    buffer_op_proto *op, *outer;
 
     stralloc_init(&data);
 
@@ -299,6 +311,16 @@ builtin_read(int argc, char* argv[]) {
 
     if(silent)
       term_attr(input->fd, 1, &attrs);
+
+    /* a trap can run "read" while this one waits: keep both to restore.
+       An in-memory buffer has no op */
+    op = input->op;
+    outer = read_op;
+
+    if(op && op != read_interruptible) {
+      read_op = op;
+      input->op = read_interruptible;
+    }
 
     if((ret = buffer_get_token_sa_pred(input, &data, predicate_function, &p)) > 0) {
       /* strip the delimiter that actually terminated the read. The
@@ -345,6 +367,9 @@ builtin_read(int argc, char* argv[]) {
         stralloc_free(&more);
       }
     }
+
+    input->op = op;
+    read_op = outer;
 
     /* seekable input: hand the read-ahead back, so the next reader
        (this shell's parser, a child) continues right after the line.

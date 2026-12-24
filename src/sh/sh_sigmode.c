@@ -14,6 +14,19 @@ int sh_async; /* this process is an asynchronous list ignoring INT/QUIT */
 static const int sigmodes[] = {SIGINT, SIGQUIT, SIGTERM};
 #endif
 
+#if !WINDOWS_NATIVE
+/* Ctrl-C makes a blocking call return EINTR, so an open() or "read" ends
+ * ----------------------------------------------------------------------- */
+static void
+sh_sigmode_catch(int sig) {
+  struct sigaction sa;
+
+  sa.sa_handler = interrupt_catch;
+  sa.sa_flags = SA_MASKALL | SA_NOCLDSTOP | SA_NORESTART;
+  sig_catcha(sig, &sa);
+}
+#endif
+
 /* an interactive shell ignores QUIT and TERM for itself and catches INT
  * (interrupt_catch(), stops a running builtin), unless they were already
  * ignored on entry (then they stay ignored)
@@ -34,7 +47,10 @@ sh_sigmode_shell(void) {
     if(sig_was_ignored(sig) || (cur != SIG_ERR && cur != SIG_DFL))
       continue;
 
-    sig_catch(sig, sig == SIGINT ? interrupt_catch : SIG_IGN);
+    if(sig == SIGINT)
+      sh_sigmode_catch(sig);
+    else
+      sig_ignore(sig);
   }
 #endif
 }

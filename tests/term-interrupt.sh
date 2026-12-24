@@ -80,6 +80,47 @@ check 'read x; echo after'
 check '(read x; echo after)'
 check 'while read x; do :; done; echo after'
 
+# a FIFO: Ctrl-C ends the open() without a writer, and the read() with one
+mkfifo fifo
+check 'read x <fifo; echo after'
+check '(read x <fifo); echo after'
+check 'read x <>fifo; echo after'
+check '(read x <>fifo; echo after)'
+
+# a trap that runs "read" while a "read" waits at the terminal
+cat > nest.py <<'PYEOF'
+import os, pty, sys, time, select, signal
+pid, fd = pty.fork()
+if pid == 0:
+    os.environ['TERM'] = 'xterm'
+    os.execv(sys.argv[1], ['shish', '-i'])
+out = b''
+def send(data=b''):
+    global out
+    os.write(fd, data)
+    end = time.time() + 0.7
+    while time.time() < end:
+        if select.select([fd], [], [], 0.1)[0]:
+            try:
+                out += os.read(fd, 4096)
+            except OSError:
+                return
+send()
+send(b"trap 'read y' USR1\n")
+send(b'read x; echo got=$x\n')
+os.kill(pid, signal.SIGUSR1)
+send()
+send(b'one\n')
+send(b'two\n')
+try:
+    os.kill(pid, 9)
+except OSError:
+    pass
+print(out.decode('utf8', 'replace').replace('\r', ''))
+PYEOF
+
+assert_match "$("$PY" nest.py "$SELF" 2>&1)" "*got=two*" "a trap's read inside a read, then the outer one"
+
 cd / && rm -rf "$TESTDIR"
 
 summary

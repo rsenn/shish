@@ -5,6 +5,11 @@
      sh/sh_forked.c, term/term_attr.c reformatted; two comment tables in harness/ written to survive it.
 
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/sh/sh_sigmode.c: an interactive shell's INT handler no longer restarts the interrupted call, so Ctrl-C
+     ends a redirection blocked on a FIFO.
+   * src/builtin/builtin_read.c: "read" ends on Ctrl-C with status 130 instead of retrying. BUGS updated (fixes/520).
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/term/term_read.c: Ctrl-C interrupts "read" and "cat" at a terminal with status 130, instead of handing them
      an empty line. BUGS updated (fixes/515).
    * TODO.md, doc/agents.md, doc/wasm.md: follow-ups of the parse-loop refactor, and how a syntax error behaves.

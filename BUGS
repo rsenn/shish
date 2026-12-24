@@ -1,6 +1,9 @@
-- ctrl-c is ignored by a read that is not from the line editor, the read is
-  restarted (bash: status 130). repro in an interactive shell, then ctrl-c:
-  mkfifo f; read x <f
+- after ctrl-c, "$?" is 0 (bash: 130) when a "$(...)" child ignored INT. repro in
+  an interactive shell, ctrl-c during the sleep:
+  x=$(trap "" INT; sleep 2; echo sub); echo after
+- with trap CMD INT, ctrl-c on a redirection that blocks makes the open fail and
+  the list go on (bash: keeps waiting). repro, then ctrl-c:
+  trap 'echo trapped' INT; mkfifo f; read x <f; echo after
 - ctrl-c at an empty prompt leaves "$?" alone (bash: 130).
 - autotools-distclean-leaves-objects: `make distclean` in an out-of-tree build keeps
   `src/sh_main.o`, `src/libshell.a`, `src/sh/*.o` and others, so a reconfigure with other

@@ -7640,6 +7640,7 @@ esac
 ## fixes/513 (shast.js EPIPE) needs a JS runtime: tests/binary-ast.sh
 ## fixes/514 (mkfifo on MinGW) only compiles there: cfg-mingw64 build links shish.exe
 ## fixes/515 (Ctrl-C during "read" at a terminal) needs a pty: tests/term-interrupt.sh
+## fixes/520 (Ctrl-C during an open() or "read" of a FIFO) needs a pty: tests/term-interrupt.sh
 
 ## fixes/516: an "if" at the start of an "else" block is no "elif"
 assert_equal "one two" "$(echo $(

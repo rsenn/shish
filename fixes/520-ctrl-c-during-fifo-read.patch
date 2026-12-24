@@ -1,0 +1,152 @@
+diff --git a/src/builtin/builtin_read.c b/src/builtin/builtin_read.c
+index ce701120..94af38a7 100644
+--- a/src/builtin/builtin_read.c
++++ b/src/builtin/builtin_read.c
+@@ -14,6 +14,7 @@
+ #include "../var.h"
+ #include "../term.h"
+ #include "../program.h"
++#include "../interrupt.h"
+ #include <unistd.h>
+ #include <errno.h>
+ 
+@@ -38,6 +39,16 @@ predicate_function(stralloc* sa, void* ptr) {
+   return 0;
+ }
+ 
++static buffer_op_proto* read_op; /* the input's own, while "read" runs */
++
++/* a Ctrl-C ends the input, where buffer_feed() would retry on EINTR */
++static ssize_t
++read_interruptible(int fd, void* buf, size_t len, void* b) {
++  ssize_t r = read_op(fd, buf, len, b);
++
++  return r < 0 && errno == EINTR && interrupt_flag ? 0 : r;
++}
++
+ /* one input character; without -r a backslash escapes the next one
+  * ----------------------------------------------------------------------- */
+ static int
+@@ -258,6 +269,7 @@ builtin_read(int argc, char* argv[]) {
+     size_t len;
+     struct termios attrs;
+     buffer* input = fdtable[fd]->r;
++    buffer_op_proto *op, *outer;
+ 
+     stralloc_init(&data);
+ 
+@@ -300,6 +312,16 @@ builtin_read(int argc, char* argv[]) {
+     if(silent)
+       term_attr(input->fd, 1, &attrs);
+ 
++    /* a trap can run "read" while this one waits: keep both to restore.
++       An in-memory buffer has no op */
++    op = input->op;
++    outer = read_op;
++
++    if(op && op != read_interruptible) {
++      read_op = op;
++      input->op = read_interruptible;
++    }
++
+     if((ret = buffer_get_token_sa_pred(input, &data, predicate_function, &p)) > 0) {
+       /* strip the delimiter that actually terminated the read. The
+          default newline delimiter also trims a preceding '\r', to
+@@ -346,6 +368,9 @@ builtin_read(int argc, char* argv[]) {
+       }
+     }
+ 
++    input->op = op;
++    read_op = outer;
++
+     /* seekable input: hand the read-ahead back, so the next reader
+        (this shell's parser, a child) continues right after the line.
+        Only a buffer backed by a real descriptor: a here-document's buffer
+diff --git a/src/sh/sh_sigmode.c b/src/sh/sh_sigmode.c
+index 69b99b7b..73fcf6d6 100644
+--- a/src/sh/sh_sigmode.c
++++ b/src/sh/sh_sigmode.c
+@@ -14,6 +14,19 @@ int sh_async; /* this process is an asynchronous list ignoring INT/QUIT */
+ static const int sigmodes[] = {SIGINT, SIGQUIT, SIGTERM};
+ #endif
+ 
++#if !WINDOWS_NATIVE
++/* Ctrl-C makes a blocking call return EINTR, so an open() or "read" ends
++ * ----------------------------------------------------------------------- */
++static void
++sh_sigmode_catch(int sig) {
++  struct sigaction sa;
++
++  sa.sa_handler = interrupt_catch;
++  sa.sa_flags = SA_MASKALL | SA_NOCLDSTOP | SA_NORESTART;
++  sig_catcha(sig, &sa);
++}
++#endif
++
+ /* an interactive shell ignores QUIT and TERM for itself and catches INT
+  * (interrupt_catch(), stops a running builtin), unless they were already
+  * ignored on entry (then they stay ignored)
+@@ -34,7 +47,10 @@ sh_sigmode_shell(void) {
+     if(sig_was_ignored(sig) || (cur != SIG_ERR && cur != SIG_DFL))
+       continue;
+ 
+-    sig_catch(sig, sig == SIGINT ? interrupt_catch : SIG_IGN);
++    if(sig == SIGINT)
++      sh_sigmode_catch(sig);
++    else
++      sig_ignore(sig);
+   }
+ #endif
+ }
+diff --git a/tests/term-interrupt.sh b/tests/term-interrupt.sh
+index 1d2557b2..10df2d4c 100644
+--- a/tests/term-interrupt.sh
++++ b/tests/term-interrupt.sh
+@@ -80,6 +80,47 @@ check 'read x; echo after'
+ check '(read x; echo after)'
+ check 'while read x; do :; done; echo after'
+ 
++# a FIFO: Ctrl-C ends the open() without a writer, and the read() with one
++mkfifo fifo
++check 'read x <fifo; echo after'
++check '(read x <fifo); echo after'
++check 'read x <>fifo; echo after'
++check '(read x <>fifo; echo after)'
++
++# a trap that runs "read" while a "read" waits at the terminal
++cat > nest.py <<'PYEOF'
++import os, pty, sys, time, select, signal
++pid, fd = pty.fork()
++if pid == 0:
++    os.environ['TERM'] = 'xterm'
++    os.execv(sys.argv[1], ['shish', '-i'])
++out = b''
++def send(data=b''):
++    global out
++    os.write(fd, data)
++    end = time.time() + 0.7
++    while time.time() < end:
++        if select.select([fd], [], [], 0.1)[0]:
++            try:
++                out += os.read(fd, 4096)
++            except OSError:
++                return
++send()
++send(b"trap 'read y' USR1\n")
++send(b'read x; echo got=$x\n')
++os.kill(pid, signal.SIGUSR1)
++send()
++send(b'one\n')
++send(b'two\n')
++try:
++    os.kill(pid, 9)
++except OSError:
++    pass
++print(out.decode('utf8', 'replace').replace('\r', ''))
++PYEOF
++
++assert_match "$("$PY" nest.py "$SELF" 2>&1)" "*got=two*" "a trap's read inside a read, then the outer one"
++
+ cd / && rm -rf "$TESTDIR"
+ 
+ summary
