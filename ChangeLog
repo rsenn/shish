@@ -1,4 +1,8 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/builtin/builtin_eager.c (new), builtin_table.c, src/eval/eval_pipeline.c: the read-only forms of set,
+     alias and pwd are chained producers: set | grep X forks 0 times. Text +1.2 KB (size, x86_64 Release).
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/eval/eval_pipeline.c: nothing is chained under "set -x", so every stage is traced.
 
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>

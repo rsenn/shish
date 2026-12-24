@@ -36,14 +36,14 @@ assert_equal "" "$missing" "every file named in builtins.map exists"
 named=$(echo "$ROWS" | awk '{print $2; if ($4 != "-") print $4}' | tr ',' '\n' | sort -u)
 unnamed=
 for f in $(cd "$TOP/src/builtin" && ls builtin_*.c */builtin_*.c); do
-  case $f in builtin_error.c|builtin_search.c|builtin_table.c) continue ;; esac
+  case $f in builtin_eager.c|builtin_error.c|builtin_search.c|builtin_table.c) continue ;; esac
   case "
 $named
 " in *"
 $f
 "*) ;; *) unnamed="$unnamed $f" ;; esac
 done
-assert_equal "" "$unnamed" "every builtin_*.c is named in builtins.map (or is builtin_error/search/table)"
+assert_equal "" "$unnamed" "every builtin_*.c is named in builtins.map (or is builtin_eager/error/search/table)"
 
 ## a row guarded by #if BUILTIN_<X> must not sit inside the block of another BUILTIN_ switch
 ## (the tar row used to hide in BUILTIN_UNCOMPRESS's block, so BUILTIN_TAR alone left tar out of the table)

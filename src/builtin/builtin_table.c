@@ -302,7 +302,7 @@ struct builtin_cmd builtin_table[] = {
 #endif
     {":", &builtin_true, B_SPECIAL, "", help_true},
 #if BUILTIN_ALIAS
-    {"alias", &builtin_alias, B_DEFAULT, "[-p] [name[=value] ...]", help_alias},
+    {"alias", &builtin_alias, B_DEFAULT, "[-p] [name[=value] ...]", help_alias, &eager_filter},
 #endif
 #if BUILTIN_AWK
     {"awk", &builtin_awk, B_DEFAULT, "[-F sep] [-v assign]... [-f progfile | 'program'] [file...]", help_awk},
@@ -475,10 +475,10 @@ struct builtin_cmd builtin_table[] = {
     {"printf", &builtin_printf, B_DEFAULT, "format [args ...]", help_printf, &printf_filter},
 #endif
 #if BUILTIN_PWD
-    {"pwd", &builtin_pwd, B_DEFAULT, "[-L|-P]", help_pwd},
+    {"pwd", &builtin_pwd, B_DEFAULT, "[-L|-P]", help_pwd, &eager_filter},
 #endif
 #if BUILTIN_SET
-    {"set", &builtin_set, B_SPECIAL, "[arguments]", help_set},
+    {"set", &builtin_set, B_SPECIAL, "[arguments]", help_set, &eager_filter},
 #endif
 #if BUILTIN_DIGEST
     {"sha1sum", &builtin_digest, B_DEFAULT, "[file...]", help_digest},

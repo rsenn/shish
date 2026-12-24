@@ -208,7 +208,7 @@ endif()
 
 #dump_list(LIBSHELL_SOURCES)
 
-set_add(BUILTIN_SOURCES src/builtin/builtin_error.c src/builtin/builtin_search.c src/builtin/builtin_table.c)
+set_add(BUILTIN_SOURCES src/builtin/builtin_eager.c src/builtin/builtin_error.c src/builtin/builtin_search.c src/builtin/builtin_table.c)
 
 set_add(LIBSHELL_SOURCES
   "${CMAKE_BINARY_DIR}/src/builtin_config.h"

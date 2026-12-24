@@ -1027,8 +1027,8 @@ Without a fork (order of work, each keeps the fork path as the fallback until it
    a script read from stdin (the shell would have to peek at a pipe).
 2. [ ] External last stage: start it, then let the shell pump the chain itself and wait.
 3. [ ] Every builtin a filter: `echo` is one (2026-12-24, `echo a | cat` forks 0 times, `tests/forks.sh`, own
-   `echo_ops` rather than the generic `filter_eager`); `printf` too (same day, `printf_ops`; quoted words with backslashes chain as well); open: the read-only producers (`set`, `alias`,
-   `jobs`, `pwd`) eager, `sed`, `awk`, `tee` stepping. A builtin that reads the real fd 0 itself would miss a chain
+   `echo_ops` rather than the generic `filter_eager`); `printf` too (same day, `printf_ops`; quoted words with backslashes chain as well); `set`, `alias` and `pwd` are eager producers (`builtin_eager.c`,
+   the forms that only read); open: `jobs` (it drops finished jobs as it lists them), `sed`, `awk`, `tee` stepping. A builtin that reads the real fd 0 itself would miss a chain
    (`find -ok` did; fixed to read `fd_in`): check one when it joins.
 4. [ ] Chain words with expansions, redirections and assignments per stage.
 5. [ ] Cooperative tasks: a stage that is a compound command, a function or a non-filter builtin runs

@@ -143,6 +143,7 @@ void archive_sigchld_hold(int on);       /* src/builtin/filter/builtin_uncompres
  * ----------------------------------------------------------------------- */
 extern const struct builtin_filter compress_filter;   /* src/builtin/filter/builtin_compress.c */
 extern const struct builtin_filter uncompress_filter; /* src/builtin/filter/builtin_uncompress.c */
+extern const struct builtin_filter eager_filter;  /* src/builtin/builtin_eager.c */
 extern const struct builtin_filter printf_filter;     /* src/builtin/core/builtin_printf.c */
 extern const struct builtin_filter echo_filter;       /* src/builtin/core/builtin_echo.c */
 extern const struct builtin_filter cat_filter;        /* src/builtin/filter/builtin_cat.c */

@@ -39,6 +39,12 @@ assert_equal "0" "$(forks "printf '%s\n' x y | cat")" "a quoted backslash does n
 assert_equal 'a\b' "$("$SELF" -c "printf '%s\n' 'a\b' | cat")" "a quoted backslash arrives once"
 assert_equal "[b]" "$("$SELF" -c "echo b | sed 's/\(b\)/[\1]/' | cat")" "backslashes reach a chained filter as typed"
 
+assert_equal "0" "$(forks 'pwd | cat; alias | cat; set | grep ^IFS')" "pwd, alias and set are chained producers"
+assert_equal "/" "$("$SELF" -c 'cd / && pwd | cat')" "pwd through a chain"
+assert_equal "1" "$("$SELF" -c 'set | X=2 grep -c ^X=; :' | grep -c '^0$')" "set prints the shell as it was before the last stage"
+assert_equal "2 a" "$("$SELF" -c 'set -- a b; set -- c | cat; echo $# $1')" "a set that changes the shell is not chained"
+assert_equal "none" "$("$SELF" -c 'alias x=y | cat; alias x >/dev/null 2>&1 || echo none')" "an alias definition is not chained"
+
 assert_equal "x" "$("$SELF" -c 'printf x | timeout 5 cat')" "a builtin that starts a program (timeout) reads a real pipe, not the in-process chain"
 assert_equal "q" "$("$SELF" -c 'echo q | env cat')" "env cat reads the chain's output too"
 

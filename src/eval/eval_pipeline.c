@@ -76,13 +76,15 @@ pipeline_word_literal(union node* arg, const char** s, size_t* n) {
  * exec_search()'s own precedence for the one case that matters here:
  * a same-named function shadows the builtin at real exec time, so a
  * shadowed name must not chain (it wouldn't be this builtin that
- * actually runs). Special builtins and external commands can't be
- * filter-capable (only ordinary B_DEFAULT builtins register a
- * filter), so unlike exec_search() this never needs a PATH lookup. */
+ * actually runs). External commands can't be
+ * filter-capable, so unlike exec_search() this never needs a PATH lookup. */
 static struct builtin_cmd*
 pipeline_filter_builtin(const char* name) {
   struct builtin_cmd* b = builtin_search((char*)name, B_DEFAULT);
   struct nfunc* fn;
+
+  if(!b)
+    b = builtin_search((char*)name, B_SPECIAL); /* "set" */
 
 #ifdef HARNESS_MODE
   /* every stage goes through the hook */
