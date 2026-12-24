@@ -1,4 +1,7 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/builtin/core/builtin_cp.c: cp -R makes a fifo with mkfifo(), which Cosmopolitan has; mknod() it has not.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/fdtable/fdtable_openfd.c: WASI moves a redirected file to its descriptor with fd_renumber, so "exec 9<file"
      works.
 

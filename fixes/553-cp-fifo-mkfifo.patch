@@ -1,0 +1,13 @@
+diff --git a/src/builtin/core/builtin_cp.c b/src/builtin/core/builtin_cp.c
+index ccd9ff5f..39b29694 100644
+--- a/src/builtin/core/builtin_cp.c
++++ b/src/builtin/core/builtin_cp.c
+@@ -491,7 +491,7 @@ cpmv_one(struct cpmv* o, const char* src, const char* dst, int top) {
+     if(have_dst)
+       unlink(dst);
+ 
+-    if(mknod(dst, S_IFIFO | (st.st_mode & 0777), 0) == -1) {
++    if(mkfifo(dst, st.st_mode & 0777) == -1) {
+       builtin_error(o->argv, (char*)dst);
+       return 1;
+     }

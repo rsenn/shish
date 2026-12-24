@@ -7782,4 +7782,11 @@ assert_equal "3 6 7" "$("$SHISH_SELF" -c 'echo $(($((1))+2)) $(($((1+2))*2)) $((
 
 ## fixes/552: "exec 9<file" works under WASI; checked by hand under wasmer, not from this file
 
+## fixes/553: cp -R copies a fifo with mkfifo()
+CPF=$(mktemp -d)
+mkdir "$CPF/a" && mkfifo "$CPF/a/p"
+"$SHISH_SELF" -c 'cp -R "$1/a" "$1/b"' sh "$CPF"
+[ -p "$CPF/b/p" ]; assert_equal "0" "$?" "the copy is a fifo"
+rm -rf "$CPF"
+
 summary
