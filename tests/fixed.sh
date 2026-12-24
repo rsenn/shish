@@ -7713,4 +7713,21 @@ assert_equal "fn|" "$("$SHISH_SELF" -c 'f() { echo fn; }; hash "g:*" "f:*"; echo
 assert_equal "x: not found" "$("$SHISH_SELF" -c '(hash "x:*" "echo:*"); x 2>&1 | sed "s/.*: \\(x: \\)/\\1/;s/No such file or directory/not found/"')" "a map made in a subshell is gone after it"
 assert_equal "in" "$("$SHISH_SELF" -c 'hash "x:*" "echo:*"; (hash -d "x:*"); x in')" "a map deleted in a subshell is back after it"
 
+## fixes/540: tar stores hard links, reads -T beside operands with "-C" lines, and takes any name in pax
+TT=$(mktemp -d)
+if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
+  mkdir "$TT/d" "$TT/x" && echo a >"$TT/d/a" && ln "$TT/d/a" "$TT/d/b"
+  assert_match "$("$SHISH_SELF" -c 'cd "$1" && tar -cf h.tar d/a d/b && tar -tvf h.tar' sh "$TT")" "*d/b link to d/a*" "tar -c stores the second name as a link"
+  assert_nomatch "$("$SHISH_SELF" -c 'cd "$1" && tar -cf n.tar --hard-dereference d/a d/b && tar -tvf n.tar' sh "$TT")" "*link to*" "--hard-dereference stores two files"
+  printf 'd/a\n' >"$TT/l"
+  printf -- '-C d\na\n' >"$TT/l2"
+  assert_equal "d/b d/a" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf o.tar d/b -T l && tar -tf o.tar' sh "$TT" | tr '\n' ' ' | sed 's/ $//')" "operands and the -T list are both archived"
+  assert_equal "a" "$("$SHISH_SELF" -c 'cd "$1" && tar -cf c.tar -T l2 && tar -tf c.tar' sh "$TT")" "a -C line in the list changes directory"
+  assert_equal "d/a" "$(printf 'd/a\n' | "$SHISH_SELF" -c 'cd "$1" && tar -tf o.tar -T -' sh "$TT")" "tar -t -f FILE -T - reads the names from stdin"
+  touch "$TT/x/$(printf '\351')"
+  "$SHISH_SELF" -c 'cd "$1" && tar -cf p.tar -H pax x && tar -tf p.tar >/dev/null' sh "$TT"
+  assert_equal "0" "$?" "a pax archive takes a name that is not UTF-8"
+fi
+rm -rf "$TT"
+
 summary

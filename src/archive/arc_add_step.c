@@ -142,7 +142,20 @@ arc_add_step(struct arc_add* add, size_t budget) {
 
   arc_add_override(add, e);
 
-  if(archive_write_header(add->io->ar, e) != ARCHIVE_OK)
+  /* tar formats: the second name of a file is stored as a link to the first */
+  if(!add->hard_deref && !S_ISDIR(archive_entry_mode(e)) &&
+     (archive_format(add->io->ar) & ARCHIVE_FORMAT_BASE_MASK) == ARCHIVE_FORMAT_TAR) {
+    struct archive_entry* spare = NULL;
+
+    if(!add->links && (add->links = archive_entry_linkresolver_new()))
+      archive_entry_linkresolver_set_strategy(add->links, archive_format(add->io->ar));
+
+    if(add->links)
+      archive_entry_linkify(add->links, &e, &spare);
+  }
+
+  /* ARCHIVE_WARN: written, such as a pax name that is stored as its bytes */
+  if(archive_write_header(add->io->ar, e) < ARCHIVE_WARN)
     return arc_add_fail(add, add->io->ar);
 
   add->last = e;

@@ -166,6 +166,7 @@ struct arc_add {
   struct arc_override ov;       /* owner, group, mode and mtime of what is written */
   struct arc_xform* xf;         /* --transform, or NULL */
   stralloc tb;                  /* a name after --transform */
+  struct archive_entry_linkresolver* links; /* names already stored, for hard links */
   const struct arc_idx* newer_than; /* -u: only what is newer than the member of that name is written */
   stralloc src;                 /* --remove-files: the source path of the member being copied */
   stralloc dirs;                /* --remove-files: directories written, NUL separated, removed when the root is done */
@@ -175,6 +176,7 @@ struct arc_add {
   unsigned one_fs : 1;          /* --one-file-system: do not cross into another mount */
   unsigned absolute : 1;        /* -P: names keep their leading "/" and "../" */
   unsigned warned : 1;          /* warn was given */
+  unsigned hard_deref : 1;      /* a hard link is stored as a file of its own */
   char wbuf[96];                /* the text of warn */
 };
 

@@ -1,180 +1,116 @@
-- after ctrl-c, "$?" is 0 (bash: 130) when a "$(...)" child ignored INT. repro in
-  an interactive shell, ctrl-c during the sleep:
-  x=$(trap "" INT; sleep 2; echo sub); echo after
-- with trap CMD INT, ctrl-c on a redirection that blocks makes the open fail and
-  the list go on (bash: keeps waiting). repro, then ctrl-c:
-  trap 'echo trapped' INT; mkfifo f; read x <f; echo after
-- autotools-distclean-leaves-objects: `make distclean` in an out-of-tree build keeps
-  `src/sh_main.o`, `src/libshell.a`, `src/sh/*.o` and others, so a reconfigure with other
-  switches reuses stale objects and fails to link, or silently lacks the new mode.
+T1..T27 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands). Checked 2026-12-24.
 
-  **Repro:**
-  ```sh
-  cd build/autotools && ../../configure && make && make distclean && find . -name '*.o'
-  ../../configure --disable-job-control && make   # undefined reference to job_terminal_init
-  ```
+- ctrl-c-kills-shell-in-substitution: interactive shell, Ctrl-C during `x=$(sleep 2); echo after` kills the
+  shell (wait status 2); `x=$(while :; do :; done)` cannot be interrupted.
+  Cause: expand_command() calls sh_sigmode_child() (INT default) but not sh_sigmode_subshell().
+  Solution (tested): add that call, as eval_subshell() does. [T10]
 
-- harness-run-exit-trap-per-call: `harness_eval` (the WASI reactor) ends each call through
-  `eval_exit`'s root frame, so an `EXIT` trap set by a script is not run at the end of the
-  call and stays set for the instance's life. The default policy denies `trap`, so it only
-  shows once allowlist mode lets it through.
+- ctrl-c-status-lost-in-substitution: `x=$(trap "" INT; sleep 2; echo sub); echo after`, Ctrl-C: "after" runs
+  and "$?" is 0 (bash: 130). Cause: the in-process subshell's `trap '' INT` ignores INT for the shell itself.
+  Solution (untested): record the interrupt in the shell while children inherit SIG_IGN. [T12]
 
-  **Repro:** `harness_eval("trap 'echo bye' EXIT; echo hi")` prints `hi` only, no `bye`.
+- ctrl-c-trap-fails-redirection: `trap 'echo trapped' INT; mkfifo f; read x <f; echo after`, Ctrl-C: the open
+  fails and the list goes on (bash: keeps waiting).
+  Cause: fdtable_open_impl() does not retry after EINTR; the trap must run with that fd not marked pending,
+  or the trap's own commands open it and block. Solution tested. [T11]
 
-- yash-suite-other-hangs: of the 119 `tests/yash/*.tst` files, only
-  `while-y.tst` still hangs (killed by the per-file timeout, 20s here); the rest
-  finish, several slowly: `typeset-y` ~19s, `redir-y` ~8s, `cmdprint-y` ~5s,
-  `function-y` ~4s. So `DO_YASH_TESTS` stays off by default (see `TODO.md`).
-  `while-y.tst` hangs on `while echo x; do done` (empty body, infinite loop; needs a
-  POSIX mode, see `TODO.md` design decisions).
+- sed-chain-never-ends: `cat /dev/urandom | sed s/a/b/ | head -c 5 >out` never ends.
+  Cause: in a chain sed_step() (builtin_sed.c) calls sed_run(), which reads all input first.
+  Solution (tested): sed_next() in text/sed/sed_cycle.c, one cycle per step. TODO.md section 19, step 1. [T1]
 
-  **Repro:**
-  ```sh
-  timeout 20 sh tests/run-tst.sh "$PWD/build/x86_64-linux-gnu/shish" tests/yash while-y.tst; echo $?   # 124
-  ```
+- pipeline-last-stage-jumps: return/exit/continue in a pipeline's last stage act on the caller, and a forked
+  stage loses its status:
+      f() { true | return 7; echo $?; }; f         # 0 (bash: 7)
+      echo a | { exit 3; }; echo no                # ends the shell (bash: prints no)
+      f() { return 3 & wait $!; echo $?; }; f      # 0 (bash: 3)
+  Cause: eval_pipeline() runs the last stage without its own frame; its job_fork child and
+  eval_node_bgnd()'s drop eval_pending.value. Solution tested except the eval_node_bgnd part. [T2]
 
-- set-histexpand-unimplemented: `struct shopt`'s `histexpand` bit
-  (`src/sh.h`, `-H`) is set correctly by `set -H`/`set +H` and
-  reflected back correctly in `$-`, but nothing checks it either --
-  more fundamentally, there is no history-expansion ('!') feature
-  implemented at all under `src/history/` or `src/term/` for this
-  flag to gate. It's a placeholder with nothing behind it.
+- shell-errors-not-reported:
+      eval "cat <"; echo $?          # 0, no syntax error; also "echo x >; echo no" prints no
+      echo "$((1 +))"; echo no       # prints 1 and no
+  Cause: redir_parse() returns silently without an operand word; parse_arith_binary() drops an operator that
+  has no right operand. Solution tested for both. [T3, T4]
+  Not defects (checked against dash/bash): a readonly assignment or an `eval` syntax error ends a
+  non-interactive (sub)shell. With T4 the here-document case `$((1+))` ends the shell (bash: only fails
+  that command).
 
-  **Repro:**
-  ```sh
-  echo 'set -H; echo $-' | shish
-  # shish accepts -H and sets the bit, but ! expansion doesn't work
-  # (no history expansion feature exists yet)
-  ```
+- arith-comma-operator-missing: `echo $((a=2, a+1))` is a syntax error (bash: 3; a C operator that dash
+  rejects too). [T25]
 
-- signal-tests-vary-with-machine-load: the `sig*-p` files are timing
-  sensitive enough that the same binary produces wildly different
-  scores from one run to the next. `sigterm1-p.tst` scored 36/180 in
-  one `ctest` run and 177/180 in the next; `sigterm6-p.tst` 89 then
-  125; `sigcont1-p.tst` 148 then 177. The low scores all came from
-  runs made while the machine was busy (parallel builds, other test
-  runs); the high ones from an otherwise idle machine. Standalone runs
-  agree with the idle `ctest` numbers. Until this is understood, any
-  `sig*` measurement needs an idle machine and a second run to
-  confirm. Probably the tests' own `kill`-then-observe races rather
-  than a shell bug, but that is an assumption, not a finding.
+- arith-nested-expansion-fails: `echo $(($((1))+2))` prints "arithmetic syntax error" (bash: 3). Cause not
+  looked into. [T26]
 
-  **Repro:**
-  ```sh
-  # run this twice, once while a "cmake --build -j8" is running
-  sh tests/run-tst.sh "$PWD/build/x86_64-linux-gnu/shish" tests/posix sigterm1-p.tst
-  ```
+- grep-perl-regexp-unsupported: `echo abc | grep -oP 'a\w+'` is "invalid option" (GNU extension, not POSIX;
+  no PCRE engine here) and help_grep does not say so. Seen in the harness gap log. [T27]
 
-- alias-substitution-in-command-substitution: `alias-p.tst:576`. A command substitution is
-  parsed when the enclosing function is defined, not when it is expanded, so an alias set in
-  the function body is not seen by `$(...)`.
+- subshell-function-definitions-leak: memory grows with every function defined inside ( ) or $( ):
+      i=0; while [ $i -lt 20000 ]; do i=$((i+1)); (f() { :; }; f); done    # 12.5 MB, 6 MB without f()
+  Cause: exec_functions_restore() unlinks the subshell's definitions and never frees them. Solution tested. [T9]
 
-  **Repro:**
-  ```sh
-  alias e=:; f() { alias e=echo; echo "$(e ok)"; }; f    # "e: No such file or directory"
-  ```
+- tar-empty-archive-and-help-gaps: (tests/fixed.sh, only run with BUILTIN_TAR=ON) `tar -tf` on an empty
+  file is status 1 (GNU: 2), and `tar --help` does not name --no-anchored, --no-recursion, --no-wildcards,
+  --no-wildcards-match-slash or some of the omissions the test lists.
 
-- input-not-read-line-wise: `$(...)` is parsed whole before it runs, so an alias defined
-  on one line of the substitution is not seen on the next (`input-p.tst:89`, 10/11;
-  dash does the same). Needs `$(...)` parsed line by line while it runs.
+- autotools-distclean-leaves-objects: out-of-tree `make distclean` keeps src/sh.o, src/shformat.o,
+  src/libshell.a and text/libtext.a, so a reconfigure with other switches reuses stale objects.
+      mkdir b && cd b && ../configure && make && make distclean && find . -name '*.[oa]'
+  Cause: those files are in no CLEANFILES. Solution tested. [T13]
 
-  **Repro:**
-  ```sh
-  sh tests/run-tst.sh "$PWD/build/x86_64-linux-gnu/shish" tests/posix input-p.tst
-  ```
+- autotools-parallel-make-race: `./configure && make -j8` fails in about 1 of 3 clean builds on
+  src/libshell.a ("ar: bad value", ".libdep Error 1"). Cause unknown: the
+  subdirectory recursion is serial, so two directories do not run `ar` at once. [T14, diagnosis]
 
-- job-control-real-terminal-hangs-vs-kill-driven-ok: with a real pty
-  (`tests/pty-run`, `DO_PTY_TESTS=ON`), the `*3-p`/`*7-p`/`*8-p` combo
-  files for `sigtstp`/`sigttin`/`sigttou`/`sigstop`, plus `kill4-p`,
-  hang the full 60s test timeout, while their `*4-p` siblings (same
-  signals, sent via `kill` rather than through real terminal-driven
-  job control) pass in 1-2s -- rules out the pty harness itself as the
-  cause; something in shish's job-control code doesn't handle a
-  background process group's real SIGTTIN/SIGTTOU/SIGTSTP delivery
-  correctly. Not yet isolated to a specific file/case per signal --
-  `wait-interrupted-by-trap-hangs` above is the one case traced so
-  far; the rest need the same per-case bisection.
+- harness-run-exit-trap-per-call: `harness_eval("trap 'echo bye' EXIT; echo hi")` prints only hi, and the
+  trap stays set for the instance's life (default policy denies `trap`; allowlist mode shows it).
+  Cause: harness_eval() never calls the root frame's destructor nor restores traps. [T15, untested]
 
-  **Repro:**
-  ```sh
-  cmake -S . -B build/x86_64-linux-gnu -DDO_PTY_TESTS=ON
-  cmake --build build/x86_64-linux-gnu -j
-  cd build/x86_64-linux-gnu
-  ctest -R 'posix/sigttin3-p\.tst$' --timeout 90
-  # hits the 60s tests/pty-run alarm every time
-  ```
+- cosmopolitan-cp-fifo: `mkfifo a/p; shish -c 'cp -R a b'` gives "b/p: Function not implemented".
+  Cause: builtin_cp.c uses mknod(), which Cosmopolitan lacks; use mkfifo(). [T16, untested]
 
-- set-o-nolog-vi-has-no-effect: `set -o nolog` and `vi` are accepted and shown by `set -o`, but only store a bit:
-  there is no vi line editing, and nothing reads `nolog` (no history file is written to leave out).
+- wasm-deep-nesting-traps: `f() { [ $1 -gt 0 ] && { (f $(($1-1))); return; }; }; f 8` traps with "memory
+  access out of bounds". Cause: 64 KiB default stack; link with -z stack-size. [T17, untested]
 
-  **Repro:**
-  ```sh
-  set -o vi; set -o | grep '^vi'   # "on", but the line editor is the same
-  ```
+- wasi-exec-fd-unsupported: `shish.wasm -c 'exec 9</etc/passwd'` (also `>`) fails with "Not supported" unless
+  the fd is the lowest free one (4; 3 is the preopen). Cause: the descriptor is moved with dup2(), which
+  wasi-libc lacks; preview1 only has fd_renumber (a move). [T18, untested]
 
-- glob-of-expansion-results-conservative: pathname expansion of an unquoted `$x`/`$(cmd)` is
-  skipped when the same word also holds quoted text that could contain a pattern character
-  (`"$q"$s`, `"a*"$s`), or a `${x+word}` whose word is itself quoted.
+- shast-binary-not-identical: `shparse s | shast.js -b` differs from `shparse -S s` for `echo "$x y"`:
+  ast_list() drops the empty "" chunk next to a quoted substitution, losing its position (identical with -P).
+  Even with -P four corpus scripts differ, cause not looked into: tests/posix/comment-p.tst, for-p.tst,
+  tests/yash/errexit-y.tst, errretur-y.tst. [T19, untested]
 
-  **Repro:**
-  ```sh
-  cd "$(mktemp -d)"; touch xa; q=x; s='*'
-  shish -c 'echo "$q"$s'     # prints x*; bash prints xa
-  ```
+- glob-of-expansion-results-conservative: `touch xa; q=x; s='*'; echo "$q"$s` prints x* (bash: xa); also for
+  "a*"$s and ${x+word} with a quoted word. Cause: expand_globres_ok() turns globbing off for the whole
+  word. [T20, untested]
 
-- posix-suite-intentional-deviations: two `tests/posix` cases fail on purpose.
-  `simple-p.tst:172` expects `PATH=; echo x` to report "not found" (POSIX does not
-  require `echo` to be intrinsic), and `option-p.tst:121` expects `hash` to list a
-  `.../cat` path after a function using `cat` was defined under `set -h`. shish runs
-  `echo` and `cat` as builtins (see `doc/builtins.md`: `PATH=; mkdir -p ...; cat ...`
-  works), so both stay failing unless that design changes.
+- alias-substitution-in-command-substitution (command-substitution-parsed-early):
+  `alias e=:; f() { alias e=echo; echo "$(e ok)"; }; f` fails (tests/posix/alias-p.tst:576). Cause: $( ) is
+  parsed with its enclosing command, not when expanded. [T21]
 
-  **Repro:**
-  ```sh
-  sh tests/run-tst.sh "$PWD/build/x86_64-linux-gnu/shish" tests/posix simple-p.tst
-  ```
+- input-not-read-line-wise (command-substitution-parsed-early): an alias defined on one line of $( ) is not
+  seen on the next (tests/posix/input-p.tst:89; dash does the same). Same cause. [T21]
 
-- process-substitution-unsupported: `<(cmd)` and `>(cmd)` (bash, ksh, zsh; not POSIX) are a syntax error,
-  so scripts that use them, like `diff <(a) <(b)`, do not run.
+- process-substitution-unsupported: `diff <(echo a) <(echo b)` is a syntax error (bash, ksh, zsh extension;
+  also seen in the harness gap log). [T22]
 
-  **Repro:**
-  ```sh
-  diff <(echo a) <(echo b)     # unexpected token (
-  ```
+- job-control-real-terminal-hangs-vs-kill-driven-ok: with -DDO_PTY_TESTS=ON the *3-p/*7-p/*8-p files for
+  sigtstp/sigttin/sigttou/sigstop and kill4-p hang for 60s; the *4-p siblings (signals sent with kill) pass.
+  Cause unknown, not re-run 2026-12-24. Repro: ctest -R 'posix/sigttin3-p\.tst$' --timeout 90 [T24]
 
-- wasi: `exec N<file` and `exec N>file` fail with "Not supported" unless N is the lowest free fd (4). fdtable
-  places the descriptor with dup2(), wasi-libc has none and preview1 has no dup (only fd_renumber, which
-  moves). fd 3 is the preopen. Repro (web host or wasmtime): shish.wasm -c 'exec 9</etc/passwd'.
-  A real fix needs a dup import in the wasi_tty flavour or an fd_renumber path for the open-then-move case.
-- process substitution "<(cmd)" is not parsed (diff <(head a) <(head b) -> "unexpected token ("); POSIX has none, bash
-  does. harness gap log, 2026-12-14
-- tar -T list: a "-C dir" line in the list does not change the directory of the names that follow (GNU does), and
-  -x/-t refuse "-T -" and "-X -" (stdin would also be the archive). Repro: printf -- '-C d\na\n' >l; tar -cf a.tar -T l
-- tar -c with operands and -T: the operands win and the -T list is ignored (GNU archives both).
-  Repro: printf 'd/a\n' >l; tar -cf a.tar -T l d/sub; tar -tf a.tar
-- tar -H pax (and posix): a member name that is not valid UTF-8 in the C locale fails with "tar: Can't translate
-  pathname 'd/<latin1>' to UTF-8" and the archive stops there. gnu (the default) stores it. Repro: touch "$(printf 'd/\351')"; tar -cf a.tar -H pax d
-- tar -c stores a hard link as a second copy of the file, GNU stores "name link to first" (so --hard-dereference is
-  accepted and does nothing). Repro: echo a >a; ln a b; tar -cf x.tar a b; tar -tvf x.tar (GNU: "hrw... b link to a")
-- readonly/`cat <<E` errors end a subshell where bash carries on, and a few errors do not end it:
-  (echo "$((1 +))"; echo no)                       # prints "1" and "no"
-  (eval "cat <"; echo no)                          # no syntax error, prints "no"
-  (eval "echo \$("; echo no)                        # no syntax error, prints "no"
-- in a pipeline the last stage runs in the shell, so "return"/"exit" there leave the caller:
-  f() { true | return 7; echo $?; }; f             # prints nothing but 0 (bash: 7)
-  echo a | { exit 3; }; echo no                    # ends the shell
-- memory grows with every function call made inside a subshell:
-  i=0; while [ $i -lt 20000 ]; do i=$((i+1)); (f() { :; }; f); done   # ~12 MB, 2.5 MB without f
-- a chained sed never ends on endless input, its first step consumes everything:
-  cat /dev/urandom | sed s/a/b/ | head -c 5
-- wasm: deep nesting traps with "memory access out of bounds" (64 KiB default stack):
-  f() { [ $1 -gt 0 ] && { (f $(($1-1))); return; }; }; f 8
-- cosmopolitan: "cp -R" cannot copy a fifo, its mknod() fails:
-  mkfifo a/p; shish -c 'cp -R a b'                 # cp: b/p: Function not implemented
-- autotools: a parallel "make -j8" sometimes fails on src/libshell.a ("ar: bad value", ".libdep Error 1"):
-  ./configure && make -j8                          # about 1 in 3 clean builds; plain "make" works
-- shast.js -b does not give the bytes of "shparse -S" when positions are kept: the JSON leaves
-  out the empty "" chunk next to a quoted substitution, so its position is lost. repro:
-  echo 'echo "$x y"' >s; shparse -S -o a s; shparse s | shast.js -b | cmp - a    # -P: identical
-  even with -P the bytes differ for 4 corpus scripts (cause not looked into): tests/posix/comment-p.tst,
-  for-p.tst and tests/yash/errexit-y.tst, errretur-y.tst
+- set-histexpand-unimplemented: `set -H` is stored and shown in "$-", but there is no '!' history expansion.
+  Repro: echo 'set -H; echo $-' | shish [T23: no task]
+
+- set-o-nolog-vi-has-no-effect: `set -o nolog` and `vi` are only stored. `nolog` has nothing to act on (no
+  history file is written). Vi command mode exists but Esc enters it whether or not `set -o vi` is on
+  (term_vi_escape() does not read sh->opts.vi). [T23: no task]
+
+- yash-suite-other-hangs: only tests/yash/while-y.tst of 119 files hangs (`while echo x; do done`, needs a
+  POSIX mode, see TODO.md), so DO_YASH_TESTS stays off.
+      timeout 20 sh tests/run-tst.sh "$PWD/build/x86_64-linux-gnu/shish" tests/yash while-y.tst   # 124
+
+- signal-tests-vary-with-machine-load: sig*-p scores change with machine load (sigterm1-p 36/180 and
+  177/180); measure on an idle machine, twice. Probably races in the tests, not proven.
+
+- posix-suite-intentional-deviations: simple-p.tst:172 (`PATH=; echo x` runs the builtin) and
+  option-p.tst:121 (`hash` under `set -h` lists no cat path) fail on purpose, see doc/builtins.md.

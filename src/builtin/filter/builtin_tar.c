@@ -83,6 +83,8 @@ struct tar_ctx {
   int nnames;             /* -c: roots read so far (none: refuse to write an empty archive) */
   int nent;               /* -x/-t: headers read so far */
   int file_idx;           /* create: index into files for cwd matching */
+  int list_at;            /* operands before -T: they are archived first */
+  int list_fd;            /* directory the list's -C lines lead to, 0: none */
   int status;             /* final exit status */
   unsigned int inc_flags; /* current flags for include patterns */
   unsigned int exc_flags; /* current flags for exclude patterns */
@@ -110,6 +112,9 @@ struct tar_ctx {
   unsigned opened : 1;      /* the archive was opened (or failed to) */
   unsigned started : 1;     /* create: started writing */
   unsigned finished : 1;    /* extract/list: finished reading */
+  unsigned hard_deref : 1;  /* --hard-dereference */
+  unsigned listing : 1;     /* -c: the -T list is still to be read */
+  unsigned list_cd : 1;     /* the next list line is the operand of a "-C" line */
 };
 
 /* ------------------------------------------------------------------ */
@@ -316,6 +321,7 @@ tar_add_setup(struct tar_ctx* t) {
   t->add.one_fs = t->one_fs;
   t->add.absolute = t->absolute;
   t->add.no_recurse = t->no_recurse;
+  t->add.hard_deref = t->hard_deref;
 }
 
 static int
@@ -398,6 +404,15 @@ tar_open_archive(struct tar_ctx* t) {
 
 static void
 tar_close_archive(struct tar_ctx* t) {
+  if(t->add.links)
+    archive_entry_linkresolver_free(t->add.links);
+
+  t->add.links = NULL;
+
+  if(t->list_fd > 0)
+    close(t->list_fd);
+
+  t->list_fd = 0;
   arc_add_free(&t->add);
   arc_ext_free(&t->ext);
   arc_rewrite_abort(&t->rw);
@@ -556,17 +571,25 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
       const char* path = NULL;
       size_t path_len = 0;
 
-      if(t->paths) {
-        path = *t->paths++;
-      } else {
+      int listed = 0;
+
+      if(t->listing && (!t->paths || !*t->paths || t->file_idx >= t->list_at)) {
         int r = arc_names_next(&t->names, &path, &path_len);
+
         if(r < 0) {
           tar_error(t, "name list read error");
           return -1;
         }
-        if(r == 0)
+
+        if(r == 0) {
+          t->listing = 0;
           path = NULL;
+        } else
+          listed = 1;
       }
+
+      if(!path && t->paths && *t->paths)
+        path = *t->paths++;
 
       if(!path && !t->nnames && t->mode == 'c') {
         tar_error(t, "Cowardly refusing to create an empty archive");
@@ -609,7 +632,7 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
       }
 
       /* the last -C entry with at <= file_idx applies to this root */
-      if(t->ncwd > 0 && t->paths) {
+      if(t->ncwd > 0) {
         int cwd_idx = -1;
         for(int j = 0; j < t->ncwd; j++) {
           if(t->cwdv[j].at <= t->file_idx)
@@ -625,6 +648,31 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
         }
       }
 
+      if(listed && !t->null_input && (t->list_cd || (path[0] == '-' && path[1] == 'C' && (!path[2] || path[2] == ' ')))) {
+        const char* dir = t->list_cd ? path : path[2] ? path + 3 : NULL;
+
+        t->list_cd = !dir;
+
+        if(dir) {
+          if(t->list_fd > 0)
+            tar_fchdir(t->list_fd);
+
+          if(chdir(dir) != 0)
+            tar_error(t, "cannot chdir to ", dir, ": ", strerror(errno));
+          else {
+            if(t->list_fd > 0)
+              close(t->list_fd);
+
+            t->list_fd = tar_open_cwd();
+          }
+        }
+
+        continue;
+      }
+
+      if(t->list_fd > 0)
+        tar_fchdir(t->list_fd);
+
       t->nnames++;
 
       if(arc_add_path(&t->add, path) != 0) {
@@ -634,7 +682,7 @@ tar_step_create(struct tar_ctx* t, const char** unit, size_t* len) {
       }
 
       t->walking = 1;
-      t->file_idx++;
+      t->file_idx += !listed;
     }
 
     switch(arc_add_step(&t->add, 65536)) {
@@ -755,7 +803,10 @@ tar_option(void* ctxv, int ch) {
       break;
 
     case '0': t->null_input = 1; break;
-    case 'T': t->name_list_path = shell_optarg; break;
+    case 'T':
+      t->name_list_path = shell_optarg;
+      t->list_at = t->in.nseen;
+      break;
     case 'X': t->excl_list_path = shell_optarg; break;
     case '\020': t->no_recurse = 1; break;
     case 'k':
@@ -898,8 +949,8 @@ tar_option(void* ctxv, int ch) {
       break;
     case 'P': t->absolute = 1; break;
     case '\035': t->one_fs = 1; break;
-    case '\034':
-    case 'S': break; /* hard links are stored as files; sparse files are kept sparse */
+    case '\034': t->hard_deref = 1; break;
+    case 'S': break; /* sparse files are kept sparse */
     case 'N':
     case '\033': {
       time_t when;
@@ -1054,7 +1105,7 @@ tar_list_patterns(struct tar_ctx* t, const char* path, int excl) {
   size_t len;
   int r;
 
-  if(str_equal(path, "-")) { /* the filter input is not initialised yet, and -f - would read it too */
+  if(str_equal(path, "-") && !t->archive_path) { /* stdin is the archive */
     tar_error(t, "Options '-T -' and '-f -' both read stdin");
     return -1;
   }
@@ -1136,7 +1187,9 @@ tar_setup(void* ctxv) {
     return -1;
 
   /* -c: open the name list reader when operands are not given (-T or stdin) */
-  if(tar_adds(t) && !t->paths) {
+  if(tar_adds(t) && (!t->paths || t->name_list_path)) {
+    t->listing = 1;
+
     if(arc_names_open(&t->names, &t->in, t->name_list_path, t->null_input) != 0) {
       tar_error(t, (t->name_list_path ? t->name_list_path : "-"), ": Cannot open name list");
       return -1;
@@ -1491,7 +1544,7 @@ const char help_tar[] = "    Create, extract, list and update tar archives (liba
                         "          --[no-]wildcards-match-slash '*' matches '/' or not\n"
                         "          --[no-]recursion             descend into directories (default) or not\n"
                         "      -h  --dereference                follow symlinks\n"
-                        "          --hard-dereference           accepted (hard links are stored as copies)\n"
+                        "          --hard-dereference           store a hard link as a file of its own\n"
                         "          --one-file-system            stay on one file system\n"
                         "      -P  --absolute-names             keep a leading / and ../\n"
                         "          --transform=s/re/repl/[gixN] rewrite member names (create and extract)\n"

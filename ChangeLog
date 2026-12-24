@@ -1,4 +1,10 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/archive/arc_add_step.c, src/builtin/filter/builtin_tar.c: tar stores a hard link as a link
+     (--hard-dereference stores a file), archives operands and the -T list, follows "-C" lines in it, takes
+     "-T -"/"-X -" with -f FILE, and writes a pax name that is not UTF-8 (fixes/540).
+   * BUGS rewritten around the tasks of the fix handoff; the three tar entries replaced by the gaps left.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/term/term_vimode.c: vi mode gets u/U/. (undo, redo, restore, repeat), ~, counts for i a I A p P, the motions
      | % _ - +, text objects (iw aw iW aW, quotes, brackets) for d c y, and $KEYTIMEOUT for the ESC wait.
    * src/term/term_killword.c, term_killline.c, term_read.c, CMakeLists.txt: Ctrl-w and Ctrl-u in insert mode.
