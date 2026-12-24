@@ -1,4 +1,7 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/exec/exec_search.c: exec_functions_restore() frees the functions a subshell defined.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/eval/eval_pipeline.c, src/eval/eval_node_bgnd.c, src/exec/exec_command.c, src/eval/eval_return.c: return and exit in a
      pipeline stage or a background command stay there and keep their status.
 

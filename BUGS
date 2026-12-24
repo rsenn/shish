@@ -28,10 +28,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 - grep-perl-regexp-unsupported: `echo abc | grep -oP 'a\w+'` is "invalid option" (GNU extension, not POSIX;
   no PCRE engine here) and help_grep does not say so. Seen in the harness gap log. [T27]
 
-- subshell-function-definitions-leak: memory grows with every function defined inside ( ) or $( ):
-      i=0; while [ $i -lt 20000 ]; do i=$((i+1)); (f() { :; }; f); done    # 12.5 MB, 6 MB without f()
-  Cause: exec_functions_restore() unlinks the subshell's definitions and never frees them. Solution tested. [T9]
-
 - tar-empty-archive-and-help-gaps: (tests/fixed.sh, only run with BUILTIN_TAR=ON) `tar -tf` on an empty
   file is status 1 (GNU: 2), and `tar --help` does not name --no-anchored, --no-recursion, --no-wildcards,
   --no-wildcards-match-slash or some of the omissions the test lists.

@@ -1,0 +1,29 @@
+diff --git a/src/exec/exec_search.c b/src/exec/exec_search.c
+index f097d9ad..495f0d44 100644
+--- a/src/exec/exec_search.c
++++ b/src/exec/exec_search.c
+@@ -94,9 +94,21 @@ exec_functions_restore(struct func_snapshot* snap) {
+ 
+   TRACE(TRACE_EXEC, "func.restore", trace_int("count", snap->n), trace_int("depth", exec_subshell_depth));
+ 
+-  /* relink the saved nodes in their original order. Anything the subshell
+-     prepended to functions becomes unreachable; the node memory leaks but is
+-     safe — the subshell may have cached pointers into those bodies. */
++  /* free what the subshell defined: new definitions are prepended, so they are
++     the nodes ahead of the first saved one. Then relink the saved order. */
++  while(functions) {
++    union node* fn = functions;
++
++    for(k = 0; k < snap->n && snap->nodes[k] != fn; k++) {
++    }
++
++    if(k < snap->n)
++      break;
++
++    functions = fn->next;
++    exec_function_retire(fn);
++  }
++
+   for(k = 0; k + 1 < snap->n; k++)
+     snap->nodes[k]->next = snap->nodes[k + 1];
+ 

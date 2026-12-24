@@ -7759,4 +7759,8 @@ assert_equal "no 3" "$("$SHISH_SELF" -c 'echo a | { exit 3; }; echo no $?')" "ex
 assert_equal "a" "$("$SHISH_SELF" -c 'echo a | read x; echo $x')" "the last stage still runs in the shell"
 assert_equal "3 4" "$("$SHISH_SELF" -c 'f() { return 3 & wait $!; printf "$? "; }; f; exit 4 & wait $!; echo $?')" "a background return or exit keeps its status"
 
+## fixes/544: functions defined in a subshell are freed with it
+assert_equal "B A" "$("$SHISH_SELF" -c 'f() { echo A; }; (f() { echo B; }; f); f' | tr '\n' ' ' | sed 's/ $//')" "the outer definition comes back"
+assert_equal "A C still" "$("$SHISH_SELF" -c 'f() { echo A; (f() { echo C; }; f); echo still; }; f; f' | head -3 | tr '\n' ' ' | sed 's/ $//')" "a running function survives a redefinition in a subshell"
+
 summary
