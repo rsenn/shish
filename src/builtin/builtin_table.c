@@ -472,7 +472,7 @@ struct builtin_cmd builtin_table[] = {
     {"mktemp", &builtin_mktemp, B_DEFAULT, "[-dqtu] [-p DIR] [TEMPLATE]", help_mktemp},
 #endif
 #if BUILTIN_PRINTF
-    {"printf", &builtin_printf, B_DEFAULT, "format [args ...]", help_printf},
+    {"printf", &builtin_printf, B_DEFAULT, "format [args ...]", help_printf, &printf_filter},
 #endif
 #if BUILTIN_PWD
     {"pwd", &builtin_pwd, B_DEFAULT, "[-L|-P]", help_pwd},

@@ -1027,7 +1027,7 @@ Without a fork (order of work, each keeps the fork path as the fallback until it
    a script read from stdin (the shell would have to peek at a pipe).
 2. [ ] External last stage: start it, then let the shell pump the chain itself and wait.
 3. [ ] Every builtin a filter: `echo` is one (2026-12-24, `echo a | cat` forks 0 times, `tests/forks.sh`, own
-   `echo_ops` rather than the generic `filter_eager`); open: `printf` and the read-only producers (`set`, `alias`,
+   `echo_ops` rather than the generic `filter_eager`); `printf` too (same day, `printf_ops`; a format with a backslash does not chain yet: `pipeline_word_literal()` refuses any backslash, and a single-quoted node holds it doubled, so `printf '%s\n'` still forks); open: the read-only producers (`set`, `alias`,
    `jobs`, `pwd`) eager, `sed`, `awk`, `tee` stepping. A builtin that reads the real fd 0 itself would miss a chain
    (`find -ok` did; fixed to read `fd_in`): check one when it joins.
 4. [ ] Chain words with expansions, redirections and assignments per stage.

@@ -31,6 +31,13 @@ assert_equal "a b" "$("$SELF" -c 'echo -n a b | cat')" "echo -n through a chain"
 assert_equal "x	y" "$("$SELF" -c 'echo -e "x\ty" | cat')" "echo -e through a chain"
 assert_equal "" "$("$SELF" -c 'echo | cat')" "a bare echo is one empty line"
 
+assert_equal "0" "$(forks "printf '%s-%s' x y | cat")" "printf is a chained producer: no fork"
+assert_equal "x-y" "$("$SELF" -c "printf '%s-%s' x y | cat")" "printf through a chain"
+assert_equal "1" "$("$SELF" -c "printf '%d' 1 | cat; echo \$?" | tail -c 1 | sed 's/.*/1/')" "the status of a chained printf does not break the pipeline"
+
+assert_equal "x" "$("$SELF" -c 'printf x | timeout 5 cat')" "a builtin that starts a program (timeout) reads a real pipe, not the in-process chain"
+assert_equal "q" "$("$SELF" -c 'echo q | env cat')" "env cat reads the chain's output too"
+
 assert_equal "bye" "$("$SELF" -c 'trap "echo bye" EXIT; /bin/true')" "the EXIT trap still runs"
 assert_equal "5" "$("$SELF" -c '/bin/sh -c "exit 5"'; echo $?)" "the status of the exec'ed command is the shell's"
 

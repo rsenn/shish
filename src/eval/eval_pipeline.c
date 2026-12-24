@@ -139,6 +139,16 @@ pipeline_last_reads_in_process(union node* node) {
     return 0;
 #endif
 
+  /* these builtins start a program, which reads the real fd 0: it gets the pump */
+  {
+    static const char* const runs[] = {"timeout", "env", "xargs", "command", "exec", "nice", "nohup", NULL};
+    int i;
+
+    for(i = 0; runs[i]; i++)
+      if(!str_diff(name, runs[i]))
+        return 0;
+  }
+
   return builtin_search(name, B_DEFAULT) || builtin_search(name, B_SPECIAL) || builtin_search(name, B_EXEC);
 }
 

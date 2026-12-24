@@ -1,4 +1,10 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/eval/eval_pipeline.c: a last stage that is timeout, env, xargs, command, exec, nice or nohup gets a real pipe
+     (the program it starts reads the real fd 0, which a chain does not feed).
+   * src/builtin/core/builtin_printf.c, builtin_table.c, builtin.h: printf is a chained producer (printf_ops): it runs on
+     the first step() with fd_out->w pointed at a string. A format with a backslash still forks (see TODO.md).
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * lib/sig/sig_stack.c, src/term/term_read.c: .bss 262 KB -> 54 KB (size, x86_64 Release): the per-signal action
      stacks are allocated at their first push, the terminal input buffer is 4096 bytes. BUGS: new entry from the
      other session.

@@ -2,6 +2,7 @@
 
 #if BUILTIN_PRINTF
 
+#include "../../../lib/stralloc.h"
 #include "../../builtin.h"
 #include "../../fdtable.h"
 #include "../../../lib/buffer.h"
@@ -543,4 +544,61 @@ builtin_printf(int argc, char* argv[]) {
   buffer_flush(fd_out->w);
   return printf_status;
 }
+
+/* printf as a chained producer: run on the first step() with fd_out->w pointed at a string,
+ * the whole output is one unit
+ * ----------------------------------------------------------------------- */
+struct printf_filter {
+  struct filter_in in;
+  stralloc out;
+  int argc, ret;
+  unsigned done : 1;
+};
+
+static int
+printf_setup(void* ctx) {
+  struct printf_filter* p = ctx;
+
+  while(p->in.errargv[p->argc])
+    p->argc++;
+
+  return 0;
+}
+
+static int
+printf_step(void* ctx, const char** unit, size_t* len) {
+  struct printf_filter* p = ctx;
+  buffer b, *saved = fd_out->w;
+
+  if(p->done)
+    return 0;
+
+  p->done = 1;
+  buffer_tosa(&b, &p->out);
+  fd_out->w = &b;
+  p->ret = builtin_printf(p->argc, p->in.errargv);
+  fd_out->w = saved;
+  *unit = p->out.s;
+  *len = p->out.len;
+  return 1;
+}
+
+static int
+printf_filter_status(void* ctx) {
+  return ((struct printf_filter*)ctx)->ret;
+}
+
+static void
+printf_finish(void* ctx) {
+  stralloc_free(&((struct printf_filter*)ctx)->out);
+}
+
+const struct filter_ops printf_ops = {
+    .size = sizeof(struct printf_filter),
+    .setup = printf_setup,
+    .step = printf_step,
+    .status = printf_filter_status,
+    .finish = printf_finish,
+};
+const struct builtin_filter printf_filter = {&printf_ops};
 #endif /* BUILTIN_PRINTF */
