@@ -1,4 +1,7 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/term/term_complete.c: tab completion below $VAR/ and ${VAR}/.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/term/term_complete.c: tab completion of done, esac and fi.
 
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>

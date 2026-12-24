@@ -7,6 +7,7 @@
 #include "../../lib/sig.h"
 #include "../../lib/fmt.h"
 #include "../expand.h"
+#include "../parse.h"
 #include "../../lib/str.h"
 #include "../../lib/byte.h"
 #include "../../lib/alloc.h"
@@ -418,6 +419,61 @@ term_complete_jobs(arena* a, const stralloc* base, stralloc* common, char*** nam
   }
 }
 
+/* replaces $NAME and ${NAME} in a directory part, for looking it up only; 0 if one is unset
+ * or is anything longer ("${x:-y}"), so that nothing is offered. Nothing is ever run.
+ * ----------------------------------------------------------------------- */
+static int
+term_complete_vardir(stralloc* out, const stralloc* dir) {
+  const char* s = dir->s;
+  size_t i, n;
+  stralloc name;
+  int ret = 1;
+
+  stralloc_init(&name);
+
+  for(i = 0; ret && i < dir->len; i++) {
+    int braced = s[i] == '$' && i + 1 < dir->len && s[i + 1] == '{';
+    size_t b = i + 1 + braced;
+
+    for(n = 0; s[i] == '$' && b + n < dir->len && parse_isname(s[b + n], n); n++)
+      ;
+
+    if(braced && (!n || b + n >= dir->len || s[b + n] != '}')) {
+      ret = 0;
+    } else if(n) {
+      const char* v;
+      size_t vlen;
+
+      stralloc_copyb(&name, &s[b], n);
+      stralloc_nul(&name);
+
+      if((v = var_value(name.s, &vlen)))
+        stralloc_catb(out, v, vlen);
+      else
+        ret = 0;
+
+      i = b + n - 1 + braced;
+    } else {
+      stralloc_catc(out, s[i]);
+    }
+  }
+
+  stralloc_free(&name);
+  return ret;
+}
+
+/* "\$" or a single quote before the cursor: a "$" in the word may be a literal one */
+static int
+term_complete_literal_dollar(unsigned long start) {
+  unsigned long i;
+
+  for(i = start; i < term_pos; i++)
+    if(term_cmdline.s[i] == '\'' || (term_cmdline.s[i] == '\\' && i + 1 < term_pos && term_cmdline.s[i + 1] == '$'))
+      return 1;
+
+  return 0;
+}
+
 /* minimal filename tab-completion; in command position (first word of a
  * simple command) also completes reserved words, builtins and functions.
  *
@@ -449,6 +505,7 @@ term_complete(void) {
   unsigned int nfile, nargs = 0;
   int hascmd, varmode = 0, dirsonly = 0, nofiles = 0, braced = 0, sigmode = 0, jobmode = 0;
   stralloc cmd;
+  int baddir = 0;
 
   stralloc_init(&cooked);
   term_complete_word(&start, &cooked, &quote);
@@ -527,6 +584,14 @@ term_complete(void) {
     stralloc_free(&home);
   }
 
+  if(!term_complete_literal_dollar(start) && byte_chr(realdir.s, realdir.len, '$') < realdir.len) {
+    stralloc typed = realdir;
+
+    stralloc_init(&realdir);
+    baddir = !term_complete_vardir(&realdir, &typed);
+    stralloc_free(&typed);
+  }
+
   stralloc_nul(&realdir);
 
   /* the names stay in this arena until the end, the candidate list points into it */
@@ -545,6 +610,8 @@ term_complete(void) {
     dl.s = NULL;
   } else if(nofiles) {
     term_complete_add("in", &base, &common, &names, &nmatch, &nalloc);
+    dl.s = NULL;
+  } else if(baddir) {
     dl.s = NULL;
   } else {
     dl = dirlist_read(&names_a, realdir.s, base.len ? DIRLIST_DOTS : DIRLIST_NOHIDDEN);

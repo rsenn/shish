@@ -132,6 +132,19 @@ assert_match "$OUT" '*echo qw\\ file *qw file*' "inserted blanks are backslash-e
 OUT=$(complete "echo 'qs" '\t' '\n')
 assert_match "$OUT" "*echo 'qs'\\\\''file' *qs'file*" "a quote inside single quotes is written as '\\''"
 
+## $VAR/ and ${VAR}/ are expanded to look the directory up; the line keeps them
+OUT=$(complete 'd=cf_dir\n' 'echo $d/in' '\t' '\n')
+assert_match "$OUT" '*echo $d/inner_file *cf_dir/inner_file*' "a path under \$VAR completes"
+
+OUT=$(complete 'd=cf_dir\n' 'echo "${d}/in' '\t' '\n')
+assert_match "$OUT" '*echo "${d}/inner_file" *' "and under \${VAR} inside quotes"
+
+OUT=$(complete 'd=cf_dir\n' "echo '\$d/in" '\t' '\x03')
+assert_nomatch "$OUT" '*inner_file*' "a single-quoted \$ is a literal one"
+
+OUT=$(complete 'echo $nosuch_var/cf_al' '\t' '\x03')
+assert_nomatch "$OUT" '*cf_alpha.txt*' "an unset variable offers nothing"
+
 ## $PATH commands, directories for cd, variable names, the "in" of a for
 mkdir bin
 printf '#!/bin/sh\necho pathcmd-ran\n' > bin/zzqexec_cmd
