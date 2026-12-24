@@ -7668,4 +7668,22 @@ assert_equal "fn" "$("$SHISH_SELF" -c 'a-b() { echo fn; }; a-b')" "a function na
 ## fixes/518 (the stray case end in tests/builtin-cut.sh) is the test file itself;
 ## fixes/519 (mkfifo on WASI) only compiles there: a cfg-wasi build.
 
+## fixes/521: the value of "export name=value" (also readonly, local) is not field split
+assert_equal "[1 2]" "$("$SHISH_SELF" -c 'v="1 2"; export x=$v; echo "[$x]"')" "export a=\$v keeps a value with blanks whole"
+assert_equal "[1 2]" "$("$SHISH_SELF" -c 'v="1 2"; readonly x=$v; echo "[$x]"')" "readonly a=\$v keeps a value with blanks whole"
+assert_equal "[1 2]" "$("$SHISH_SELF" -c 'v="1 2"; f() { local x=$v; echo "[$x]"; }; f')" "local a=\$v keeps a value with blanks whole"
+assert_equal "x=1 2" "$("$SHISH_SELF" -c 'v="1 2"; echo x=$v')" "a plain command still splits"
+
+## fixes/522: a number glued to a substitution is one operand; a variable holding "012" is octal
+assert_equal "10 112 1123" "$("$SHISH_SELF" -c 'v=12; echo $((0$v)) $((1$v)) $((1${v}3))')" "digits followed by \$v form one number"
+assert_equal "10 11 -5" "$("$SHISH_SELF" -c 'n=012; m=-5; echo $((n)) $((n+1)) $((m))')" "a variable holding 012 is 10, one holding -5 is -5"
+
+## fixes/523: end of input inside a quote, "$(", "${" or "$((" is a syntax error
+for src in 'echo "x' "echo 'x" 'echo $(' 'echo $(echo x' 'echo ${x' 'echo ${x:-a' 'echo `x' 'echo $(('; do
+  "$SHISH_SELF" -n -c "$src" >/dev/null 2>&1
+  assert_equal "1" "$?" "unterminated: $src"
+done
+"$SHISH_SELF" -n -c 'echo "x" '"'y'"' $(echo z) ${w:-a} `echo q` $((1+1))' >/dev/null 2>&1
+assert_equal "0" "$?" "a terminated line of every kind is still fine"
+
 summary

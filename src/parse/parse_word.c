@@ -8,6 +8,7 @@
 int
 parse_word(struct parser* p) {
   char c;
+  int eof = 0;
 
   /* if there is still a tree from the last call then remove it */
   if(p->tree)
@@ -28,8 +29,10 @@ parse_word(struct parser* p) {
   p->tok = T_NAME;
 
   for(;;) {
-    if(source_peek(&c) <= 0)
+    if(source_peek(&c) <= 0) {
+      eof = 1;
       break;
+    }
 
     switch(p->quot) {
       case Q_DQUOTED:
@@ -40,13 +43,26 @@ parse_word(struct parser* p) {
         if(!parse_squoted(p))
           continue;
         break;
-      default:
-        if(!parse_unquoted(p))
+      default: {
+        int r = parse_unquoted(p);
+
+        if(!r)
           continue;
+
+        /* -1: the input ended in the middle of the word */
+        eof |= r < 0;
         break;
+      }
     }
 
     break;
+  }
+
+  /* end of input inside a quote is a syntax error (a here-document body ends there instead) */
+  if(((p->quot != Q_UNQUOTED && !(p->flags & P_HERE)) || (eof && (p->flags & P_SUBSTW))) && !parse_aborted) {
+    p->tok = T_EOF;
+    parse_error(p, 0);
+    return p->tok;
   }
 
   /* mirror parse_unquoted()'s delimiter-branch keyword check: a

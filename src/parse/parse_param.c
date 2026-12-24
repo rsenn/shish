@@ -117,6 +117,14 @@ parse_param(struct parser* p) {
   while(source_peek(&c) && parse_isspace(c))
     parse_skip(p);
 
+  /* "${x" and nothing after it */
+  if(source_peek(&c) <= 0) {
+    p->tok = T_EOF;
+    parse_error(p, 0);
+    stralloc_free(&varname);
+    return -1;
+  }
+
   /* done parsing? */
   if(c == '}') {
     parse_skip(p);

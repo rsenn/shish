@@ -14,8 +14,11 @@ parse_subst(struct parser* p) {
     source_next(&c[0]);
 
   if(c[0] == '(') {
-    if(source_peekn(&c[1], 1) <= 0)
+    if(source_peekn(&c[1], 1) <= 0) {
+      p->tok = T_EOF;
+      parse_error(p, T_RP);
       return -1;
+    }
 
     if(c[1] == '(') {
       source_skip();

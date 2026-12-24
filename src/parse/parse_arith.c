@@ -38,5 +38,16 @@ parse_arith(struct parser* p) {
     return 0;
   }
 
+  /* "$((" and nothing after it */
+  {
+    char c;
+
+    if(source_peek(&c) <= 0) {
+      subp.tok = T_EOF;
+      parse_error(&subp, T_RP);
+    }
+  }
+
+  stralloc_free(&subp.sa);
   return -1;
 }

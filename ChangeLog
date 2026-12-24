@@ -1,4 +1,9 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/expand/expand_args.c: the "name=value" arguments of export, readonly and local are not field split.
+   * src/parse/parse_arith_value.c, src/expand/expand_arith_expr.c: "$((0$v))" reads a number glued to a substitution
+     as one operand; a variable holding "012" is octal 10, "0x1f" hex.
+   * src/parse/parse_word.c, parse_bquoted.c, parse_subst.c, parse_param.c, parse_arith.c: end of input inside a quote,
+     "$(", "${", a backquote or "$((" is a syntax error (shformat, shparse and shutil report it too).
    * tools/shast-{binary,json,printer,stats}.js moved to tools/shast/; CMakeLists.txt (INSTALL_TOOLS), INDEX.md,
      doc/binary-ast.md, doc/man/shast.pod and the file headers follow.
    * .clang-format: ColumnLimit 112. src/harness/, src/builtin/builtin_table.c, core/builtin_date.c, src/sh.c,

@@ -15,18 +15,6 @@
   ../../configure --disable-job-control && make   # undefined reference to job_terminal_init
   ```
 
-- unterminated-quote-is-not-a-syntax-error: a script that ends inside a quote or a `$(`
-  parses without error, so `shutil_format`/`shutil_parse_ast`/`shutil_check` and `harness_eval`
-  accept it and `shutil_error()` stays 0. POSIX: end of input inside a quoted string or a
-  command substitution is a syntax error (bash: "unexpected EOF while looking for matching").
-  `shutil_format` even closes the quote in its output (`echo "x` becomes `echo "x"`).
-
-  **Repro:**
-  ```sh
-  ./shish -n -c 'echo "x'; echo $?      # 0, no diagnostic
-  ./shish -n -c 'echo $('; echo $?      # 0, no diagnostic
-  ```
-
 - harness-run-exit-trap-per-call: `harness_eval` (the WASI reactor) ends each call through
   `eval_exit`'s root frame, so an `EXIT` trap set by a script is not run at the end of the
   call and stays set for the instance's life. The default policy denies `trap`, so it only
@@ -169,9 +157,6 @@
   pathname 'd/<latin1>' to UTF-8" and the archive stops there. gnu (the default) stores it. Repro: touch "$(printf 'd/\351')"; tar -cf a.tar -H pax d
 - tar -c stores a hard link as a second copy of the file, GNU stores "name link to first" (so --hard-dereference is
   accepted and does nothing). Repro: echo a >a; ln a b; tar -cf x.tar a b; tar -tvf x.tar (GNU: "hrw... b link to a")
-- arithmetic expansion: "$((0$v))" and "$((1$v))" (a digit directly followed by $var) are a parse error ("unexpected token
-  NAME, expecting ')'"), and a variable holding an octal constant ("n=012; $((n))") gives 12, POSIX says 10.
-  Repro: v=12; echo $((0$v)); n=012; echo $((n))   (dash: 10 and 10)
 - readonly/`cat <<E` errors end a subshell where bash carries on, and a few errors do not end it:
   (echo "$((1 +))"; echo no)                       # prints "1" and "no"
   (eval "cat <"; echo no)                          # no syntax error, prints "no"
@@ -213,14 +198,6 @@
   **Repro:**
   ```sh
   ./shish -c 'echo ('; echo $?                   # 0, prints nothing
-  ```
-
-- export-argument-is-field-split: the value of an assignment given to export is split at IFS.
-  POSIX.1-2024 makes export a declaration utility: no splitting (bash: keeps "1 2").
-
-  **Repro:**
-  ```sh
-  ./shish -c 'x="1 2"; export a=$x; echo "$a"'   # export: 2: not a valid identifier
   ```
 
 - term-eof-test-is-flaky: tests/term-eof.sh fails about 1 run in 5, "a single Ctrl-D at the next

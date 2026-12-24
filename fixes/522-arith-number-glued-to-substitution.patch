@@ -1,0 +1,99 @@
+diff --git a/src/expand/expand_arith_expr.c b/src/expand/expand_arith_expr.c
+index d8a924d6..d01569c2 100644
+--- a/src/expand/expand_arith_expr.c
++++ b/src/expand/expand_arith_expr.c
+@@ -31,4 +31,29 @@ scan_number(const char* x, int64* n, unsigned* base) {
+ }
+ 
++/* read all of t[0..n) as one number, "-" or "+" first: 1 on success, 0 if anything is left or
++ * there is no digit. "012" is octal and "0x1f" hex, as in a literal.
++ * ----------------------------------------------------------------------- */
++static int
++scan_whole(const char* t, size_t n, int64* r) {
++  int neg = n && *t == '-';
++  size_t skip = neg || (n && *t == '+'), prefix = 0, k;
++
++  t += skip;
++  n -= skip;
++
++  if(n && *t == '0')
++    prefix = (n > 1 && (t[1] == 'x' || t[1] == 'X')) ? 2 : 1;
++
++  k = scan_number(t, r, 0);
++
++  if(n == 0 || k + prefix != n || (k == 0 && prefix != 1))
++    return 0;
++
++  if(neg)
++    *r = -*r;
++
++  return 1;
++}
++
+ /* expand an arithmetic expression
+  * ----------------------------------------------------------------------- */
+@@ -56,4 +81,19 @@ expand_arith_expr(union node* expr, int64* r) {
+     }
+ 
++    /* a number glued to a substitution: "0$v" */
++    case N_ARG: {
++      stralloc sa;
++      stralloc_init(&sa);
++      expand_tosa(expr, &sa);
++      stralloc_nul(&sa);
++      ret = !scan_whole(sa.s, sa.len, r);
++
++      if(ret)
++        *r = 0;
++
++      stralloc_free(&sa);
++      break;
++    }
++
+     case A_PAREN: ret = expand_arith_expr(((struct narithunary*)expr)->node, r); break;
+ 
+@@ -121,5 +161,6 @@ expand_arith_expr(union node* expr, int64* r) {
+         ret = 0;
+       } else {
+-        ret = scan_longlong(t, r) == 0;
++        /* a leading 0 is octal, 0x hex, as in a literal ("n=012; $((n))" is 10) */
++        ret = !scan_whole(t, n, r);
+ 
+         if(ret)
+diff --git a/src/parse/parse_arith_value.c b/src/parse/parse_arith_value.c
+index 6bba92a1..d680a947 100644
+--- a/src/parse/parse_arith_value.c
++++ b/src/parse/parse_arith_value.c
+@@ -74,4 +74,32 @@ parse_arith_value(struct parser* p) {
+     x[n] = '\0';
+ 
++    /* "0$v", "1$v2": a number glued to a substitution is one word, expanded before it is read */
++    if(c == '$' && n < FMT_LONG) {
++      char c2;
++
++      while(c == '$' && source_peekn(&c2, 1) > 0 && (parse_isparam(c2) || byte_chr("({", 2, c2) < 2)) {
++        if(n) {
++          stralloc_copyb(&p->sa, x, n);
++          parse_string(p, 0);
++          n = 0;
++        }
++
++        parse_subst(p);
++
++        for(n = 0; n < FMT_LONG && source_peek(&c) > 0 && parse_isdigit(c); n++, source_next(&c))
++          x[n] = c;
++      }
++
++      if(n) {
++        stralloc_copyb(&p->sa, x, n);
++        parse_string(p, 0);
++      }
++
++      node = tree_newnode(N_ARG);
++      node->narg.list = p->tree;
++      p->node = p->tree = NULL;
++      return node;
++    }
++
+     switch(base) {
+       case 8: scan_8longlong(x, (uint64*)&num); break;

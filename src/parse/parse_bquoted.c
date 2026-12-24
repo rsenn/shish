@@ -60,8 +60,11 @@ parse_bquoted(struct parser* p) {
   bquote = c != '(';
 
   if(!bquote) {
-    if(source_next(&c) <= 0)
+    if(source_next(&c) <= 0) {
+      p->tok = T_EOF;
+      parse_error(p, T_RP);
       return -1;
+    }
     /*
         if(c == '(')
           return parse_arith(p);*/
@@ -74,6 +77,17 @@ parse_bquoted(struct parser* p) {
     redir_list = NULL;
     cmds = parse_compound_list(&subp, T_RP);
     redir_list = outer_here;
+
+    /* the list stopped at the end of input, not at the ")" */
+    if(subp.tok == T_EOF && !parse_aborted) {
+      parse_error(&subp, T_RP);
+
+      if(cmds)
+        tree_free(cmds);
+
+      cmds = NULL;
+    }
+
     stralloc_free(&subp.sa);
 
     if(cmds == NULL)
@@ -94,6 +108,8 @@ parse_bquoted(struct parser* p) {
 
     if(parse_bquoted_raw(p, &raw, p->quot == Q_DQUOTED || (p->flags & P_HERE))) {
       stralloc_free(&raw);
+      p->tok = T_EOF;
+      parse_error(p, 0);
       return -1;
     }
 

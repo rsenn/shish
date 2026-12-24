@@ -4,6 +4,7 @@
 #include "../fd.h"
 #include "../parse.h"
 #include "../sh.h"
+#include "../../lib/byte.h"
 
 /* fields of all expansions, one command's worth at a time; the caller rewinds it */
 arena expand_arena = {NULL, NULL, NULL, NULL, &arena_heap, 8192};
@@ -39,6 +40,46 @@ expand_is_empty_at(union node* word) {
   return at;
 }
 
+/* the unquoted literal text of a word's first part, or NULL */
+static const char*
+expand_lead(union node* word, size_t* len) {
+  union node* sub = word && word->id == N_ARG ? word->narg.list : NULL;
+
+  if(!sub || sub->id != N_ARGSTR || (sub->nargstr.flag & S_TABLE))
+    return NULL;
+
+  *len = sub->nargstr.len;
+  return sub->nargstr.s;
+}
+
+/* is word "export" or "readonly" or "local"? These are declaration utilities: the value
+ * of a "name=value" argument is not field split ("export a=$x" with x="1 2" keeps "1 2")
+ * ----------------------------------------------------------------------- */
+static int
+expand_is_declaration(union node* word) {
+  size_t n;
+  const char* s = expand_lead(word, &n);
+
+  return s && word->narg.list->next == NULL &&
+         ((n == 6 && !byte_diff(s, 6, "export")) || (n == 8 && !byte_diff(s, 8, "readonly")) ||
+          (n == 5 && !byte_diff(s, 5, "local")));
+}
+
+/* does word start with an unquoted "name=" ? */
+static int
+expand_is_assignment(union node* word) {
+  size_t i, n;
+  const char* s = expand_lead(word, &n);
+
+  for(i = 0; s && i < n; i++)
+    if(s[i] == '=')
+      return i > 0;
+    else if(!parse_isname(s[i], i))
+      return 0;
+
+  return 0;
+}
+
 /* expand all arguments of an argument list into wl, one word after the other
  * returns the number of fields the words added
  * ----------------------------------------------------------------------- */
@@ -61,13 +102,18 @@ expand_args(union node* args, wordlist* wl, int flags) {
   copied = arg != NULL;
 
   for(arg = owned; arg; arg = arg->next) {
+    int wflags = flags;
+
     if(expand_is_empty_at(arg))
       continue;
+
+    if(arg != owned && expand_is_declaration(owned) && expand_is_assignment(arg))
+      wflags |= X_NOSPLIT;
 
     if(copied)
       expand_tilde_word(arg);
 
-    expand_arg(arg->narg.list, wl, flags);
+    expand_arg(arg->narg.list, wl, wflags);
     ret += wordlist_close(wl);
 
     if(EVAL_UNWINDING())

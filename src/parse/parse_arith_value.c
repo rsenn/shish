@@ -73,6 +73,34 @@ parse_arith_value(struct parser* p) {
 
     x[n] = '\0';
 
+    /* "0$v", "1$v2": a number glued to a substitution is one word, expanded before it is read */
+    if(c == '$' && n < FMT_LONG) {
+      char c2;
+
+      while(c == '$' && source_peekn(&c2, 1) > 0 && (parse_isparam(c2) || byte_chr("({", 2, c2) < 2)) {
+        if(n) {
+          stralloc_copyb(&p->sa, x, n);
+          parse_string(p, 0);
+          n = 0;
+        }
+
+        parse_subst(p);
+
+        for(n = 0; n < FMT_LONG && source_peek(&c) > 0 && parse_isdigit(c); n++, source_next(&c))
+          x[n] = c;
+      }
+
+      if(n) {
+        stralloc_copyb(&p->sa, x, n);
+        parse_string(p, 0);
+      }
+
+      node = tree_newnode(N_ARG);
+      node->narg.list = p->tree;
+      p->node = p->tree = NULL;
+      return node;
+    }
+
     switch(base) {
       case 8: scan_8longlong(x, (uint64*)&num); break;
       case 16: scan_xlonglong(x, (uint64*)&num); break;

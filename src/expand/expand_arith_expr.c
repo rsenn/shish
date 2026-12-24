@@ -30,6 +30,31 @@ scan_number(const char* x, int64* n, unsigned* base) {
   return scan_longlong(p, n);
 }
 
+/* read all of t[0..n) as one number, "-" or "+" first: 1 on success, 0 if anything is left or
+ * there is no digit. "012" is octal and "0x1f" hex, as in a literal.
+ * ----------------------------------------------------------------------- */
+static int
+scan_whole(const char* t, size_t n, int64* r) {
+  int neg = n && *t == '-';
+  size_t skip = neg || (n && *t == '+'), prefix = 0, k;
+
+  t += skip;
+  n -= skip;
+
+  if(n && *t == '0')
+    prefix = (n > 1 && (t[1] == 'x' || t[1] == 'X')) ? 2 : 1;
+
+  k = scan_number(t, r, 0);
+
+  if(n == 0 || k + prefix != n || (k == 0 && prefix != 1))
+    return 0;
+
+  if(neg)
+    *r = -*r;
+
+  return 1;
+}
+
 /* expand an arithmetic expression
  * ----------------------------------------------------------------------- */
 int
@@ -50,6 +75,21 @@ expand_arith_expr(union node* expr, int64* r) {
       stralloc_nul(&sa);
 
       scan_number(sa.s, r, 0);
+
+      stralloc_free(&sa);
+      break;
+    }
+
+    /* a number glued to a substitution: "0$v" */
+    case N_ARG: {
+      stralloc sa;
+      stralloc_init(&sa);
+      expand_tosa(expr, &sa);
+      stralloc_nul(&sa);
+      ret = !scan_whole(sa.s, sa.len, r);
+
+      if(ret)
+        *r = 0;
 
       stralloc_free(&sa);
       break;
@@ -120,7 +160,8 @@ expand_arith_expr(union node* expr, int64* r) {
         *r = 0;
         ret = 0;
       } else {
-        ret = scan_longlong(t, r) == 0;
+        /* a leading 0 is octal, 0x hex, as in a literal ("n=012; $((n))" is 10) */
+        ret = !scan_whole(t, n, r);
 
         if(ret)
           *r = 0;

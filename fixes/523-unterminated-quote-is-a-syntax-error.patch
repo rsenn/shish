@@ -1,0 +1,139 @@
+diff --git a/src/parse/parse_arith.c b/src/parse/parse_arith.c
+index fb67e2d5..08b28693 100644
+--- a/src/parse/parse_arith.c
++++ b/src/parse/parse_arith.c
+@@ -39,4 +39,15 @@ parse_arith(struct parser* p) {
+   }
+ 
++  /* "$((" and nothing after it */
++  {
++    char c;
++
++    if(source_peek(&c) <= 0) {
++      subp.tok = T_EOF;
++      parse_error(&subp, T_RP);
++    }
++  }
++
++  stralloc_free(&subp.sa);
+   return -1;
+ }
+diff --git a/src/parse/parse_bquoted.c b/src/parse/parse_bquoted.c
+index 32145383..470852d7 100644
+--- a/src/parse/parse_bquoted.c
++++ b/src/parse/parse_bquoted.c
+@@ -61,6 +61,9 @@ parse_bquoted(struct parser* p) {
+ 
+   if(!bquote) {
+-    if(source_next(&c) <= 0)
++    if(source_next(&c) <= 0) {
++      p->tok = T_EOF;
++      parse_error(p, T_RP);
+       return -1;
++    }
+     /*
+         if(c == '(')
+@@ -75,4 +78,15 @@ parse_bquoted(struct parser* p) {
+     cmds = parse_compound_list(&subp, T_RP);
+     redir_list = outer_here;
++
++    /* the list stopped at the end of input, not at the ")" */
++    if(subp.tok == T_EOF && !parse_aborted) {
++      parse_error(&subp, T_RP);
++
++      if(cmds)
++        tree_free(cmds);
++
++      cmds = NULL;
++    }
++
+     stralloc_free(&subp.sa);
+ 
+@@ -95,4 +109,6 @@ parse_bquoted(struct parser* p) {
+     if(parse_bquoted_raw(p, &raw, p->quot == Q_DQUOTED || (p->flags & P_HERE))) {
+       stralloc_free(&raw);
++      p->tok = T_EOF;
++      parse_error(p, 0);
+       return -1;
+     }
+diff --git a/src/parse/parse_param.c b/src/parse/parse_param.c
+index 8aee163a..afda2ecc 100644
+--- a/src/parse/parse_param.c
++++ b/src/parse/parse_param.c
+@@ -118,4 +118,12 @@ parse_param(struct parser* p) {
+     parse_skip(p);
+ 
++  /* "${x" and nothing after it */
++  if(source_peek(&c) <= 0) {
++    p->tok = T_EOF;
++    parse_error(p, 0);
++    stralloc_free(&varname);
++    return -1;
++  }
++
+   /* done parsing? */
+   if(c == '}') {
+diff --git a/src/parse/parse_subst.c b/src/parse/parse_subst.c
+index 325e7a54..cd40d86f 100644
+--- a/src/parse/parse_subst.c
++++ b/src/parse/parse_subst.c
+@@ -15,6 +15,9 @@ parse_subst(struct parser* p) {
+ 
+   if(c[0] == '(') {
+-    if(source_peekn(&c[1], 1) <= 0)
++    if(source_peekn(&c[1], 1) <= 0) {
++      p->tok = T_EOF;
++      parse_error(p, T_RP);
+       return -1;
++    }
+ 
+     if(c[1] == '(') {
+diff --git a/src/parse/parse_word.c b/src/parse/parse_word.c
+index 1ecdc903..54608830 100644
+--- a/src/parse/parse_word.c
++++ b/src/parse/parse_word.c
+@@ -9,4 +9,5 @@ int
+ parse_word(struct parser* p) {
+   char c;
++  int eof = 0;
+ 
+   /* if there is still a tree from the last call then remove it */
+@@ -29,6 +30,8 @@ parse_word(struct parser* p) {
+ 
+   for(;;) {
+-    if(source_peek(&c) <= 0)
++    if(source_peek(&c) <= 0) {
++      eof = 1;
+       break;
++    }
+ 
+     switch(p->quot) {
+@@ -41,8 +44,14 @@ parse_word(struct parser* p) {
+           continue;
+         break;
+-      default:
+-        if(!parse_unquoted(p))
++      default: {
++        int r = parse_unquoted(p);
++
++        if(!r)
+           continue;
++
++        /* -1: the input ended in the middle of the word */
++        eof |= r < 0;
+         break;
++      }
+     }
+ 
+@@ -50,4 +59,11 @@ parse_word(struct parser* p) {
+   }
+ 
++  /* end of input inside a quote is a syntax error (a here-document body ends there instead) */
++  if(((p->quot != Q_UNQUOTED && !(p->flags & P_HERE)) || (eof && (p->flags & P_SUBSTW))) && !parse_aborted) {
++    p->tok = T_EOF;
++    parse_error(p, 0);
++    return p->tok;
++  }
++
+   /* mirror parse_unquoted()'s delimiter-branch keyword check: a
+      keyword is normally recognized when a following delimiter char is
