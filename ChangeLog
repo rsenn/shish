@@ -1,4 +1,7 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * doc/complete-plan.md (new), TODO.md: plan for complete, compgen and compopt, locked from implementation.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/term/term_complete.c: completes the value after NAME=, command names after command, exec, env, type and
      the like, and alias names for unalias and alias.
 

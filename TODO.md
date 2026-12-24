@@ -1084,12 +1084,12 @@ returning NULL, nothing printed) for anything that changes shell state, which is
 ## 20. Tab-completion: context-aware, and extensible through `complete`
 
 - [x] Phase 1: all reserved words at command position (the closers `done`, `esac`, `fi` too).
-- [ ] Phase 0: refactor `term_complete.c` and add a test switch.
+- [ ] Phase 0: refactor `term_complete.c` and add a test switch. LOCKED with Phase 5 (`doc/complete-plan.md`).
 - [x] Phase 2 rest: `<` and `>` end a word; directories listed with `/`; the list only when TAB inserts nothing.
 - [ ] Phase 3: context and sources. A TAB over 15000 PATH entries takes under 30 ms, so no index yet. Also done: `NAME=` values, commands after `command exec env nohup nice xargs type which hash`, aliases for `unalias`/`alias`; open: `set -o` names, user names, a table instead of the if-chain. Done 2026-12-24: `$PATH` commands at the command word, directories for `cd`/`pushd`,
   variable names (`$HO`, `${HO`, `unset`/`export`/`readonly`), `in` after `for NAME`/`case WORD`. Also done: `kill -SIG`, `%N` jobs (`fg bg wait kill jobs`), the signal after a `trap` action. Also done: `$VAR/` and `${VAR}/` in a path (`~user/x` always worked). Open: user names after `~`, a `$PATH` index. "Display all N?" is asked above 100 candidates.
 - [ ] Phase 4: valid reserved words across lines.
-- [ ] Phase 5: `complete`/`compgen`/`compopt`.
+- [ ] Phase 5: `complete`/`compgen`/`compopt`. LOCKED, plan in `doc/complete-plan.md`.
 - [ ] Phase 6-7: polish, exactness through the parser (optional).
 
 **Not started beyond the first slice; this section is the plan.** (The
@@ -1187,7 +1187,7 @@ struct compspec {
 };
 ```
 
-### Phase 0 — refactor and test harness (no behaviour change)
+### Phase 0 — refactor and test harness (no behaviour change, LOCKED: see Phase 5)
 
 1. Split `term_complete.c` along the diagram above, one function per file as
    in the rest of `src/`: `compl_words.c`, `compl_context.c`,
@@ -1331,93 +1331,10 @@ Three ways to know the open constructs, compared:
   offer **all** reserved words anyway (Phase 1 behaviour), so a lexer error can
   never remove a completion that worked before.
 
-### Phase 5 — extensibility: `complete`, `compgen`, `compopt`
+### Phase 5 — extensibility: `complete`, `compgen`, `compopt` (LOCKED)
 
-A bash-compatible **subset** (so existing completion scripts with
-`complete -F` mostly work), off-by-default builtins in `EXTRA_BUILTINS` until
-the size is known (`ENABLE_COMPLETE`); the editor side (Phases 0-4) does not
-depend on them.
-
-**Builtins**
-
-| Command | Behaviour |
-|---|---|
-| `complete [-abcdefgjksuv] [-o opt]... [-A action]... [-F func] [-C cmd] [-W words] [-X filter] [-P prefix] [-S suffix] name...` | register a spec for each `name` |
-| `complete -D` / `-E` / `-I` | default spec / empty-line spec / initial word (first word being completed) |
-| `complete -p [name...]` | print registered specs in re-usable form (`complete -F _foo foo`) |
-| `complete -r [name...]` | remove specs (no name: all) |
-| `compgen [options] [word]` | print the candidates the given spec would give for `word`, one per line; exit 0 if any, 1 if none; same options as `complete` (no `name`) |
-| `compopt [-o opt] [+o opt] [name...]` | change options of a registered spec, or of the completion in progress when called from `-F` |
-
-Actions (`-A`): `alias builtin command directory export file function
-hostname job keyword running setopt signal stopped user variable helptopic`
-(`arrayvar binding disabled enabled group service shopt` are not planned:
-no arrays/readline/`enable`/`shopt` in shish; `-A` with an unsupported action
-is an error, exit 2). Letter forms as bash (`-a -b -c -d -e -f -g -j -k -s
--u -v`). `-o`: `default dirnames filenames noquote nosort nospace plusdirs`
-(`bashdefault` accepted and ignored).
-
-**Dispatch** (first match wins): spec registered for the exact command word,
-then for its basename, then `-E` (empty word on an empty line), then `-D`,
-then the built-in default row (Phase 3). The "command word" is the first word
-of the simple command after prefix words (`sudo`, `command`, …, from Phase 3).
-`-o default` falls back to file completion when the spec yields nothing.
-
-**Function protocol** (`-F func`), adapted to a shell without arrays:
-
-- Called as `func cmd cur prev` (`$1` command name, `$2` word being completed,
-  `$3` the word before it), as bash.
-- Variables set for the call: `COMP_LINE` (whole line), `COMP_POINT` (cursor
-  byte offset), `COMP_CWORD` (index of the word being completed, from 0),
-  `COMP_WORDS` (**newline-separated** words — deviation: no arrays),
-  `COMP_TYPE` (`9` normal, `63` list on ambiguity), `COMP_KEY` (`9`).
-  They are unset again afterwards.
-- Result: the function sets `COMPREPLY` to a **newline-separated** string,
-  or `compgen … ` writes to stdout and the function runs
-  `COMPREPLY=$(compgen -W "$words" -- "$2")` — the idiom works unchanged
-  apart from the missing array syntax. An empty/unset `COMPREPLY` means no
-  candidates (then `-o default` applies).
-- If shish later grows arrays, `COMPREPLY`/`COMP_WORDS` become arrays and the
-  scalar forms stay accepted; note it here then.
-
-**Running shell code from the editor — the risky part** (each item is a
-test):
-
-- **Preserve state**: save and restore `$?`, `$_`, positional parameters,
-  `set -e/-u/-x` flags, `LINENO`, the current `PIPESTATUS`-equivalent, the
-  pending `fdstack`, and trap-in-progress; the function runs with stdout
-  and stdin on `/dev/null` and **stderr discarded** (bash lets stderr
-  through and messes up the line; we do not).
-- **Terminal**: the editor is in raw mode; the function must run with the
-  cooked attributes restored only if it wants to read (`read` in a
-  completion function is not supported: stdin is `/dev/null`).
-- **Runaway**: a function that loops forever hangs the prompt. ^C arrives as
-  the byte 3 (raw mode), so poll the input for it between evaluated
-  commands (a hook in `eval_list`, guarded by a `compl_running` flag), or
-  set an `alarm()` guard (default 2 s, `COMPLETION_TIMEOUT`); either aborts
-  the function and beeps.
-- **Re-entrancy**: a completion function invoked while another is running
-  (a `-F` calling `compgen` is fine; a TAB is not reachable) — assert with a
-  `compl_running` counter.
-- **`-C cmd`** runs an external program: needs `fork`; not available on WASI
-  (the spec registers, generation fails with a diagnostic once).
-- **Word list expansion** (`-W`): expanded when the candidates are generated,
-  not when registered (bash), so `$(…)` in a word list runs on every TAB:
-  documented, same trust level as `-F`. Data from the command line
-  (`COMP_WORDS`, `$2`) is never `eval`ed by the engine.
-- **Exit and errors**: an undefined `-F` function or a non-zero exit
-  status with no `COMPREPLY` gives no candidates silently; a diagnostic only
-  under `set -x`-style debug (`COMPLETION_DEBUG=1`).
-
-**Storage**: a singly linked list of `struct compspec` in `src/complete/`
-(`complete_spec_add/find/remove/print`), names lowercase-exact, strings
-`str_dup`ed; a subshell sees the parent's specs and changes made there do
-not leak (same treatment as functions, `exec_functions_save/restore`).
-
-**Loading completions lazily** (optional, later): `complete -D -F _loader`
-where `_loader` sources `$SHISH_COMPLETION_DIR/$1.sh` on the first TAB for
-command `$1` (bash-completion's model). Ships as an example under `doc/`,
-not compiled in.
+**LOCKED** (Roman, 2026-12-24): not to be implemented until Roman unlocks it by name. The plan, with its
+tasks (including Phase 0's split of `term_complete.c`), is in `doc/complete-plan.md`.
 
 ### Phase 6 — usability polish (each independent, any order)
 
