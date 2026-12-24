@@ -1,4 +1,7 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * premake4.lua, shish.pro removed. shish.sublime-project: build/ is left out of the folder listing.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/parse/parse_arith_unary.c: postfix "x++" and "x--" take the value just parsed as their operand
      (the node had none, so every use was an arithmetic syntax error).
    * src/parse/parse_simple_command.c: "echo (" followed by the end of input or a newline is a syntax error.

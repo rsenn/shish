@@ -24,6 +24,7 @@
         ".*",
         "*.cache",
         "third_party",
+        "build",
         "/home/roman/Sources/[!s][!h]*",
         "/home/roman/Sources/[^s][^h].*"
       ],
