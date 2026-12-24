@@ -7730,4 +7730,8 @@ if "$SHISH_SELF" -c 'type tar' 2>/dev/null | grep -q builtin; then
 fi
 rm -rf "$TT"
 
+## fixes/532: a chained pipeline stage expands "~" and "{a,b}" in its words
+assert_equal "a b" "$("$SHISH_SELF" -c 'echo {a,b} | cat')" "brace expansion in a chained stage"
+assert_equal "$HOME" "$("$SHISH_SELF" -c 'echo ~ | cat')" "tilde expansion in a chained stage"
+
 summary

@@ -1,4 +1,7 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/eval/eval_pipeline.c: a stage with "~" or "{a,b}" words is not chained, so they are expanded.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/term/term_vimode.c, term_read.c: vi mode g_, ge and gE; Ctrl-v inserts the next key literally.
 
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>

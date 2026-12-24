@@ -56,7 +56,7 @@ static int
 pipeline_word_literal(union node* arg, const char** s, size_t* n) {
   union node* w;
 
-  if(!arg || arg->id != N_ARG)
+  if(!arg || arg->id != N_ARG || expand_tilde_needed(arg) || expand_brace_needed(arg))
     return 0;
 
   w = arg->narg.list;
