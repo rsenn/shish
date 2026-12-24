@@ -1,4 +1,8 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/Makefile.in, text/Makefile.in: make distclean removes src/sh.o, src/shformat.o, src/libshell.a and
+     text/libtext.a.
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/fdtable/fdtable_open.c: a signal with a trap runs the trap and opens the redirection again, instead
      of failing it.
 

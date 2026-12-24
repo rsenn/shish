@@ -7769,4 +7769,7 @@ assert_equal "A C still" "$("$SHISH_SELF" -c 'f() { echo A; (f() { echo C; }; f)
 ## fixes/546: a trapped signal does not fail a blocking redirection; it needs a pty, so the
 ## case is in tests/term-interrupt.sh
 
+## fixes/547: autotools "make distclean" removes the objects and archives of src/ and text/; checked by
+## hand with an out-of-tree configure, not from this file
+
 summary

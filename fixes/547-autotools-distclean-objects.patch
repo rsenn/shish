@@ -1,0 +1,18 @@
+diff --git a/src/Makefile.in b/src/Makefile.in
+index b3dfa74f..bc07fe6b 100644
+--- a/src/Makefile.in
++++ b/src/Makefile.in
+@@ -94,3 +94,4 @@ INCLUDES += -I$(top_builddir) -I$(builddir)
+ # include build.mk (makefile helper) 
+ # ---------------------------------------------------------------------------
+ include $(top_builddir)/build.mk
++CLEANFILES += sh.o sh.d shformat.o shformat.d shparse.o shparse_*.o shparse*.d libshell.a
+diff --git a/text/Makefile.in b/text/Makefile.in
+index bf6d14ab..3a886e3e 100644
+--- a/text/Makefile.in
++++ b/text/Makefile.in
+@@ -62,3 +62,4 @@ DISTCLEANFILES       = Makefile $(DEPS)
+ # include build.mk (makefile helper)
+ # ---------------------------------------------------------------------------
+ include $(top_builddir)/build.mk
++CLEANFILES += libtext.a

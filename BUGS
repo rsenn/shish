@@ -22,11 +22,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
   file is status 1 (GNU: 2), and `tar --help` does not name --no-anchored, --no-recursion, --no-wildcards,
   --no-wildcards-match-slash or some of the omissions the test lists.
 
-- autotools-distclean-leaves-objects: out-of-tree `make distclean` keeps src/sh.o, src/shformat.o,
-  src/libshell.a and text/libtext.a, so a reconfigure with other switches reuses stale objects.
-      mkdir b && cd b && ../configure && make && make distclean && find . -name '*.[oa]'
-  Cause: those files are in no CLEANFILES. Solution tested. [T13]
-
 - autotools-parallel-make-race: `./configure && make -j8` fails in about 1 of 3 clean builds on
   src/libshell.a ("ar: bad value", ".libdep Error 1"). Cause unknown: the
   subdirectory recursion is serial, so two directories do not run `ar` at once. [T14, diagnosis]

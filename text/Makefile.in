@@ -62,3 +62,4 @@ DISTCLEANFILES       = Makefile $(DEPS)
 # include build.mk (makefile helper)
 # ---------------------------------------------------------------------------
 include $(top_builddir)/build.mk
+CLEANFILES += libtext.a
