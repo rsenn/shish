@@ -1,4 +1,8 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/parse/parse_unquoted.c: a word whose name part holds a '-' ("a-b=1") is a command name, not an assignment;
+     function names may still hold one.
+   * src/builtin/core/builtin_mkfifo.c: the builtin is "not supported" on WASI too (wasi-libc has no mkfifo()).
+   * tests/builtin-cut.sh: the stray "summary ;; esac" and the duplicated second copy of the tests are gone.
    * src/builtin/core/builtin_mkfifo.c: on WINDOWS_NATIVE the builtin reports "not supported" instead of calling the
      missing mkfifo(), so shish.exe links.
    * text/awk/awk_parse.c: a program with an END rule reads its input even when no rule uses it

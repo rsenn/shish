@@ -7658,4 +7658,13 @@ bg" "$("$SHISH_SELF" -c 'if false; then :; else if true; then sleep 1; echo bg; 
     "an if alone in an else block can run in the background"
 fi
 
+## fixes/517: "a-b=1" is a command name, not an assignment (a variable name has no '-')
+"$SHISH_SELF" -c 'a-b=1' 2>/dev/null
+assert_equal "127" "$?" "a word with a '-' before the '=' is not an assignment"
+assert_equal "x-y" "$("$SHISH_SELF" -c 'c=x-y; echo $c')" "a '-' in the value is still an assignment"
+assert_equal "fn" "$("$SHISH_SELF" -c 'a-b() { echo fn; }; a-b')" "a function name may still hold a '-'"
+
+## fixes/518 (the stray case end in tests/builtin-cut.sh) is the test file itself;
+## fixes/519 (mkfifo on WASI) only compiles there: a cfg-wasi build.
+
 summary

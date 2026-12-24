@@ -1,0 +1,11 @@
+diff --git a/src/builtin/core/builtin_mkfifo.c b/src/builtin/core/builtin_mkfifo.c
+index 8acbf1fb..7ff96da2 100644
+--- a/src/builtin/core/builtin_mkfifo.c
++++ b/src/builtin/core/builtin_mkfifo.c
+@@ -51,5 +51,5 @@ builtin_mkfifo(int argc, char* argv[]) {
+ 
+   while((f = argv[shell_optind++])) {
+-#if WINDOWS_NATIVE
++#if WINDOWS_NATIVE || defined(__wasi__) || defined(__wasm__)
+     builtin_errmsg(argv, f, "not supported on this system");
+     ret = 1;

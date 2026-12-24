@@ -50,7 +50,7 @@ builtin_mkfifo(int argc, char* argv[]) {
   }
 
   while((f = argv[shell_optind++])) {
-#if WINDOWS_NATIVE
+#if WINDOWS_NATIVE || defined(__wasi__) || defined(__wasm__)
     builtin_errmsg(argv, f, "not supported on this system");
     ret = 1;
 #else

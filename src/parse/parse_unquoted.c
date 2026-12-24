@@ -206,8 +206,9 @@ parse_unquoted(struct parser* p) {
       flags |= S_GLOB;
     }
 
+    /* "a-b=1": a function name may hold '-', a variable name may not */
     if(p->tok == T_NAME && p->sa.len && c == '=')
-      p->tok = T_ASSIGN;
+      p->tok = byte_chr(p->sa.s, p->sa.len, '-') < p->sa.len ? T_WORD : T_ASSIGN;
 
     if(p->tok == T_NAME && !parse_isfname(c, p->sa.len))
       p->tok = T_WORD;

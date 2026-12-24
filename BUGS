@@ -211,24 +211,6 @@
   ./shish -c 'echo ('; echo $?                   # 0, prints nothing
   ```
 
-- builtin-cut-test-has-stray-case-end: tests/builtin-cut.sh ends in "summary ;;" and "esac",
-  which is a syntax error after summary has already exited.
-
-  **Repro:** `bash -n tests/builtin-cut.sh`
-
-- wasi-mkfifo-does-not-compile: with BUILTIN_MKFIFO on, a WASI build fails in
-  builtin_mkfifo.c, "call to undeclared function 'mkfifo'".
-
-  **Repro:** `cmake -S . -B build/wasi -DBUILTIN_MKFIFO=ON && cmake --build build/wasi`
-
-- name-with-dash-is-an-assignment: "a-b=1" is accepted as an assignment with status 0; POSIX
-  names have no "-", so it is a command name (bash: "command not found", 127).
-
-  **Repro:**
-  ```sh
-  ./shish -c 'a-b=1; echo $?'                    # 0
-  ```
-
 - export-argument-is-field-split: the value of an assignment given to export is split at IFS.
   POSIX.1-2024 makes export a declaration utility: no splitting (bash: keeps "1 2").
 
