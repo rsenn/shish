@@ -39,42 +39,37 @@ not a target. Do not add `+=`, not even as an opt-in flag, unless that changes.
 
 Taken in this order; each ends with BUGS entry removed, `fixes/NN`, a `tests/fixed.sh` case, ChangeLog.
 
-1. DONE `BUGS: term-complete-quoted-word` - code in `src/term/term_complete.c`
-   (`term_complete_word`, `term_complete_put`) and pty tests in `tests/term-complete.sh` are done and
-   green; `fixes/429`, ChangeLog written.
-2. PARTLY DONE: `:548` (`fixes/430`) and `:430` are fixed; open is `BUGS:
+2. [ ] PARTLY DONE: `:548` (`fixes/430`) and `:430` are fixed; open is `BUGS:
    alias-substitution-in-command-substitution` (`:576`), which needs `$(...)` parsed when expanded.
-3. DONE `BUGS: unset-invalid-name-accepted` (`fixes/431`).
-4. NEW, not started: **web demo** (interactive shish on a page with xterm.js): section 22, "Web demo"; design in `doc/wasm.md`.
+4. [ ] NEW, not started: **web demo** (interactive shish on a page with xterm.js): section 22, "Web demo"; design in `doc/wasm.md`.
 
 ## Work queue (2026-12-24): libtool under shish
 
-1. DONE: the actual libtool blocker, an `if` at the start of an `else` block (`fixes/516`).
-2. SHELVED: `name+=word`, only if something really needs it (`doc/append-assign.md`).
-3. Found on the way: `name-with-dash-is-an-assignment` is fixed (`fixes/517`); not started: `BUGS:
+2. [ ] SHELVED: `name+=word`, only if something really needs it (`doc/append-assign.md`).
+3. [ ] Found on the way: `name-with-dash-is-an-assignment` is fixed (`fixes/517`); not started: `BUGS:
    export-argument-is-field-split`.
 
 ## Follow-ups of the parse-loop refactor (2026-12-24)
 
 Done: `parse_more()`/`parse_end()`, `source_file()`, `shutil_parse()` (`fixes/508-511`). Open, smallest first:
 
-1. `BUGS: unclosed-paren-after-word-is-not-a-syntax-error`; an unterminated `${` is accepted too (same family as
+1. [ ] `BUGS: unclosed-paren-after-word-is-not-a-syntax-error`; an unterminated `${` is accepted too (same family as
    `unterminated-quote-is-not-a-syntax-error`).
-2. Columns inside backquotes count from the opening backquote (`BUGS`).
-3. An interactive shell prints a substitution's syntax error and still runs the rest of the command (`$( )` and
+2. [ ] Columns inside backquotes count from the opening backquote (`BUGS`).
+3. [ ] An interactive shell prints a substitution's syntax error and still runs the rest of the command (`$( )` and
    backquotes alike).
-4. `CMakeLists.txt` turns LTO off for `shish-reactor` because of `setjmp`, which `src/` no longer calls; check the
+4. [ ] `CMakeLists.txt` turns LTO off for `shish-reactor` because of `setjmp`, which `src/` no longer calls; check the
    bundled libraries, then drop it. `doc/wasm.md` "Runtime requirement" says the same about the evaluator: check
    `shish.wasm` with `wasm-objdump` and correct it.
-5. Optional, not wanted so far: one formatter loop for `shformat` and `shutil_format_n`; one input selector
+5. [ ] Optional, not wanted so far: one formatter loop for `shformat` and `shutil_format_n`; one input selector
    (string, file, stdin) for `sh.c`, `shparse` and `shformat`.
 
 ## Follow-ups of `trap ... EXEC` and the `hash` map (implemented 2026-12-23)
 
-- `command`/`builtin` inner dispatch does not go through the `hash` map (only the command word does).
-- an in-process subshell's `hash A:T B:T` leaks out (the map is not snapshotted like functions).
+- [ ] `command`/`builtin` inner dispatch does not go through the `hash` map (only the command word does).
+- [ ] an in-process subshell's `hash A:T B:T` leaks out (the map is not snapshotted like functions).
 - no separate build switch: both live under `BUILTIN_TRAP` / `BUILTIN_HASH`.
-- the `EXEC` handler cannot see the command's type; add `$EXEC_TYPE` if the harness needs it.
+- [ ] the `EXEC` handler cannot see the command's type; add `$EXEC_TYPE` if the harness needs it.
 
 ## In design: file-access interception and virtual fds for the harness prompt (2026-12-23)
 
@@ -93,11 +88,7 @@ Survey (2026-12-23): opens are not centralised. `fdtable_open*` and `fd_open` se
 directly. A real hook needs every one of them moved behind one `sh_open()` first; that is the first stage.
 
 Plan (stages, each shippable):
-1. DONE 2026-12-23: `open_file(path, flags, mode)` (lib/open/open_file.c, hook `open_hook`); all in-process opens of a
-   user's file go through it; no behaviour change. Still direct: /dev/tty, /dev/null, /dev/urandom, trace log, `.`.
-2. DONE 2026-12-23: `trap 'handler' IO` (the handler filters by pattern itself, with `case`): allow/deny and the
-   queued events. The `intercept PATTERN [r|w|rw] FD` builtin comes with stage 3, where the fd matters.
-3. backends: real / sink / simulated, and the virtual fd with read/write/seek/close events. Written up in
+3. [ ] backends: real / sink / simulated, and the virtual fd with read/write/seek/close events. Written up in
    `doc/file-interception.md` (design, steps, tests, open questions).
 
 Open (ask before implementing):
@@ -109,19 +100,18 @@ are allowed at the prompt (done). Still open: order and removal of several patte
 Checked 2026-10-17 against `v0.10.0` (36 commits, 531 files); the procedure is the `release-management` skill.
 
 **Blockers (fix before tagging)**
-1. **Fixed 2026-10-17 (`fixes/408`): `-Os` was not applied** (the flag probes replaced `CMAKE_C_FLAGS_MINSIZEREL`): a
-   default `MinSizeRel` binary was 328744 bytes stripped; it is 192248 now (201512 at v0.10.0, which did not yet use the
-   `-fno-*-tables`/`--gc-sections` set). Still to do: `README.md` and the site say "197 KB" and "184 KB of WebAssembly":
-   re-measure every figure for the release (`grep -rn '197 KB'`), do not copy it; and run the full `ctest` on a
-   `MinSizeRel` build, since the new flags (`-fno-jump-tables`, `-fmerge-all-constants`, `-Wl,-z,norelro`) were never in a release.
-2. **Windows:** `shish.exe` links since `fixes/409` and runs under wine (`WINEPATH=/usr/x86_64-w64-mingw32/lib`;
+1. **Re-measure the published size figures** (`-Os` itself is fixed, `fixes/408`): `README.md` and the site say
+   "197 KB" and "184 KB of WebAssembly" (`grep -rn '197 KB'`), do not copy them, and run the full `ctest` on a
+   `MinSizeRel` build, since the flags (`-fno-jump-tables`, `-fmerge-all-constants`, `-Wl,-z,norelro`) were never in
+   a release.
+2. [ ] **Windows:** `shish.exe` links since `fixes/409` and runs under wine (`WINEPATH=/usr/x86_64-w64-mingw32/lib`;
    `echo`, `$((...))`, the wide `glob()` on `/usr/*`). 0.10 shipped no Windows artifact (no toolchain); one is possible
    now. Still untested: the `;`-separated `PATH` and the `lib/path` changes, and the test suite on wine
    (the whole-tree mingw `cmake --build` builds `date_test` now).
-3. **Version and notes:** `PACKAGE_VERSION 0.10` (`CMakeLists.txt:8`), `AC_INIT` (`configure.ac:8`), a `ChangeLog` entry.
+3. [ ] **Version and notes:** `PACKAGE_VERSION 0.10` (`CMakeLists.txt:8`), `AC_INIT` (`configure.ac:8`), a `ChangeLog` entry.
    The working tree is dirty (uncommitted `src/filter/filter_*.c` and untracked build litter): commit first, because
    `sync.sh` publishes the working tree.
-4. **Builds that only ever worked at 0.10:** musl (a missing `#include` shows only there), the `nocompress` flavour,
+4. [ ] **Builds that only ever worked at 0.10:** musl (a missing `#include` shows only there), the `nocompress` flavour,
    Emscripten and WASI (the `HAVE_GLOB` probe passes in both, so the unconditional `glob()` call is fine there). Run
    `sh tests/builtin-matrix.sh` once in full (section 5: never done).
 
@@ -185,7 +175,7 @@ the named files, update the table above, remove the closed `BUGS` entry, add `fi
 ### Phase 3 [Stage 2: builtins/utilities]
 
 1. `alias` (63/65) - the 2 left are in `BUGS: alias-substitution-remaining-cases`.
-2. **`set`** - `-b` is accepted and shown in `$-` but has no effect (`BUGS: set-notify-no-effect`);
+2. [ ] **`set`** - `-b` is accepted and shown in `$-` but has no effect (`BUGS: set-notify-no-effect`);
    `-v` echoes every line read, also from `.` and eval (`fixes/400`); `nolog`, `vi` are accepted
    but do nothing (`BUGS: set-o-nolog-vi-has-no-effect`, `set-histexpand-unimplemented`); `ignoreeof` works (`fixes/397`).
 
@@ -193,14 +183,13 @@ the named files, update the table above, remove the closed `BUGS` entry, add `fi
 
 ### Phase 4/5 [Stage 1: language] - what is left
 
-2. `input-p` (10/11) - the shell reads ahead inside a command substitution (`BUGS: input-not-read-line-wise`).
-3. `simple-p:172` and `option-p:121` fail on purpose (`BUGS: posix-suite-intentional-deviations`).
+1. `input-p` (10/11) and `simple-p:172`/`option-p:121`: see `BUGS` (the latter two fail on purpose).
 
 ---
 
 ### Phase 6 [Stage 1+2] - what is not being measured at all
 
-1. **The `%REQUIRETTY%` files** (44: the `sigttin`/`sigttou`/`sigtstp`/`sigstop` `*3-p`/`*7-p`/`*8-p`
+1. [ ] **The `%REQUIRETTY%` files** (44: the `sigttin`/`sigttou`/`sigtstp`/`sigstop` `*3-p`/`*7-p`/`*8-p`
    combos, `kill4-p`, `bg-p`/`fg-p`/`job-p`, `testtty-p`, `wait-p`) need a real controlling terminal.
    `-DDO_PTY_TESTS=ON` runs them under `tests/pty-run.c` (a single-file POSIX-`pty` wrapper):
    **10/44 pass**, 34 fail. Some are ordinary conformance gaps (`sigcont3-p`'s 3 output
@@ -212,28 +201,21 @@ the named files, update the table above, remove the closed `BUGS` entry, add `fi
    a POSIX mode; `BUGS: yash-suite-other-hangs`); `arith-y` finishes in ~5s.
 3. `grouping-p.tst:34` is flaky (2 of 12 runs): a race between a subshell's background writer and
    the FIFO read after it (`BUGS: grouping-p-tst-flaky`).
-4. The harness leaves `tests/posix/tmp.NNNNN/` behind on every hard failure. Clean them up and
+4. [ ] The harness leaves `tests/posix/tmp.NNNNN/` behind on every hard failure. Clean them up and
    make the harness remove its own.
-5. `tests/fixed.sh` on a default build and with every builtin: the optional-builtin assertions are skipped by
+5. [ ] `tests/fixed.sh` on a default build and with every builtin: the optional-builtin assertions are skipped by
    `have NAME` now (`fixes/390`; default build 3 failures, all builtins 5). Still open:
    `BUGS: fixed-sh-remaining-failures-after-sigchld-fix`, `fixed-sh-fails-under-non-mmap-build`.
 
 ---
 
-### Next: the rest of `BUGS`; `fc` (`fixes/422`), `ls -C`/`-x` (`fixes/396`) and the `ls -l` column widths (`fixes/416`) are done
-
-**Next in line**, in the order they were weighed (see `BUGS` for the repro of each):
-the rest of `BUGS` by repro.
-
----
-
 ## 2. Findings that need a design decision (not fixed, see `BUGS`)
 
-- **`sed N` on the last line** discards the pattern space (POSIX; `tests/builtin-sed.sh` pins it), GNU prints it
+- [ ] **`sed N` on the last line** discards the pattern space (POSIX; `tests/builtin-sed.sh` pins it), GNU prints it
   unless `POSIXLY_CORRECT`. `sed N file` on an odd line count therefore differs. Missing GNU sed features found by
   comparing against GNU: `-s`, `-z`, `--posix`, `-u`, `R`, `F`, `e`.
 
-- **Filter builtins against GNU** (differential run, 2026-10): still different are `cat -n` (spaces; GNU uses a
+- [ ] **Filter builtins against GNU** (differential run, 2026-10): still different are `cat -n` (spaces; GNU uses a
   tab; `tests/builtin-cat.sh` pins the spaces), `cut --complement`, `grep -b`, `sed -s`, and `grep -w`
   does not retry a shorter match at the same start as GNU does. `sort` orders by bytes (C locale), GNU by the
   locale's collation. Long options exist (`shell_getopt_long`, `doc/getopt-long.md`); `cut` has no `--complement`
@@ -248,12 +230,11 @@ the rest of `BUGS` by repro.
 - `input-p:89`: `x=$(alias false=:\nfalse)` needs `$(...)` parsed line by line while it runs; shish (like
   dash, which also gives status 1) parses the whole substitution first, so the alias is not seen.
 
-- `while-y.tst` hang: `while echo x; do done` (empty body) is accepted and loops forever; that is the
+- [ ] `while-y.tst` hang: `while echo x; do done` (empty body) is accepted and loops forever; that is the
   case under `posix="true"` in the suite, where a syntax error is expected. `parse_loop()` takes an
   empty `compound_list` on purpose (the non-POSIX cases `while do break; done` and `while ...;do done`
   pass), and shish has no POSIX mode to switch it. Fixing the hang means adding that mode (or
   rejecting empty lists for `sh`/`set -o posix`); the suite also checks yash's exact messages.
-
 
 ---
 
@@ -276,7 +257,7 @@ Triaged (no longer in `BUGS`):
    purpose; run `ctest` with `ASAN_OPTIONS=detect_leaks=0`. Real leaks found by the same run are fixed
    (`read`'s line buffer, `case` word/pattern across `break`/`continue`/`return`).
 2. `buffer_op_proto` is matched exactly by the library wrappers; the two stragglers in `lib/buffer/` are fixed.
-3. **section 6 below**: the repeated per-scope saves are a corruption risk whenever a new
+3. [ ] **section 6 below**: the repeated per-scope saves are a corruption risk whenever a new
    in-process scope is added.
 
 ---
@@ -309,6 +290,8 @@ set plus one extra and checks that `shish -c 'type NAME'` works) and the ASan/UB
 
 ## 6. One helper for an in-process scope's saves
 
+- [ ] One helper for the saves of an in-process scope (below).
+
 `(...)` (`eval_subshell()`) and `$(...)` (`expand_command()`) run in this process, and
 each repeats the same saves around its body: `fdstack_push`, `fd_state_save`/`restore`
 (which also journals fds owned outside the scope), `vartab_push`, `sh_push`,
@@ -328,6 +311,8 @@ trap runs afterwards. The two cannot be told apart without separate processes.
 ---
 
 ## 7. Evaluator trace (`SHISH_TRACE`): what is left
+
+- [ ] `SHISH_TRACE` leftovers (below).
 
 The trace layer is complete (`doc/debug-output.md`, `CLAUDE.md` "Debugging with TRACE()").
 
@@ -351,9 +336,9 @@ Both are `EXTRA_BUILTINS` (off by default) on the shared engines `text/sed/`, `t
 `tests/builtin-awk.sh`. Checked against the build on 2026-10-06; everything not listed here works
 (`0,/re/`, `first~step`, `q`/`Q` exit codes, `z`, `M` and `I` flags, `y` escapes, `l N`, `T`).
 
-- **`sed`:** `-i`, `-s`, `-z`, `addr,+N` (reports "invalid address"), `e F W R`, and `--posix`, `-u`
+- [ ] **`sed`:** `-i`, `-s`, `-z`, `addr,+N` (reports "invalid address"), `e F W R`, and `--posix`, `-u`
   (`--expression=`, `--quiet`, `--silent`, `--file=` work, `doc/getopt-long.md`). `N` on the last line discards the pattern space on purpose (POSIX; `tests/builtin-sed.sh` pins it).
-- **`awk`:**
+- [ ] **`awk`:**
   - `END{print NR}` with no main rule does not read the input; `$0`/`NF`/`NR` are lost in `END`.
   - `RS=""` (paragraph mode) and a regex `RS` are not implemented (`RS` is one byte).
   - an empty line with a regex `FS` (`FS="a|b"`) gives `NF=1`, must be 0; the `"\x41"` string escape is missing.
@@ -377,20 +362,20 @@ file system).
 
 Open:
 
-- `-T`/`-t`; the `SHISH_CPMV_FORCE_COPY` test hook; messages in GNU wording (`target 'x': No such file...`
+- [ ] `-T`/`-t`; the `SHISH_CPMV_FORCE_COPY` test hook; messages in GNU wording (`target 'x': No such file...`
   instead of `cp: x: not a directory`).
-- **Interrupting a copy:** an interactive shell ignores `SIGINT`, so a running `cp` of a large file
+- [ ] **Interrupting a copy:** an interactive shell ignores `SIGINT`, so a running `cp` of a large file
   cannot be interrupted; poll for it. Also `ENOSPC` handling and a 4 GiB sparse-file check (skip
   when the file system lacks holes), then the optional `copy_file_range()` fast path if the measured
   copy speed matters; hole preservation.
-- **Portability pass:** WASI (Node harness), `cfg-mingw64` (`WINDOWS_NATIVE` rename/attributes; the
+- [ ] **Portability pass:** WASI (Node harness), `cfg-mingw64` (`WINDOWS_NATIVE` rename/attributes; the
   mingw sysroot headers are not installed here, so it is only guarded with `CPMV_NOUNIX`, never
   compiled), musl/diet builds.
-- **Size:** measure the pair against two separate entry points (`-DBUILTIN_CP=ON -DBUILTIN_MV=ON`,
+- [ ] **Size:** measure the pair against two separate entry points (`-DBUILTIN_CP=ON -DBUILTIN_MV=ON`,
   `strip`, `stat -c%s`) and keep the smaller layout.
-- Documentation: `doc/builtins.md` entries, short `help_cp`/`help_mv` (section 15.2 counts help bytes),
+- [ ] Documentation: `doc/builtins.md` entries, short `help_cp`/`help_mv` (section 15.2 counts help bytes),
   README builtin list.
-- `ln` used to unlink an existing destination: `cp`/`mv` must not do that either (only with `-f`).
+- [ ] `ln` used to unlink an existing destination: `cp`/`mv` must not do that either (only with `-f`).
 
 ---
 
@@ -403,12 +388,12 @@ patterns with back-references. `expr :`, `grep`, `sed` and `awk` run on it; test
 
 Open:
 
-- **Lazy DFA** behind the same entry points (`dfa_test/prefix/search/submatch`) as a pure speed
+- [ ] **Lazy DFA** behind the same entry points (`dfa_test/prefix/search/submatch`) as a pure speed
   mode; not built (so `cbmap`/`hashmap` has no consumer for interning states). Only if a measured
   need appears. It needs a dev-only differential test (random patterns/subjects: DFA vs backtracker
   vs libc `regcomp`, including `(a*)*b`, `(a|aa)*b`, empty loops, 200 000-character subjects) and
   a test that forces the cache flush with a tiny limit.
-- **More consumers**, only if wanted: `csplit` (BRE context lines), `ed`, `more` (`/re`), `pax -s`,
+- [ ] **More consumers**, only if wanted: `csplit` (BRE context lines), `ed`, `more` (`/re`), `pax -s`,
   `find -regex`. Not useful: `case`, `${x#pat}`, globbing (`path_fnmatch` is iterative and adequate).
 - **Risks that still apply:**
   - backrefs make matching NP-hard: keep them off the NFA path and accept the exponential worst case;
@@ -470,7 +455,7 @@ and the script-named-`cat` case for the `sargv[0]` fix.
 the API and the safety rules are in `doc/directory-walk.md`; what each migration did is in `git log` and
 `fixes/410`, `fixes/411`. Everything below is not done.
 
-1. **New clients, written on `lib/walk` from the start** (they are in sections 23-25 as well; the walker is no longer
+1. [ ] **New clients, written on `lib/walk` from the start** (they are in sections 23-25 as well; the walker is no longer
    a reason to wait):
    - `du`: `-a -s -k -x -H -L`; `-x` is `WALK_XDEV`, sizes come from `walk_stat()`, a hard link is counted once
      (a set of `(st_dev, st_ino)` for `st_nlink > 1`, one array sorted once).
@@ -481,38 +466,38 @@ the API and the safety rules are in `doc/directory-walk.md`; what each migration
      separate from `ls`'s `getpwuid_r()`.
    - later: `hardlink` and `switch_root` (util-linux list), `install -d`.
    Each ships with a test that runs in a `mktemp -d` and checks what a link points at survived (as `tests/builtin-rm.sh`).
-2. **Pathname expansion on `dirlist`.** Replace libc's `glob()` (and `lib/unix/glob.c` on Windows) by `lib/glob`: one
+2. [ ] **Pathname expansion on `dirlist`.** Replace libc's `glob()` (and `lib/unix/glob.c` on Windows) by `lib/glob`: one
    `dirlist_read()` per path component (`DIRLIST_NOHIDDEN` unless the component's pattern starts with a dot) matched with
    `path_fnmatch`, results sorted. This is item 1 of the glob plan in section 15 (measured sizes there); write it on
    `dirlist` and `arena`, not on `opendir`.
-3. **Close the check-to-open race in `lib/walk` and `lib/dirlist`.** A directory is `lstat`ed right before it is read, but
+3. [ ] **Close the check-to-open race in `lib/walk` and `lib/dirlist`.** A directory is `lstat`ed right before it is read, but
    it can still be swapped for a symlink between that and `opendir()`. Use `openat(O_NOFOLLOW | O_DIRECTORY)` plus
    `fdopendir()`/`getdents`, and `unlinkat()`/`fstatat()` relative to the directory descriptor, behind one `#ifdef` in
    `lib/walk` (expose `e->dirfd` and `e->name`, so no client changes except `rm`, which switches to `unlinkat`). This also
    removes the path-length limit of deep trees and makes every syscall O(1) in the depth. Test: a helper process that
    replaces a directory with a symlink while `rm -r` walks.
-4. **`lib/walk` on Windows.** Today it only compiles (`stat` for `lstat`, no cycle check) and `walk_test` is skipped.
+4. [ ] **`lib/walk` on Windows.** Today it only compiles (`stat` for `lstat`, no cycle check) and `walk_test` is skipped.
    Needs: `lstat` that sees reparse points (junction and symlink are `DL_LNK`, not entered), `WALK_LOGICAL` loop check by
    volume serial plus file index, `\\?\` paths beyond `MAX_PATH` in `dirlist` (not handled yet), `unlink`/`rmdir` of
    read-only entries in `rm`, and the unit test running under wine. Check `rm`, `chmod -R`, `cp -R`, `find`, `ls` under
    wine afterwards (only `shish.exe -c` and `ls` of a missing path have been run there).
-6. **`cp -R` stats what the walker already knows.** The walker moved `cp -R` from 207622 to 207781 bytes because files still go
+6. [ ] **`cp -R` stats what the walker already knows.** The walker moved `cp -R` from 207622 to 207781 bytes because files still go
    through `cpmv_one()`, which `lstat`s again. Split `cpmv_one()` into the stat part and `cpmv_node(o, src, dst, st)`, and give
    the walker's cached stat (`walk_stat()`) to it: one syscall less per file and the size back below the old figure.
-7. **`rm --one-file-system`** (`WALK_XDEV` exists; the message for the skipped mount point as in GNU `rm`), and the same
+7. [ ] **`rm --one-file-system`** (`WALK_XDEV` exists; the message for the skipped mount point as in GNU `rm`), and the same
    for `cp -x` if wanted. `find -fstype` needs a mount table and is not part of this.
-8. **Run the conformance suites in a sandbox.** `tests/run-tst.sh` changes into `tests/posix` (or `tests/yash`) and the harness
+8. [ ] **Run the conformance suites in a sandbox.** `tests/run-tst.sh` changes into `tests/posix` (or `tests/yash`) and the harness
    makes its temporary directories there, with the developer's `HOME` and a real working directory. A test of `rm` once
    removed files outside its directory because an earlier `rm` followed symlinks. Make the wrapper create a private directory
    outside the repository, set `HOME` and `TMPDIR` to it, absolutize the testee and the test file, and run from there.
    Until then run `ctest` only with `-DDO_CONFORMANCE_TESTS=OFF` after changing `rm`, `mv`, `find` or `chmod`.
-9. **c-utils.** The `c-utils` session was asked (2026-11-04) to copy `arena`, `dirlist` and `walk` into `../c-utils/lib/` and move
+9. [ ] **c-utils.** The `c-utils` session was asked (2026-11-04) to copy `arena`, `dirlist` and `walk` into `../c-utils/lib/` and move
    its callers: first the flat ones (`pkgcfg.c`, `pathtool.c`, `compiler-wrapper.c`, `path_find.c`, `glob.c`,
    `directory_iterator.hpp`), then the `rdir` users (`logserial.c`, `genmakefile/{cmake,project,sources}.c`,
    `test_rdir.c`, `ls-R.cpp`), then `src/dirlist/list-r.c` (blocked on item 4 for its Windows code). Check what it adopted,
    keep its copies identical to ours (re-sync after every change here), and take its call sites that the API cannot express:
    decide each on its merits, the API was cut for the shish walkers.
-10. **The editor (`mote`)** vendors `dirlist` (path completion in the palette, project tree) and `walk` (fuzzy finder: skip
+10. [ ] **The editor (`mote`)** vendors `dirlist` (path completion in the palette, project tree) and `walk` (fuzzy finder: skip
     `.git` with `WALK_PRE` + `walk_skip()`, no `stat`) with `extract-c -J`. A `WALK_NOHIDDEN`/`WALK_SORT` flag was left out of
     `walk` because no shish client needs it; add it when the finder does. Windows support depends on item 4.
 
@@ -530,41 +515,41 @@ It does not fit objects freed one by one in any order (history ring, job table, 
 
 **stralloc and arena** (prerequisite for most items below). `stralloc` touches the allocator in exactly three places:
 `stralloc_ready` (`alloc`/`alloc_re`), `stralloc_trunc` (`alloc_re`) and `stralloc_free` (`alloc_free`). Two steps:
-1. **Freeze, no change to `stralloc`.** `stralloc_free()` already skips a buffer with `a == 0` ("not owned") and
+1. [ ] **Freeze, no change to `stralloc`.** `stralloc_free()` already skips a buffer with `a == 0` ("not owned") and
    `stralloc_ready()` already copies such a buffer out to the heap before growing it. So
    `{ .s = arena_strndup(ar, sa.s, sa.len), .len = sa.len, .a = 0 }` is a valid read-only stralloc today. One helper,
    `stralloc_freeze(arena*, stralloc*)`, builds it and frees the heap buffer. Fix first: `stralloc_trunc` calls
    `alloc_re` on any `s`, so it must copy out when `a == 0`.
-2. **Grow inside an arena, only if step 1 is not enough.** A scratch stralloc that lives in an arena needs the arena
+2. [ ] **Grow inside an arena, only if step 1 is not enough.** A scratch stralloc that lives in an arena needs the arena
    pointer, so a new trailing member `arena* ar` (NULL = heap, so `{0}` and `stralloc_init` stay valid): `ready`
    tries `arena_grow` (works when it is the newest allocation), else `arena_alloc` + copy and leaves a hole;
    `free` becomes a no-op. Costs 8 bytes per stralloc and one branch in three functions. Measure the holes before
    committing to it: scratch strings that are built and frozen at once never leave one.
 
 **Candidates**
-1. **`expand_brace.c` / glob** (trivial): **glob part done** (`wordlist_glob` copies the matches into the field
+1. [ ] **`expand_brace.c` / glob** (trivial): **glob part done** (`wordlist_glob` copies the matches into the field
    list's arena and calls `globfree` at once; `expand_glob.c` is gone). `expand_brace.c` still `alloc`s its copies of
    a word; it works on a private tree copy and stays until brace and tilde expansion are read-only (section 18, order step 1).
-2. **`eval_simple_command.c`, `eval_pipeline.c`, `exec_program.c`** (easy): **`eval_simple_command` done** (argv is
+2. [ ] **`eval_simple_command.c`, `eval_pipeline.c`, `exec_program.c`** (easy): **`eval_simple_command` done** (argv is
    `wordlist_argv`, one `arena_tell`/`arena_rewind` per command in `expand_arena`, no `alloca`). Left: the
    `envp`/`sargv` vectors in `exec_program.c` and `eval_pipeline.c` (`alloca` or `alloc` per command, `HAVE_ALLOCA`
    split); `var_count(V_EXPORT)` there is an O(n) walk (section 27).
-3. **`source_alias.c`** (easy): `alias_frame`, `alias_popped` and the alias copies are pushed and popped in LIFO
+3. [ ] **`source_alias.c`** (easy): `alias_frame`, `alias_popped` and the alias copies are pushed and popped in LIFO
    order while a line is parsed. `arena_tell` at push, `arena_rewind` at pop. Check `alias_popped` outliving a frame.
-4. **`redir_*.c`, `eval_case.c`, `eval_command.c` heredoc** (easy): local `stralloc`s (`sa`, `delim`, `word`,
+4. [ ] **`redir_*.c`, `eval_case.c`, `eval_command.c` heredoc** (easy): local `stralloc`s (`sa`, `delim`, `word`,
    `pattern`, `heredoc`) built per command and freed at the end; with step 1 they become one rewind. Low value alone.
-5. **`prompt_expand.c`, `sh_loop.c` `cmd`** (easy): one buffer per prompt or per input line; keep as `stralloc`
+5. [ ] **`prompt_expand.c`, `sh_loop.c` `cmd`** (easy): one buffer per prompt or per input line; keep as `stralloc`
    (single long-lived buffer is what `stralloc` is for). Not a candidate; listed so nobody tries.
-6. **`sh_setargs.c`, positional parameters** (medium): `args->v[i] = str_dup(...)` plus the vector, replaced on
+6. [ ] **`sh_setargs.c`, positional parameters** (medium): `args->v[i] = str_dup(...)` plus the vector, replaced on
    every `set --`, function call and `shift`. A per-frame arena makes `sh_push`/`sh_pop` a `tell`/`rewind` pair
    and removes the free loop; needs `shift` to drop the first word without freeing it (arena just keeps it).
-7. **`exec_search.c` snapshot, `exec_hash.c` path cache** (medium): the node snapshot (`snap->nodes`) lives for
+7. [ ] **`exec_search.c` snapshot, `exec_hash.c` path cache** (medium): the node snapshot (`snap->nodes`) lives for
    one lookup (arena fits); the hash entries (`exec_create.c`) are removed one by one by `hash -r`/`PATH` change,
    so they stay on the heap unless `hash -r` is the only way out (then one arena reset).
-8. **`parse/` token and word buffers** (medium): each token is a `stralloc` then copied into a node. If the tree
+8. [ ] **`parse/` token and word buffers** (medium): each token is a `stralloc` then copied into a node. If the tree
    arena (section 18) exists, the parser allocates the node and the string straight into it and the temporary
    `stralloc`s shrink to one reusable scratch. Do not start before section 18.
-9. **`eval_function.c` function bodies** (medium, part of section 18): `nfunc.name = str_dup(...)` plus `tree_copy`
+9. [ ] **`eval_function.c` function bodies** (medium, part of section 18): `nfunc.name = str_dup(...)` plus `tree_copy`
     into a dedicated arena per function; redefinition frees the arena instead of calling `tree_free`.
 10. **`var/` and `vartab/`** (hard, probably never): variables are set, unset and exported in any order and
     `var_export` hands pointers to the environment. Only the *value* of a `local` could live in a function-frame
@@ -584,23 +569,25 @@ section 18 measurement drop. A step that grows the binary without lowering those
 
 Details, inventories and the graded scenarios are in `doc/optional-subsystems.md`. Short form:
 
-- **alias:** scenario 1 is done (one `struct alias_scan`, a heap list instead of the 8-entry table, `#if BUILTIN_ALIAS`
+- [ ] **alias:** scenario 1 is done (one `struct alias_scan`, a heap list instead of the 8-entry table, `#if BUILTIN_ALIAS`
   at the choke points). **Scenario 3 is open:** module `src/alias/` + `src/alias.h`, one function per file,
   `builtin_alias.c` keeps only `alias`/`unalias` (no `builtin_alias.h`; `history.h` + `src/history/` is the precedent).
-- **history:** H1 is DONE (stub header, `needs` entries drop `src/history/` and `term_search.c`). H2 (a read
+- [ ] **history:** H1 is DONE (stub header, `needs` entries drop `src/history/` and `term_search.c`). H2 (a read
   interface for the editor, with `fc`) is open; `-H`/`histexpand` stays an ignored flag.
-- **job control:** the biggest. `src/job/` is also the shell's process table (every external command, pipeline
+- [ ] **job control:** the biggest. `src/job/` is also the shell's process table (every external command, pipeline
   member and `&` goes through it). J1 make interactive job control optional (`JOB_CONTROL` macro,
   `sh_monitor()` constant), J2 split `src/job/` into `src/proc/` (process table) and `src/job/` (jobs/fg/bg,
   terminal, banners), J3 a plain POSIX `proc` implementation when nothing needs the table.
-- **Other dead code** (`doc/optional-subsystems.md`, "Other code that is useless when its builtin is off"):
+- [ ] **Other dead code** (`doc/optional-subsystems.md`, "Other code that is useless when its builtin is off"):
   builtin-only helpers in `src/` (list A there) are still open. `src/filter/` is part of the evaluator and stays.
-- **Decisions to take first** (the document's "Open questions"): `set -m` when job control is compiled out;
+- [ ] **Decisions to take first** (the document's "Open questions"): `set -m` when job control is compiled out;
   whether `wait` may be off; `-H`/`histexpand`.
 
 ---
 
 ## 15. Make the binary smaller (musl and dietlibc are the targets)
+
+- [ ] Size work: 15.1 opt-in flags, 15.2 help text, 15.3 internal `glob`, 15.6 `.bss` (below).
 
 The pitch on the site and in `README.md` is "197 KB stripped". Every number is `stat -c%s` on a **stripped**
 `MinSizeRel` binary, glibc dynamic, default builtins, x86_64.
@@ -845,7 +832,6 @@ Design decisions already worked out (full reasoning in git history —
   touches every tree-walking call site for a benefit unlikely to matter
   next to lexing/parsing cost.
 
-
 ### Leverage and size of the migration (measured 2026-10-07, not implemented)
 
 Measured by parsing `tests/fixed.sh` (6415 lines) with `shformat` (tree kept) and `shish -n` (parse, then `tree_free`),
@@ -880,15 +866,15 @@ has to survive as a deferred `arena_free`; nested `eval`/`source` need strictly 
 needs the rewind that the wordlist port added for `expand_arena` (`eval_jump`, `eval_return`, `eval_exit`).
 
 **Order, cheapest and most certain first:**
-1. **Per-execution tree copies into `expand_arena`.** `expand_args`, `expand_vars`, `expand_param`, `eval_case` and
+1. [ ] **Per-execution tree copies into `expand_arena`.** `expand_args`, `expand_vars`, `expand_param`, `eval_case` and
    `redir_eval` copy a subtree and free it on every execution of a command containing `~` or `{a,b}`. An arena-aware
    `tree_copy` (copy into `expand_arena`, no free; the rewind per command already exists) removes about 8 sites of
    malloc and free per execution, a cost that grows with the loop count, unlike parse cost.
    The same step makes tilde and brace expansion read-only (expand the word once per alternative with chunk k
    replaced), after which `tree_copy()` is only used for function and trap bodies.
-2. **`parse_unquoted`/`parse_word`: copy runs, not characters** (separate from the arena): the 472000 `stralloc_catc`
+2. [ ] **`parse_unquoted`/`parse_word`: copy runs, not characters** (separate from the arena): the 472000 `stralloc_catc`
    calls are about 10% of the parse, probably as many instructions as the whole arena saves.
-3. **The parse-tree arena itself,** for the memory halving, only if the lines and size savings above still look
+3. [ ] **The parse-tree arena itself,** for the memory halving, only if the lines and size savings above still look
    worthwhile after 1 and 2; one arena per parse scope as described above.
 
 ### `stralloc` slack in the tree and elsewhere, and `strview` (measured 2026-10-07, not implemented)
@@ -974,12 +960,12 @@ State (checked 2026-12-22):
 
 Steps, in order:
 
-1. `sed_step`: one input line per call (`text/sed` needs a resumable run).
-2. Let `eval_pipeline_sequential()` chain the steppable prefix and the last stage.
-3. Chain words with expansions: expand in pipeline order, decline on `$( )` and side effects.
-4. `awk` and `tee` as streaming filters; `filter_eager` (below) for finite producers.
-5. Poll Ctrl-C in the step loop, so an endless chain can be stopped.
-6. Open: compound commands, functions and external commands as stages. The evaluator recurses on
+1. [ ] `sed_step`: one input line per call (`text/sed` needs a resumable run).
+2. [ ] Let `eval_pipeline_sequential()` chain the steppable prefix and the last stage.
+3. [ ] Chain words with expansions: expand in pipeline order, decline on `$( )` and side effects.
+4. [ ] `awk` and `tee` as streaming filters; `filter_eager` (below) for finite producers.
+5. [ ] Poll Ctrl-C in the step loop, so an endless chain can be stopped.
+6. [ ] Open: compound commands, functions and external commands as stages. The evaluator recurses on
    the C stack, so suspending a stage needs a resumable evaluator or one stack per stage
    (wasm has neither without asyncify). Until then they stay buffered without fork().
 
@@ -1042,18 +1028,18 @@ Forks counted with strace, static build with all builtins (2026-12-22):
 
 Without a fork (order of work, each keeps the fork path as the fallback until it is complete):
 
-1. Exec the tail command of `-c`, a script and a forked stage when no trap, job or redirection
+1. [ ] Exec the tail command of `-c`, a script and a forked stage when no trap, job or redirection
    scope needs the shell afterwards.
-2. External last stage: start it, then let the shell pump the chain itself and wait.
-3. Every builtin a filter: `echo`/`printf` and finite producers eager, `sed`, `awk`, `tee` stepping.
-4. Chain words with expansions, redirections and assignments per stage.
-5. Cooperative tasks: a stage that is a compound command, a function or a non-filter builtin runs
+2. [ ] External last stage: start it, then let the shell pump the chain itself and wait.
+3. [ ] Every builtin a filter: `echo`/`printf` and finite producers eager, `sed`, `awk`, `tee` stepping.
+4. [ ] Chain words with expansions, redirections and assignments per stage.
+5. [ ] Cooperative tasks: a stage that is a compound command, a function or a non-filter builtin runs
    as its own task, switched when a pipe buffer is empty or full. This needs a resumable
    evaluator (explicit frame stack, no recursion in C) so it also works in wasm; a stack per task
    would only work natively. The largest item: design it first, it covers 6 and 7 too.
-6. External command in the middle of a chain: fork only the program; the scheduler moves the data
+6. [ ] External command in the middle of a chain: fork only the program; the scheduler moves the data
    between it and the in-process stages.
-7. "&" of any shell command (builtin, function, compound command, pipeline of them): a task and a
+7. [ ] "&" of any shell command (builtin, function, compound command, pipeline of them): a task and a
    "%N" job, run while the shell waits or reads input. "$!" is "%N"; `wait`, `fg`, `bg`, `jobs`,
    `kill` work on it (see "A task's %N" above). An external program stays a process with a real
    PID; a job that execs or must outlive the shell forks.
@@ -1094,6 +1080,14 @@ returning NULL, nothing printed) for anything that changes shell state, which is
 ---
 
 ## 20. Tab-completion: context-aware, and extensible through `complete`
+
+- [ ] Phase 1: all reserved words at command position.
+- [ ] Phase 0: refactor `term_complete.c` and add a test switch.
+- [ ] Phase 2 rest: quote/escape-aware listing and insertion rules.
+- [ ] Phase 3: context and sources (`$PATH` executables).
+- [ ] Phase 4: valid reserved words across lines.
+- [ ] Phase 5: `complete`/`compgen`/`compopt`.
+- [ ] Phase 6-7: polish, exactness through the parser (optional).
 
 **Not started beyond the first slice; this section is the plan.** (The
 file is `src/term/term_complete.c`; there is no
@@ -1544,23 +1538,23 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
 
 **Missing, roughly by how often they are used at a shell prompt**
 
-- **Undo and repeat:** `u`, `U`, `.` (repeat last change), `Ctrl-R`-style redo (`Ctrl-r` is the history search).
-- **History:** `G` / `[n]G` (go to entry n), `n` / `N` (repeat the last search), `?` (forward search; `/` today calls the emacs-style `Ctrl-R` incremental search, not a vi `/pattern<CR>` prompt), `+` / `-` (like `j` / `k`), `#` (comment the line out and enter it).
-- **Editor hand-off:** `v` (open the line in `$VISUAL` / `$EDITOR`; POSIX requires it).
-- **Motions:** `|` (column), `%` (matching bracket), `g_`, `ge` / `gE`, `H` / `L` / `M`, `{` / `}` / `(` / `)` (irrelevant on one line, but `d}` etc. would be used in multi-line entries), `_`, `-` / `+`.
-- **Operators:** `~` (toggle case), `g~` / `gu` / `gU`, `>` / `<` (no meaning on one line), `J` (join), `!`, `=`, `gq`.
-- **Text objects:** `iw` `aw` `iW` `aW`, `i"` `a"` `i'` `a'`, `i(` `a(` `ib`, `i[` `i{` `it` — `ciw`, `di"` and `ci(` are the most missed.
-- **Registers and marks:** named registers (`"ayw`, `"ap`), the numbered delete history (`"1p`), `m{a-z}` / `'x` / `` `x ``; there is a single unnamed yank register only.
-- **Insert mode:** `o` / `O` (meaningful only for multi-line), `gi`, `Ctrl-w` (delete word), `Ctrl-u` (delete to line start), `Ctrl-v` (literal), `Ctrl-t` / `Ctrl-d` (indent), `Ctrl-[` (as ESC), `Ctrl-o` (one command), `Ctrl-h` as backspace, `Ctrl-n` / `Ctrl-p` completion (`Tab` is the only completion).
-- **Visual mode:** `v` / `V` / `Ctrl-v` and their operators; nothing exists.
-- **Search inside the line:** `*` / `#` (word under the cursor), `/` and `?` within the current line.
-- **Counts:** missing are counts for `i a I A` (`3ix<ESC>` repeats), for `p` / `P` (`3p`), `.` and `~`.
-- **Repeat find:** `;` / `,` work, but `t` repeated with `;` does not skip past the adjacent character the way vim does when `cpo` has no `;`.
-- **Pending-state display:** no `-- INSERT --` / `-- NORMAL --` indicator, no cursor-shape change (`\e[2 q` block / `\e[6 q` bar), no display of a pending operator or count.
-- **Escape handling:** a lone ESC waits 50 ms for a following key (fixed timeout, not `ttimeoutlen`); there is no way to configure it.
-- **Multi-line entries:** history entries with embedded newlines are shown on one line; there is no line-wise `j` / `k` / `o` / `dd` inside them.
-- **Wide characters:** columns are bytes, so `l` / `x` / `w` step through a UTF-8 sequence one byte at a time.
-- **Options:** none of `set -o vi`, `EDITRC` / `inputrc`-style key rebinding, `bind`, or a `vi`-mode `KEYTIMEOUT` is honoured.
+- [ ] **Undo and repeat:** `u`, `U`, `.` (repeat last change), `Ctrl-R`-style redo (`Ctrl-r` is the history search).
+- [ ] **History:** `G` / `[n]G` (go to entry n), `n` / `N` (repeat the last search), `?` (forward search; `/` today calls the emacs-style `Ctrl-R` incremental search, not a vi `/pattern<CR>` prompt), `+` / `-` (like `j` / `k`), `#` (comment the line out and enter it).
+- [ ] **Editor hand-off:** `v` (open the line in `$VISUAL` / `$EDITOR`; POSIX requires it).
+- [ ] **Motions:** `|` (column), `%` (matching bracket), `g_`, `ge` / `gE`, `H` / `L` / `M`, `{` / `}` / `(` / `)` (irrelevant on one line, but `d}` etc. would be used in multi-line entries), `_`, `-` / `+`.
+- [ ] **Operators:** `~` (toggle case), `g~` / `gu` / `gU`, `>` / `<` (no meaning on one line), `J` (join), `!`, `=`, `gq`.
+- [ ] **Text objects:** `iw` `aw` `iW` `aW`, `i"` `a"` `i'` `a'`, `i(` `a(` `ib`, `i[` `i{` `it` — `ciw`, `di"` and `ci(` are the most missed.
+- [ ] **Registers and marks:** named registers (`"ayw`, `"ap`), the numbered delete history (`"1p`), `m{a-z}` / `'x` / `` `x ``; there is a single unnamed yank register only.
+- [ ] **Insert mode:** `o` / `O` (meaningful only for multi-line), `gi`, `Ctrl-w` (delete word), `Ctrl-u` (delete to line start), `Ctrl-v` (literal), `Ctrl-t` / `Ctrl-d` (indent), `Ctrl-[` (as ESC), `Ctrl-o` (one command), `Ctrl-h` as backspace, `Ctrl-n` / `Ctrl-p` completion (`Tab` is the only completion).
+- [ ] **Visual mode:** `v` / `V` / `Ctrl-v` and their operators; nothing exists.
+- [ ] **Search inside the line:** `*` / `#` (word under the cursor), `/` and `?` within the current line.
+- [ ] **Counts:** missing are counts for `i a I A` (`3ix<ESC>` repeats), for `p` / `P` (`3p`), `.` and `~`.
+- [ ] **Repeat find:** `;` / `,` work, but `t` repeated with `;` does not skip past the adjacent character the way vim does when `cpo` has no `;`.
+- [ ] **Pending-state display:** no `-- INSERT --` / `-- NORMAL --` indicator, no cursor-shape change (`\e[2 q` block / `\e[6 q` bar), no display of a pending operator or count.
+- [ ] **Escape handling:** a lone ESC waits 50 ms for a following key (fixed timeout, not `ttimeoutlen`); there is no way to configure it.
+- [ ] **Multi-line entries:** history entries with embedded newlines are shown on one line; there is no line-wise `j` / `k` / `o` / `dd` inside them.
+- [ ] **Wide characters:** columns are bytes, so `l` / `x` / `w` step through a UTF-8 sequence one byte at a time.
+- [ ] **Options:** none of `set -o vi`, `EDITRC` / `inputrc`-style key rebinding, `bind`, or a `vi`-mode `KEYTIMEOUT` is honoured.
 
 ---
 
@@ -1577,26 +1571,16 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
     cannot do it: every stdin read there is a browser `prompt()`, one line at a time, no editing. Tasks in order,
     each ends with a test and a `ChangeLog` entry (host requirements, imports, line discipline, tests, shared
     task list with quickjs and the AI harness: `doc/wasi-host.md`):
-    1. **Host core** `web/wasi-host.js` (ESM, no DOM): in-memory VFS, the WASI file imports, preopen `/`, clock,
-       random, `poll_oneoff`, args/environ. Test `tests/wasi-host.js` under **Bun** (not Node.js; first check that Bun's JSC loads the module's EH form): `-c` scripts with redirects, `cd`,
-       `ls`, `mkdir`, `cat`; the same host must serve the AI harness (`JS-API.md` 8.6), keep it free of shish specifics.
-    2. **Terminal imports and the `-DWASI_TTY=ON` flavour** (`shish-web.wasm`, `src/wasi/wasi_tty.c`): the
-       `wasi_compat.h` `tcgetattr`/`tcsetattr` stubs call `wasi_tty.*` when the flavour is on; one `dev` for
-       fd 0-2 in `fd_filestat_get`. The default `shish.wasm` keeps its 28 preview1 imports (check with `wasm-objdump`).
-    3. **Host line discipline** (`ICANON`, `ECHO`, `ISIG`, `ICRNL`, `OPOST`, Ctrl-D, backspace) and a scripted
-       key test `tests/web-tty.js` under Bun: prompt, edit, history, Tab, vi mode, `read`, `cat` with no file.
-    4. **Resize and interrupt**: `ESC [ 8 ; R ; C t` parsed in `term_escape` (also at start-up); `wasi_tty.interrupted()`
-       polled in `src/eval/` and in the looping builtins (`sleep`, `yes`) and routed to the SIGINT path. Test:
-       resize reflows the line; Ctrl-C ends `while :; do :; done` and returns to the prompt.
-    5. **The page**: `web/term.html`, `term.js`, `shell-worker.js`; xterm.js plus the fit addon, SAB rings, a
+    Tasks 1-4 (host core, terminal imports, line discipline, resize and interrupt) are done.
+    5. [ ] **The page**: `web/term.html`, `term.js`, `shell-worker.js`; xterm.js plus the fit addon, SAB rings, a
        `coi-serviceworker` shim for cross-origin isolation, a visible message when `crossOriginIsolated` is false.
-    6. **Demo content**: initial VFS (a few files and example scripts), a prompt, a short `help`, a clear message for
+    6. [ ] **Demo content**: initial VFS (a few files and example scripts), a prompt, a short `help`, a clear message for
        external commands, a slim flavour (`-DLIBARCHIVE_ZSTD=OFF` etc., about 585 KB).
-    7. **Browser matrix**: Chrome, Firefox, Safari: which exception-handling form the build emits
+    7. [ ] **Browser matrix**: Chrome, Firefox, Safari: which exception-handling form the build emits
        (`wasm-objdump`) and who accepts it; Chrome-tools smoke test (screenshot, one command, one resize).
-    8. **Publish**: add the files to `sites/shish/site.config.js` in the `rsenn` repo (the `github-pages` skill; no
+    8. [ ] **Publish**: add the files to `sites/shish/site.config.js` in the `rsenn` repo (the `github-pages` skill; no
        hand edit of `gh-pages`), link from `doc/wasm.md`, README and the landing page.
-    9. **Share the host with the AI harness**: the harness's `wasm-bridge.js` has fds 0-2 only; switch it to
+    9. [ ] **Share the host with the AI harness**: the harness's `wasm-bridge.js` has fds 0-2 only; switch it to
        `wasi-host.js` and update the harness's `JS-API.md` 8.6.
     Postponed: persistence (IndexedDB or OPFS), a no-SharedArrayBuffer fallback (asyncify or JSPI), Ctrl-Z, the
     No Emscripten and no xterm-pty: clang/wasi-sdk to WASI plus our own lean JS host (decided 2026-12-09,
@@ -1642,22 +1626,22 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
     **Published:** `scripts/wasmer-package.sh` builds the `.webc`; `rsenn/shish` 0.10.0, 0.10.1 and 0.10.2 are on
     wasmer.io (0.10.2 has working README links and the homepage). Run it: `wasmer run rsenn/shish`.
     **Open:**
-    - the interactive prompt under `wasmer` (real tty via `tty_get`/`tty_set`, line editor) is untried;
-    - `tests/*.sh` have not been run through `wasmer` on the wasix build (`ctest` in `build/wasix` runs the wasm
+    - [ ] the interactive prompt under `wasmer` (real tty via `tty_get`/`tty_set`, line editor) is untried;
+    - [ ] `tests/*.sh` have not been run through `wasmer` on the wasix build (`ctest` in `build/wasix` runs the wasm
       binaries natively and fails): needs a `wasmer run` wrapper in the test registration, plus a skip list;
-    - the fixes of `wasm-package` have no `fixes/NN-*.patch` and no `tests/fixed.sh` case yet (a build-only fix has
+    - [ ] the fixes of `wasm-package` have no `fixes/NN-*.patch` and no `tests/fixed.sh` case yet (a build-only fix has
       nothing to assert at run time; say so in `tests/fixed.sh`);
-    - webassembly.sh cannot run the package: it pulls from wapm.io and runs plain WASI with Wasmer-JS 0.x, no
+    - [ ] webassembly.sh cannot run the package: it pulls from wapm.io and runs plain WASI with Wasmer-JS 0.x, no
       `fork`; a newer in-browser runtime (wasmer.sh, Wasmer SDK) is untried;
-    - the branch `wasm-package` is pushed (`origin/wasm-package`), not merged into `main`.
+    - [ ] the branch `wasm-package` is pushed (`origin/wasm-package`), not merged into `main`.
     Fallback for an interactive browser shell stays the own page (xterm.js + Worker + custom tty import), plan below.
-  - External commands cannot run; a wasm-hosted "run this program" hook
+  - [ ] External commands cannot run; a wasm-hosted "run this program" hook
     (webassembly.sh runs other `.wasm` commands by name) would need a
     host import, not an `execve`.
-  - `tests/fixed.sh` hangs under WASI (job-control cases); needs a
+  - [ ] `tests/fixed.sh` hangs under WASI (job-control cases); needs a
     WASI skip list.
 
-- **Path lib: PATH-style lists (`doc/path-lib.md` 5.7) — done, follow-ups open.**
+- [ ] **Path lib: PATH-style lists (`doc/path-lib.md` 5.7) — done, follow-ups open.**
   `path_listlen`/`path_listnext`/`PATH_LIST_FOREACH`/`path_search` are in; `exec_path`, `source` and `cd`
   (`$CDPATH`) use them, and `;` separates on every target (`:` too, except on Windows).
   - Regression coverage is `tests/lib/path_test.c` and `tests/fixed.sh` (list cases); there is no
@@ -1673,7 +1657,7 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
   - Sharing the library with c-utils and qjs-modules is open decision 7 in `doc/path-lib.md`;
     `qjs-modules/src/path-core.c` is a hand-made copy that can drift.
 
-- **Lift shish's remaining hand-rolled path handling onto `lib/path` (plan, not started).** Each site below
+- [ ] **Lift shish's remaining hand-rolled path handling onto `lib/path` (plan, not started).** Each site below
   splits, joins or classifies a path by looking for `'/'` itself. One commit per site, each with a
   `tests/fixed.sh` case when behaviour changes; `path_test` covers the library side.
   - `src/builtin/builtin_cd.c:97` — "is this `.`, `..`, `./x`, `../x` or absolute" → path classifiers.
@@ -1687,19 +1671,19 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
   - Not path handling, leave alone: `awk_lex.c`, `sed_addr.c`/`sed_parse.c` (`/` delimits a regex), `builtin_expr.c`
     (division), `builtin_find.c:611` (`/` as an operand kind), `expand_tilde.c`/`parse_unquoted.c` (tilde-prefix syntax).
 
-- **Lift c-utils' hand-rolled path handling onto its `lib/path` (plan, not started).**
+- [ ] **Lift c-utils' hand-rolled path handling onto its `lib/path` (plan, not started).**
   - `pathlist_get` in `ar-wrap`, `cc-wrap`, `cmake-run` and `msys-shell` still splits `PATH` by hand → `PATH_LIST_FOREACH`.
   - `exe-wrap`'s lookup does the same → `path_lookup`.
   - Programs using `path_lookup` were never linked or run after the duplicates were removed
     (blocked by the untracked `lib/stralloc/readclose_append.c`); do that first.
 
-- **Lift qjs-modules' remaining path handling onto `src/path-core.c` (plan, not started).**
+- [ ] **Lift qjs-modules' remaining path handling onto `src/path-core.c` (plan, not started).**
   - `quickjs-sockets.c` (~line 3013) scans for the last `'/'` itself → `path_basename`/`path_dirname`.
   - A few `'/'` checks in `src/qjsm.c` and the parts of `quickjs-path.c` not yet on the shared core.
   - Replace the hand-made `src/path-core.c` copy with the shared library once decision 7 of `doc/path-lib.md`
     is made.
 
-- **Line-editing/terminal-abstraction/key-bindings rewrite** — a
+- [ ] **Line-editing/terminal-abstraction/key-bindings rewrite** — a
   design-sized project inherited from the old `TODO` file, not a fixable
   bug. Minimal tab-completion (`src/term/term_complete.c`: filenames, plus
   keywords, builtins and functions at a command's first word) is the
@@ -1714,12 +1698,12 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
 Two prioritized lists of programs that are not builtins yet, each with size estimates, POSIX status, whether it can
 be a filter, a category, and the source file it should share with its relatives:
 
-- `doc/coreutils.md` (planned; the list is `coreutils.unimplemented`, `utils-unimplemented.txt` is the current one):
+- [ ] `doc/coreutils.md` (planned; the list is `coreutils.unimplemented`, `utils-unimplemented.txt` is the current one):
   done 2026-11-26: `chown chgrp seq stat`; start with the one-liners (`sync arch hostid yes tty nproc whoami
   logname printenv`, about 250 lines), then `tac truncate mkfifo nice nohup cksum`, then the text filters (`expand
   unexpand fold comm base64 base32`), then `pathchk du df` (`du` on `lib/walk`), and `dd od pr join csplit stty`
   last. By the standard-container value, after the one-liners: `du df dd base64 mountpoint flock setsid`.
-- archives on libarchive (v3.7.7, already linked via `BUILTIN_LIBARCHIVE`/`ENABLE_ALL_BUILTINS`; the `compress`
+- [ ] archives on libarchive (v3.7.7, already linked via `BUILTIN_LIBARCHIVE`/`ENABLE_ALL_BUILTINS`; the `compress`
   and `uncompress` family switches reuse the same table). Entry-based builtins that are `filter_drain()` citizens through resumable steps (`tar` since T1/T2):
   `tar` (`archive_write_set_format_pax|u_star|gnutar|v7`), `cpio` (`newc|odc|binary`), `zip`, plus an autodetect
   `extract`/`list` reader (`archive_read_set_format(NULL)` over the vendored readers). Credible first set:
@@ -1728,14 +1712,14 @@ be a filter, a category, and the source file it should share with its relatives:
   → `LIBARCHIVE_NO_*`), no per-format toggles; all writers compose with the filter table (`-z -j -Z` free);
   zip writes traditional encryption only (check 3.7 notes before promising AES/zip64); 7z reads have no
   encrypted-7z support; cfg-wasi builds force all codecs on, keep that invariant.
-- full plan for `tar` (chain plumbing, GNU options, rewrite ops) and the code `cpio`/`zip`/`unzip`/`pax` share
+- [ ] full plan for `tar` (chain plumbing, GNU options, rewrite ops) and the code `cpio`/`zip`/`unzip`/`pax` share
   (`src/archive/`, `arc_` prefix): `doc/tar-plan.md` (design) and section 23a below (tasks); tar is done.
-- procps, Linux only: done `ps pgrep pkill skill snice free vmstat uptime`; left `pidwait pmap pwdx slabtop tload
+- [ ] procps, Linux only: done `ps pgrep pkill skill snice free vmstat uptime`; left `pidwait pmap pwdx slabtop tload
   top w watch sysctl`. Gaps in what exists: `ps -x -a -C --sort` and `etime`; `stat` `Birth:`, `--printf`, `-t`,
   `-f`; `seq` floats and `-f`; `free -s -c` (the delay is not implemented); `vmstat -m -d -t`; `skill -i`
   (interactive) is accepted and ignored; `pkill` option letters other than `-i -v -x` are accepted and ignored
   (`-signal`, `-f`, `-n`, `-o`, `-u`); `snice -t -u -p -c` filters are done, `-i` is not.
-- `doc/util-linux.md` (80 entries from `util-linux.unimplemented`): Linux-only, mostly root-only, so every one is off
+- [ ] `doc/util-linux.md` (80 entries from `util-linux.unimplemented`): Linux-only, mostly root-only, so every one is off
   by default behind its own `BUILTIN_<NAME>` and compiled only where the headers exist. Start with the scripting
   staples (`rev mcookie mesg setsid mountpoint fallocate flock namei isosize`), then the process wrappers
   (`chrt taskset ionice choom uclampset setarch`, `prlimit` on `ulimit`), then namespaces (`unshare nsenter pivot_root
@@ -1747,10 +1731,10 @@ so each of them can be left out. Do not start a utility from either list before 
 `du`, `hardlink` and `switch_root` start on `lib/walk` (section 12 item 1).
 
 **Cross-cutting decisions to take first** (also in the "Open questions" of both documents):
-- whether Linux-only builtins belong in the tree at all (the plan assumes a busybox-like single binary is the goal);
-- `configure` checks and the `syscall()` fallbacks for calls without a libc wrapper (`ioprio_set`, `sched_setattr`,
+- [ ] whether Linux-only builtins belong in the tree at all (the plan assumes a busybox-like single binary is the goal);
+- [ ] `configure` checks and the `syscall()` fallbacks for calls without a libc wrapper (`ioprio_set`, `sched_setattr`,
   `pivot_root`), including dietlibc and musl, and keeping these files out of the Windows and wasm builds;
-- tests as a normal user in a user namespace that skip themselves when the builtin or the privilege is missing.
+- [ ] tests as a normal user in a user namespace that skip themselves when the builtin or the privilege is missing.
 
 ## 23a. Archivers: the task list (design: `doc/tar-plan.md`; tar is done, cpio/zip/pax/ar are open)
 
@@ -1770,66 +1754,66 @@ with non-UTF-8 names, hard links stored as copies). What the cpio, zip and pax t
 
 ### cpio (GNU cpio 2.15, POSIX `pax -x cpio`)
 
-- **C1 `cpio -t` and `-i`** (`src/builtin/filter/builtin_cpio.c`, `BUILTIN_CPIO`): reads the stream (A1), operands are glob patterns
+- [ ] **C1 `cpio -t` and `-i`** (`src/builtin/filter/builtin_cpio.c`, `BUILTIN_CPIO`): reads the stream (A1), operands are glob patterns
   (`arc_sel` with `wildcards=1, anchored=1`; `-f` inverts), `-d -m -u -v --no-absolute-filenames` via `arc_ext`, listing via
   `arc_list_line(CPIO_TV)`. Test: archives made with `/usr/bin/cpio -o -H newc|odc|crc` extract; `-it pat`. S. Deps: A6, A9, A10, T9.
-- **C2 `cpio -o`**: **names come from the stream** (`arc_names`, `-0` NUL) -> `arc_add` (`recurse` off, cpio does not
+- [ ] **C2 `cpio -o`**: **names come from the stream** (`arc_names`, `-0` NUL) -> `arc_add` (`recurse` off, cpio does not
   descend) -> `arc_io` write; `-H newc|odc|bin|crc|ustar|tar` (`archive_write_set_format_cpio_*`), `-v -L -a`. Test: `find d |
   cpio -o -H newc | cpio -it`; `/usr/bin/cpio -it` reads ours. S. Deps: C1, A4, A5.
-- **C3 `cpio -p DIR`**: pass-through, no archive; `arc_add` entries are fed to `arc_ext` (decide in the task: direct, or through a
+- [ ] **C3 `cpio -p DIR`**: pass-through, no archive; `arc_add` entries are fed to `arc_ext` (decide in the task: direct, or through a
   `archive_write_open_memory` bridge if `arc_add` cannot hand entries over). Options `-d -m -u -l` (link). Test: `find . |
   cpio -pdm dest` equals `cp -a`. S. Deps: C2, A6.
-- **C4 `cpio -F/-I/-O FILE`, `-H` default, `--quiet`, help omissions** (`-A`, `--rsh-command`, `-r` refused). Test: each, plus the
+- [ ] **C4 `cpio -F/-I/-O FILE`, `-H` default, `--quiet`, help omissions** (`-A`, `--rsh-command`, `-r` refused). Test: each, plus the
   `help_cpio` omission list. S. Deps: C3.
 
 ### zip and unzip (Info-ZIP zip 3.0, unzip 6.00)
 
-- **Z1 `unzip -l -v -t -p ARCHIVE [member...]`** (`builtin_unzip.c`, `BUILTIN_UNZIP`): seekable file via `support_format_zip_seekable`,
+- [ ] **Z1 `unzip -l -v -t -p ARCHIVE [member...]`** (`builtin_unzip.c`, `BUILTIN_UNZIP`): seekable file via `support_format_zip_seekable`,
   a pipe via `_streamable` (decided by `fstat`); `-l` via `arc_list_line(UNZIP_L)`, `-p` is `arc_ext` `to_unit`, `-t` reads
   every entry and checks. Test: `/usr/bin/zip -r a.zip d; unzip -l a.zip`, fields equal Info-ZIP's; `unzip -p a.zip d/a`; a
   corrupted byte makes `-t` fail with status 3 (Info-ZIP). S. Deps: A6, A9, T10c.
-- **Z2 `unzip` extraction options**: `-d DIR -o -n -j -q -x PAT member patterns (wildcards)`; default asks nothing: an existing file
+- [ ] **Z2 `unzip` extraction options**: `-d DIR -o -n -j -q -x PAT member patterns (wildcards)`; default asks nothing: an existing file
   is a refusal without `-o`/`-n` (Info-ZIP would prompt; documented). Test: each flag. S. Deps: Z1, A7.
-- **Z3 `zip OUT files` basics** (`builtin_zip.c`, `BUILTIN_ZIP`): `-r -q -0..-9 -` with `OUT=-` streamed (data descriptors), the
+- [ ] **Z3 `zip OUT files` basics** (`builtin_zip.c`, `BUILTIN_ZIP`): `-r -q -0..-9 -` with `OUT=-` streamed (data descriptors), the
   `arc_add` walker with `recurse` by `-r`. Test: `/usr/bin/unzip -l` reads ours, `-t` is clean. S. Deps: A5, A2, T2.
-- **Z4 `zip` selection**: `-x PAT.. -i PAT.. -@` (names from stdin via `arc_names`), `-j` junk paths (`arc_name_xform`), `-y` symlinks as
+- [ ] **Z4 `zip` selection**: `-x PAT.. -i PAT.. -@` (names from stdin via `arc_names`), `-j` junk paths (`arc_name_xform`), `-y` symlinks as
   links. Test: `find . | zip out -@`. S. Deps: Z3, A3, A4, A7.
-- **Z5 `zip -u -f -d -m`**: update, freshen, delete, move through `arc_rewrite`. Test: each, original kept on error. S. Deps: Z4, A11.
-- **Z6 `zip -P`/`unzip -P` traditional encryption and the omissions**: libarchive writes traditional only; AES is read-refused with a clear
+- [ ] **Z5 `zip -u -f -d -m`**: update, freshen, delete, move through `arc_rewrite`. Test: each, original kept on error. S. Deps: Z4, A11.
+- [ ] **Z6 `zip -P`/`unzip -P` traditional encryption and the omissions**: libarchive writes traditional only; AES is read-refused with a clear
   message; `-e`, `-c`, `-F`, split, SFX in `help_*`. Test: `-P pw` round trip with `/usr/bin/unzip -P pw`. S. Deps: Z2, Z5.
 
 ### pax (POSIX.1-2024)
 
-- **P1 tests first**: `tests/builtin-pax.sh` written from the POSIX page for list, `-r`, `-w`, `-rw`, `-x pax|ustar|cpio`, `-s`, `-n`, `-k`,
+- [ ] **P1 tests first**: `tests/builtin-pax.sh` written from the POSIX page for list, `-r`, `-w`, `-rw`, `-x pax|ustar|cpio`, `-s`, `-n`, `-k`,
   `-p`, `-d`, `-H -L`, `-c`, exit statuses; skips what is not yet built. No code. Deps: T12.
-- **P2 `pax` list/read/write** (`builtin_pax.c`, `BUILTIN_PAX`): over A1, A2, A3, A5, A6, A9; `-x` picks the writer
+- [ ] **P2 `pax` list/read/write** (`builtin_pax.c`, `BUILTIN_PAX`): over A1, A2, A3, A5, A6, A9; `-x` picks the writer
   (`pax`->`pax`, `ustar`, `cpio`); operands are patterns (read) or files (write); `-f -b -v -c -n -k -d -H -L -t -u`. Test: P1's cases.
   S. Deps: P1, T9, T11a, C2.
-- **P3 `pax -rw DIR` copy**: same bridge as C3. Test: copy a tree, compare with `cp -a`. S. Deps: P2, C3.
-- **P4 `pax -s`, `-p string`, `-X`, `-i` (refused)**: `-s` shares the ERE substitution of T17. Test: `-s ',^d/,e/,'` read and write. S. Deps: P3, T17.
+- [ ] **P3 `pax -rw DIR` copy**: same bridge as C3. Test: copy a tree, compare with `cp -a`. S. Deps: P2, C3.
+- [ ] **P4 `pax -s`, `-p string`, `-X`, `-i` (refused)**: `-s` shares the ERE substitution of T17. Test: `-s ',^d/,e/,'` read and write. S. Deps: P3, T17.
 
 ### Others
 
-- **O1 `ar`** (`builtin_ar.c`): `ar t|x|r|d|q|p`, `-v`, `s` accepted, `archive_write_set_format_ar_svr4` + `arc_rewrite` for `r`/`d`. Target
+- [ ] **O1 `ar`** (`builtin_ar.c`): `ar t|x|r|d|q|p`, `-v`, `s` accepted, `archive_write_set_format_ar_svr4` + `arc_rewrite` for `r`/`d`. Target
   GNU ar. Test: round trip with `/usr/bin/ar`. S. Deps: A11, A6, A9.
-- **O2 read-only formats through `tar`/`zip`**: a fixture per format (7z, iso9660, mtree, rar, xar, cab, lha, rpm) and `tar -tf fixture`;
+- [ ] **O2 read-only formats through `tar`/`zip`**: a fixture per format (7z, iso9660, mtree, rar, xar, cab, lha, rpm) and `tar -tf fixture`;
   a sentence in `help_tar`. Test: lists match `bsdtar -tf`. No new builtin. Deps: T1.
 
 ### seek builtin (LOCKED: needs a project maintainer decision; do not implement)
 
-- **Idea.** A standalone `seek` builtin that groups seek and tell under one name instead of overloading `read`: `seek FD OFFSET`
+- [ ] **Idea.** A standalone `seek` builtin that groups seek and tell under one name instead of overloading `read`: `seek FD OFFSET`
   seeks (same `@`/`^`/sign grammar as `read -S`), `seek FD` with no offset prints the current logical position (same rule as
   `read -T`). Mirrors dd's `skip`/`seek`.
-- **Why locked.** It overlaps with `read -S`/`read -T`: a read option pair plus a `seek` builtin is redundant unless the maintainer
+- [ ] **Why locked.** It overlaps with `read -S`/`read -T`: a read option pair plus a `seek` builtin is redundant unless the maintainer
   prefers the standalone builtin (or wants the feature moved there and the `read` options dropped). The maintainer decides which
   surface is canonical.
-- **Would touch.** New `src/builtin/builtin_seek.c`, a line in `src/builtin/builtins.map`, a row in `builtin_table.c`,
+- [ ] **Would touch.** New `src/builtin/builtin_seek.c`, a line in `src/builtin/builtins.map`, a row in `builtin_table.c`,
   `src/builtin.h`, the help table, tests, a `fixes/` patch, a `ChangeLog` entry. Reuses the lseek/logical-position code of
   `read -S/-T` (factor it into a shared helper in `src/fd/` if both exist).
-- **Questions for the maintainer.** (a) keep `read -S/-T` and add `seek` alongside, or replace the `read` options with `seek`;
+- [ ] **Questions for the maintainer.** (a) keep `read -S/-T` and add `seek` alongside, or replace the `read` options with `seek`;
   (b) if added, does `seek` with no arguments default to stdin like `read`; (c) is `seek` documented as a shish extension (yes, same
   rule as `read -S`).
-- **Dependency.** Decide after `read -S/-T` has landed and been used, so the maintainer sees real usage first.
+- [ ] **Dependency.** Decide after `read -S/-T` has landed and been used, so the maintainer sees real usage first.
 
 Counts: shared layer A1-A11 = 11 tasks (A7 also carries T10d); tar = 27 (T0-T9, T10a-c, T11a-d, T12, T13a-e, T14-T17); cpio 4;
 zip/unzip 6; pax 4; others 2. Total 54 commits.
@@ -1860,16 +1844,16 @@ POSIX.1-2024 utilities that are still not shish builtins:
 `fmt`, `base64`, `mknod` appear at similar frequencies but are **not** POSIX utilities, so they stay
 out of scope per the "design spec is POSIX" rule.)
 
-- **`diff`**: real value (794 uses) but by far the biggest: a line diff needs an LCS/Myers engine,
+- [ ] **`diff`**: real value (794 uses) but by far the biggest: a line diff needs an LCS/Myers engine,
   closer in scope to `text/dfa` than to one `builtin_*.c`; give it its own `text/diff/` the way `sed`
   got `text/sed/`, and its own section if it is picked up.
-- **System/identity utilities** (`du`, `df`, `dd`, `nice`, `nohup`, `tty`; `chown` is done): individually small
+- [ ] **System/identity utilities** (`du`, `df`, `dd`, `nice`, `nohup`, `tty`; `chown` is done): individually small
   (mostly one syscall plus formatting) but only pay off where `fork`+`exec` of the real one is
   unavailable.
-- **Niche/legacy** (`getconf`, `cmp`, `bc` (non-trivial), `comm`, `fold`, `mkfifo`, `join`, `expand`,
+- [ ] **Niche/legacy** (`getconf`, `cmp`, `bc` (non-trivial), `comm`, `fold`, `mkfifo`, `join`, `expand`,
   `od`, `pr`, `cksum`, `tsort`, `csplit`, `pathchk`, `chgrp`): candidates, not a near-term plan; no
   per-utility sizing has been done. The sized schedule for the ones in section 25 is there.
-- Known gaps in the builtins that already moved: `sort` keeps everything in memory and compares bytes (no locale collation); `tail -f` follows one
+- [ ] Known gaps in the builtins that already moved: `sort` keeps everything in memory and compares bytes (no locale collation); `tail -f` follows one
   file; `split` has the POSIX options only.
 
 No file layout, option sets, or size estimates have been worked out for any of these yet: that is the
@@ -1879,6 +1863,8 @@ deliberately omitted option).
 ---
 
 ## 25. The remaining POSIX utilities as optional `EXTRA_BUILTINS`
+
+- [ ] The 11 utilities still to write (schedule below), after the two shared-code extractions.
 
 Utilities from the POSIX utilities volume that are not builtins yet. None is needed by the shell itself,
 so **this waits until the main quest is done.** Each one is opt-in (`BUILTIN_<NAME>`,
@@ -2312,19 +2298,19 @@ bug in the `#else` branch.
 
 ### Order of work (each step its own change with test, `fixes/NN` where it fixes something, and this file updated)
 
-- **M0** — `tests/utf8.sh` with the oracle table (bash's answers; dash
+- [ ] **M0** — `tests/utf8.sh` with the oracle table (bash's answers; dash
   as the byte reference): it must pass in *both* builds, asserting the
   C-locale answers when `WITH_UTF8=0` **even with `LC_ALL=C.UTF-8`
   exported** (that is the "tiny C-only binary" contract).
-- **M1** — `lib/mb` + `mb_locale()` + hooks (G). `${#x}` alone flips.
-- **M2** — area A: `${#}`, the four removal forms, `${v:off:len}`,
+- [ ] **M1** — `lib/mb` + `mb_locale()` + hooks (G). `${#x}` alone flips.
+- [ ] **M2** — area A: `${#}`, the four removal forms, `${v:off:len}`,
   `"$*"` separator.
-- **M3** — area B: `path_fnmatch` (also fixes `case` and `%`/`#`
+- [ ] **M3** — area B: `path_fnmatch` (also fixes `case` and `%`/`#`
   pattern semantics in one place).
-- **M4** — area E: `wc` (`printf` stays bytes), then C(b) `setlocale` if wanted.
-- **M5** — area F: line editor. Gate for interactive `WITH_UTF8`.
-- **M6** — area D (non-ASCII IFS), width table for wide characters.
-- **M7** — section 10's `DFA_UTF8`: character sets as code-point ranges,
+- [ ] **M4** — area E: `wc` (`printf` stays bytes), then C(b) `setlocale` if wanted.
+- [ ] **M5** — area F: line editor. Gate for interactive `WITH_UTF8`.
+- [ ] **M6** — area D (non-ASCII IFS), width table for wide characters.
+- [ ] **M7** — section 10's `DFA_UTF8`: character sets as code-point ranges,
   compiled to UTF-8 byte-sequence automata so the DFA stays byte-based
   (the 256-bit bracket sets in section 10 cover the ASCII part only).
 
@@ -2431,15 +2417,15 @@ subshells.
 **Order of work** (each step its own commit; `tests/fixed.sh` 5 known failures, `expand-fields.sh`, ctest, yash suite
 and ASan+UBSan as for any expansion change; `size shish` must not grow):
 1. DONE 2026-10-07 (`fixes/382`): fix `unset-leaks-the-var-node`; delete `V_CALL`, `call`, `var_exported`.
-2. `var_epoch` and `V_WATCH` for `PATH` and `IFS` on the *current* structure: `wordlist_init` callers read a cached
+2. [ ] `var_epoch` and `V_WATCH` for `PATH` and `IFS` on the *current* structure: `wordlist_init` callers read a cached
    `IFS` pointer, `exec_hash` compares an epoch instead of `var_value("PATH")` plus `strcmp` (see below). Expected:
    about 8% of the instructions in the workload above from `IFS`, about 6% from `PATH`.
 3. The new table and scope list (replaces `vartab_*`, `var_search`, `var_hsearch`, `var_bsearch`, `var_lexhash`,
    `var_rndhash`; adds the sorted print). Expected: lookups from about 307 to about 60 instructions, `struct var`
    128 to about 72 bytes, `struct vartab` 536 to about 32, `vartab_cleanup` from 800 instructions to a few per
    variable; fewer lines (the two hashes and both searches are about 250 of the 1526).
-4. Scope arena for nodes, then (if measured worth it) for strings.
-5. `exec_program`: drop the `var_count` walk (count kept by step 3).
+4. [ ] Scope arena for nodes, then (if measured worth it) for strings.
+5. [ ] `exec_program`: drop the `var_count` walk (count kept by step 3).
 Measure each step with `tests/wordlist/frag.sh` + `mallinfo.c`, a function-call loop, and callgrind; keep the numbers
 in this section.
 
@@ -2465,22 +2451,22 @@ in this section.
 Done: the command resolution hook, `--harness SETUP` and `--control SOCKET` (`doc/ast-harness.md`,
 `tests/harness.sh`). Still open:
 
-1. **JSON builtin**: a small, fault-tolerant NDJSON / JSON5 tokenizer (brackets and braces balanced with a
+1. [ ] **JSON builtin**: a small, fault-tolerant NDJSON / JSON5 tokenizer (brackets and braces balanced with a
    bitmap), reading one line or one block, scanning in place, to get the tool calls out of string values.
    Strings are selected by a criterion (value over N bytes, key in a set of names) and set as variables under a
    prefix, the name made from the JSON pointer (`TOOLCALL_...`); untrusted keys: mapping, collisions, never
    exported.
-2. **fd restrictions**: all builtins go through `struct fd`, which can be limited (read only, some
+2. [ ] **fd restrictions**: all builtins go through `struct fd`, which can be limited (read only, some
    directories, to some depth); about 20 builtin files call `open`/`unlink`/`mkdir` themselves, and programs
    need `no exec` or an OS sandbox. See `doc/fs-layer-plan.md`. The control channel changes those settings.
-3. **`monitor`** (control prompt only): open streams of the AST, the trace or the output.
-4. Harness mode in the autotools build.
+3. [ ] **`monitor`** (control prompt only): open streams of the AST, the trace or the output.
+4. [ ] Harness mode in the autotools build.
 
 ## AST harness follow-ups (`BUILD_AST_HARNESS`, see `doc/ast-harness.md`)
 
-- Run the definition-of-done form by hand (`printf 'n\n' | shish --ast-harness -c 'echo hello; rm -rf /'`); only the
+- [ ] Run the definition-of-done form by hand (`printf 'n\n' | shish --ast-harness -c 'echo hello; rm -rf /'`); only the
   uncalled-function variant is in `tests/ast_harness.sh`.
-- More visitors (`$(...)` bodies, `eval`, `dd of=/dev/...`, `mkfs`); a way to load them.
+- [ ] More visitors (`$(...)` bodies, `eval`, `dd of=/dev/...`, `mkfs`); a way to load them.
 - The transform edits the tree, not the text.
 
 ## Interrupt handler for builtins (Ctrl-C, SIGINT emulation)
@@ -2490,11 +2476,11 @@ catches `SIGINT`, builtins and filter chains poll, the evaluator polls before ev
 iteration and unwinds to the prompt (native and WASI), a foreground child killed by INT ends the list,
 `AbortSignal` in `web/wasi-host.js`, `tests/term-interrupt.sh`. Open:
 
-1. Ctrl-C inside `$( )` kills an interactive shell (`expand_command()` calls `sh_sigmode_child()` and the
+1. [ ] Ctrl-C inside `$( )` kills an interactive shell (`expand_command()` calls `sh_sigmode_child()` and the
    in-process substitution keeps the default INT). `sh_sigmode_subshell()` there fails `posix/sigint5-p.tst` and
    `sigint6-p.tst` ("SIGINT kills child process (cmdsub, ...)"): find out why before enabling it.
-2. Poll in the other long loops: `cp`/`mv` copy, `sort`, `xargs`, `find`/`walk`, `read`, `wait`.
-3. A child killed by INT inside a subshell or `$( )` does not end the outer list (`sigint5-p.tst` expects the
+2. [ ] Poll in the other long loops: `cp`/`mv` copy, `sort`, `xargs`, `find`/`walk`, `read`, `wait`.
+3. [ ] A child killed by INT inside a subshell or `$( )` does not end the outer list (`sigint5-p.tst` expects the
    shell to go on).
 
 ## Binary AST stream (`BUILD_BINARY_AST`, `"\0AST\4"`)
@@ -2502,4 +2488,4 @@ iteration and unwinds to the prompt (native and WASI), a foreground child killed
 Done (see `doc/binary-ast.md`, "Stream"): `shparse -T` writes a stream, `shish` runs it a chunk at a time in a reused
 arena, `shformat` and `shparse -D` read it, `tests/binary-ast.sh` covers it. Open:
 
-1. A stream is not written by `shparse -C`: comments are dropped (`shast.js -T` drops those between commands).
+1. [ ] A stream is not written by `shparse -C`: comments are dropped (`shast.js -T` drops those between commands).
