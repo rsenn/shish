@@ -76,7 +76,7 @@ check '(while :; do :; done); echo after'
 check '/bin/sleep 5; echo after'
 
 # "$( )" runs in-process too
-check 'x=$(/bin/sleep 5); echo after'
+check 'x=$(sleep 5); echo after'
 check 'x=$(while :; do :; done); echo after'
 check 'echo $(cat); echo after'
 
