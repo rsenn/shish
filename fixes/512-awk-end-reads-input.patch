@@ -1,0 +1,4 @@
+--- a/text/awk/awk_parse.c
++++ b/text/awk/awk_parse.c
+-  p->prog->uses_main_input = !p->err && ((p->nrules > 0) || walk_uses_input(p->begin) || walk_uses_input(p->end));
++  p->prog->uses_main_input = !p->err && ((p->nrules > 0) || walk_uses_input(p->begin) || p->end != NULL);

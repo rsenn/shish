@@ -290,6 +290,12 @@ __EOF__
     "$SHPARSE" -m "$W/long.sh" | "$JS" "$SHAST" $o -o "$W/long.ast"
     assert_equal 200000 "$("$SH" "$W/long.ast" 2>&1)" "shast.js $o writes a 200000 byte string"
   done
+
+  ## a reader that quits early is not an error (EPIPE)
+  i=0; while [ $i -lt 3000 ]; do i=$((i+1)); echo "echo \"\$x $i\""; done >"$W/big.sh"
+  "$SHPARSE" -S -o "$W/big.ast" "$W/big.sh"
+  EP=$( ($JS "$SHAST" -j "$W/big.ast" | head -1 >/dev/null) 2>&1)
+  assert_equal "" "$EP" "shast.js is quiet when the reader of its output quits early"
 else
   report "shast.js (no node, qjsm or bun to run it)" 0
 fi

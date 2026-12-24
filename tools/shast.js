@@ -168,6 +168,7 @@ function writeAll(file, data) {
     try {
       o += writeSync(1, data, o, data.length - o);
     } catch(e) {
+      if(e.code == 'EPIPE') process.exit(0);
       if(e.code != 'EAGAIN') throw e;
     }
 }

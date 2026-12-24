@@ -1356,7 +1356,7 @@ awk_parse_program(struct awk_parser* p) {
 
   p->prog->nregexes = p->nregexes;
 
-  p->prog->uses_main_input = !p->err && ((p->nrules > 0) || walk_uses_input(p->begin) || walk_uses_input(p->end));
+  p->prog->uses_main_input = !p->err && ((p->nrules > 0) || walk_uses_input(p->begin) || p->end != NULL);
 
   for(i = 0; i < p->nfuncs && !p->prog->uses_main_input; i++)
     p->prog->uses_main_input = walk_uses_input(p->prog->funcs[i].body);

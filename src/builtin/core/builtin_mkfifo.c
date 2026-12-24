@@ -7,6 +7,7 @@
 #include "../../../lib/shell.h"
 #include "../../../lib/scan.h"
 #include "../../../lib/str.h"
+#include "../../../lib/windoze.h"
 #include <unistd.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -49,10 +50,15 @@ builtin_mkfifo(int argc, char* argv[]) {
   }
 
   while((f = argv[shell_optind++])) {
+#if WINDOWS_NATIVE
+    builtin_errmsg(argv, f, "not supported on this system");
+    ret = 1;
+#else
     if(mkfifo(f, modespec ? 0600 : 0666) == -1 || (modespec && chmod(f, mode) == -1)) {
       builtin_error(argv, f);
       ret = 1;
     }
+#endif
   }
 
   return ret;
