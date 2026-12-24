@@ -150,6 +150,16 @@ assert_match "$OUT" '*for x in *' "the word after for NAME completes to in"
 OUT=$(complete 'unset HOM' '\t' '\x03')
 assert_match "$OUT" '*unset HOME *' "unset completes variable names"
 
+## signals after kill - and trap, jobs after %
+OUT=$(complete 'kill -HU' '\t' '\x03')
+assert_match "$OUT" '*kill -HUP *' "kill -HU completes to -HUP"
+
+OUT=$(complete 'trap : TER' '\t' '\x03')
+assert_match "$OUT" '*trap : TERM *' "the signal after a trap action completes"
+
+OUT=$(complete 'sleep 3 &\n' 'kill %' '\t' '\x03')
+assert_match "$OUT" '*kill %1 *' "% completes to the job ids"
+
 cd / && rm -rf "$TESTDIR"
 
 summary

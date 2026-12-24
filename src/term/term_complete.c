@@ -3,6 +3,9 @@
 #include "../tree.h"
 #include "../prompt.h"
 #include "../var.h"
+#include "../job.h"
+#include "../../lib/sig.h"
+#include "../../lib/fmt.h"
 #include "../expand.h"
 #include "../../lib/str.h"
 #include "../../lib/byte.h"
@@ -379,6 +382,42 @@ term_complete_path(arena* a, const stralloc* base, stralloc* common, char*** nam
   }
 }
 
+/* adds the signal names (HUP, INT ...), each with 'pre' in front ("-" for "kill -HU") */
+static void
+term_complete_sigs(arena* a, const char* pre, const stralloc* base, stralloc* common, char*** names, unsigned int* nmatch, unsigned int* nalloc) {
+  int i;
+  size_t pl = str_len(pre);
+
+  for(i = 1; i < 32; i++) {
+    const char* n = sig_name(i);
+    char* d;
+    size_t nl;
+
+    if(!n)
+      continue;
+
+    nl = str_len(n);
+    d = arena_alloc(a, pl + nl + 1, 1);
+    byte_copy(d, pl, pre);
+    byte_copy(d + pl, nl + 1, n);
+    term_complete_add(d, base, common, names, nmatch, nalloc);
+  }
+}
+
+/* adds "%1", "%2" ... for the jobs of the current shell */
+static void
+term_complete_jobs(arena* a, const stralloc* base, stralloc* common, char*** names, unsigned int* nmatch, unsigned int* nalloc) {
+  struct job* j;
+
+  for(j = job_first(); j; j = j->next) {
+    char* d = arena_alloc(a, FMT_ULONG + 1, 1);
+
+    d[0] = '%';
+    d[1 + fmt_ulong(d + 1, (unsigned long)j->id)] = '\0';
+    term_complete_add(d, base, common, names, nmatch, nalloc);
+  }
+}
+
 /* minimal filename tab-completion; in command position (first word of a
  * simple command) also completes reserved words, builtins and functions.
  *
@@ -408,7 +447,7 @@ term_complete(void) {
   char** names = NULL;
   unsigned int nalloc = 0;
   unsigned int nfile, nargs = 0;
-  int hascmd, varmode = 0, dirsonly = 0, nofiles = 0, braced = 0;
+  int hascmd, varmode = 0, dirsonly = 0, nofiles = 0, braced = 0, sigmode = 0, jobmode = 0;
   stralloc cmd;
 
   stralloc_init(&cooked);
@@ -436,6 +475,14 @@ term_complete(void) {
     braced = wlen > 1 && word[1] == '{';
     bstart = word + 1 + braced;
     blen = wlen - 1 - braced;
+  } else if(!slash && wlen && word[0] == '%' && hascmd &&
+            (!str_diff(cmd.s, "fg") || !str_diff(cmd.s, "bg") || !str_diff(cmd.s, "wait") || !str_diff(cmd.s, "kill") ||
+             !str_diff(cmd.s, "jobs"))) {
+    jobmode = 1;
+  } else if(!slash && wlen && word[0] == '-' && hascmd && !str_diff(cmd.s, "kill")) {
+    sigmode = 1;
+  } else if(!slash && hascmd && !str_diff(cmd.s, "trap") && nargs >= 1) {
+    sigmode = 2;
   } else if(!slash && hascmd && (!str_diff(cmd.s, "unset") || !str_diff(cmd.s, "export") || !str_diff(cmd.s, "readonly"))) {
     varmode = 1;
   } else if(hascmd && (!str_diff(cmd.s, "cd") || !str_diff(cmd.s, "pushd"))) {
@@ -487,7 +534,13 @@ term_complete(void) {
 
   /* only offer dotfiles once the user has actually typed a leading
      "." -- same convention every other shell's completion uses */
-  if(varmode) {
+  if(sigmode) {
+    term_complete_sigs(&names_a, sigmode == 1 ? "-" : "", &base, &common, &names, &nmatch, &nalloc);
+    dl.s = NULL;
+  } else if(jobmode) {
+    term_complete_jobs(&names_a, &base, &common, &names, &nmatch, &nalloc);
+    dl.s = NULL;
+  } else if(varmode) {
     term_complete_vars(&names_a, &base, &common, &names, &nmatch, &nalloc);
     dl.s = NULL;
   } else if(nofiles) {

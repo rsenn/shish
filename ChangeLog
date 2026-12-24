@@ -1,4 +1,7 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/term/term_complete.c: tab completion of signal names (kill -HU, trap : TER) and job ids (kill %, fg %).
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/eval/eval_pipeline.c: a last stage that is timeout, env, xargs, command, exec, nice or nohup gets a real pipe
      (the program it starts reads the real fd 0, which a chain does not feed).
    * src/builtin/core/builtin_printf.c, builtin_table.c, builtin.h: printf is a chained producer (printf_ops): it runs on

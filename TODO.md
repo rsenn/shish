@@ -1083,8 +1083,7 @@ returning NULL, nothing printed) for anything that changes shell state, which is
 - [ ] Phase 0: refactor `term_complete.c` and add a test switch.
 - [ ] Phase 2 rest: quote/escape-aware listing and insertion rules.
 - [ ] Phase 3: context and sources. Done 2026-12-24: `$PATH` commands at the command word, directories for `cd`/`pushd`,
-  variable names (`$HO`, `${HO`, `unset`/`export`/`readonly`), `in` after `for NAME`/`case WORD`. Open: `kill -` signals, `fg %` jobs,
-  `trap` signals, `~user/`, `$VAR/` in a path, the "Display all N?" question, a `$PATH` index (the dedupe is quadratic).
+  variable names (`$HO`, `${HO`, `unset`/`export`/`readonly`), `in` after `for NAME`/`case WORD`. Also done: `kill -SIG`, `%N` jobs (`fg bg wait kill jobs`), the signal after a `trap` action. Open: `~user/`, `$VAR/` in a path, the "Display all N?" question, a `$PATH` index (the dedupe is quadratic).
 - [ ] Phase 4: valid reserved words across lines.
 - [ ] Phase 5: `complete`/`compgen`/`compopt`.
 - [ ] Phase 6-7: polish, exactness through the parser (optional).
