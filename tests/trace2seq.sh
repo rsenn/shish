@@ -8,7 +8,7 @@ SELF=$(readlink "/proc/$$/exe" 2>/dev/null)
 TOOL="$DIR/../tools/trace2seq"
 LOG=$(mktemp)
 
-SHISH_TRACE=exec,sh SHISH_TRACE_FILE="$LOG" "$SELF" -c 'echo hi | /bin/cat; /bin/echo a >/dev/null' 2>/dev/null
+SHISH_TRACE=exec,sh SHISH_TRACE_FILE="$LOG" "$SELF" -c 'echo hi | /bin/cat; /bin/echo a >/dev/null; :' 2>/dev/null
 
 if [ -z "$SELF" ] || [ ! -s "$LOG" ]; then
   echo "shish has no trace support (ENABLE_TRACE), skipping" 1>&2

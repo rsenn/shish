@@ -6038,7 +6038,7 @@ assert_equal "rc=0
 ab" "$PX" "set -o ignoreeof/nolog/vi are accepted; grep -x matches whole lines"
 
 # a child ended by a deliberate signal gets no notice from a non-interactive shell; a crash still does
-PX=$("$SHISH_SELF" -c '/bin/sh -c "kill -s TERM \$\$"; echo "t=$?"; /bin/sh -c "kill -s SEGV \$\$"' 2>&1)
+PX=$("$SHISH_SELF" -c '/bin/sh -c "kill -s TERM \$\$"; echo "t=$?"; /bin/sh -c "kill -s SEGV \$\$"; :' 2>&1)
 assert_match "$PX" "t=143*signaled: SEGV*" "no 'signaled' notice for TERM, one for SEGV"
 
 # ulimit exists (soft/hard, -a, "unlimited", number validation) and a subshell's change is undone when it ends

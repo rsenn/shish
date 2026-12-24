@@ -63,6 +63,7 @@ eval_exec_trap_argv(char** argv, int* argc) {
 int
 eval_simple_command(struct eval* e, struct ncmd* ncmd) {
   int argc, status = 0, assign_error = 0, redir_error = 0, via_command = 0;
+  int tail = 0; /* this command takes the process over (execve without fork) */
   char** argv;
   union node *r, *redir = ncmd->rdir;
   wordlist wl, wla; /* command words, assignments; both live in expand_arena until end: */
@@ -118,6 +119,11 @@ eval_simple_command(struct eval* e, struct ncmd* ncmd) {
     }
 #endif
   }
+
+  /* E_EXIT: the last command of a forked stage, or of the shell's own input. The shell keeps running for
+     a builtin (its redirections and traps are undone afterwards) and for an EXIT trap, which an earlier
+     command of the same list may have set */
+  tail = (e->flags & E_EXIT) && (sh_child || (cmd.id == H_PROGRAM && !trap_exit_set_here()));
 
 #ifdef HARNESS_MODE
   /* the harness's hook may know a name the search does not */
@@ -264,7 +270,7 @@ eval_simple_command(struct eval* e, struct ncmd* ncmd) {
        scope for exactly this reason) didn't know this prefix-
        assignment scope was transient too, since it was pushed with
        function=0. */
-    int temp_scope = !(e->flags & E_EXIT) && cmd.ptr && cmd.id != H_SBUILTIN && cmd.id != H_EXEC;
+    int temp_scope = !tail && cmd.ptr && cmd.id != H_SBUILTIN && cmd.id != H_EXEC;
 
     if(temp_scope) {
       TRACE(TRACE_EVAL, "prefix_scope.enter");
@@ -363,7 +369,7 @@ eval_simple_command(struct eval* e, struct ncmd* ncmd) {
 
   /* execute the command, this may or may not return, depending on E_EXIT */
   exec_redir_error = 0;
-  status = exec_command(&cmd, argc, argv, ((e->flags & E_EXIT) ? X_EXEC : 0) | (ncmd->bgnd ? X_NOWAIT : 0));
+  status = exec_command(&cmd, argc, argv, (tail ? X_EXEC : 0) | (ncmd->bgnd ? X_NOWAIT : 0));
 
   redir_error |= exec_redir_error;
 

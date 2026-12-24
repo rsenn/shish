@@ -1,4 +1,12 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+   * src/sh/sh_loop.c, src/eval/eval_simple_command.c, eval_tree.c: the last command of "-c" or a script file, when it
+     is an external program, replaces the shell instead of forking (no EXIT trap set, not nested, input at its end).
+     "shish -c /bin/true" forks 0 times, was 1. tests/forks.sh counts forks with strace.
+   * src/exec/exec_map.c: exec_map_restore() frees the nodes the subshell's list had (the strings stay).
+   * tests/fixed.sh, tests/trace2seq.sh: two scripts end in ": " so their last external command still has a parent
+     shell (the "signaled" notice, the fork arrow).
+
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/exec/exec_map.c, exec_search.c, exec.h, src/builtin/builtin_command.c: "command NAME" runs the "hash A:T B:T"
      target like a command word does (never a function); a subshell restores the maps on exit, as it does the functions.
 

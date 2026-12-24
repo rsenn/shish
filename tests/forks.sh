@@ -1,0 +1,31 @@
+DIR=$(dirname "${0}")
+. "$DIR/common.sh"
+
+## Counting fork()s (clone/fork/vfork with strace -f): the fewest the OS forces.
+## Skipped without strace.
+
+SELF=$(readlink "/proc/$$/exe" 2>/dev/null)
+
+if ! command -v strace >/dev/null 2>&1 || [ -z "$SELF" ]; then
+  echo "forks.sh: strace or /proc/self/exe missing, skipped"
+  exit 0
+fi
+
+# forks "SCRIPT": the number of forks of: shish -c SCRIPT
+forks() {
+  strace -f -o "forks.$$.txt" -e trace=clone,clone3,fork,vfork "$SELF" -c "$1" >/dev/null 2>&1
+  grep -c -E '^[0-9]+ +(clone|clone3|fork|vfork)\(' "forks.$$.txt"
+  rm -f "forks.$$.txt"
+}
+
+assert_equal "0" "$(forks '/bin/true')" "the last command of -c replaces the shell: no fork"
+assert_equal "0" "$(forks 'echo a; /bin/true')" "a builtin before it does not change that"
+assert_equal "1" "$(forks '/bin/true; /bin/true')" "only the last command execs: one fork for the first"
+assert_equal "1" "$(forks 'trap : EXIT; /bin/true')" "an EXIT trap set by the same line keeps the shell around"
+assert_equal "1" "$(forks '/bin/true &')" "a background command forks"
+assert_equal "1" "$(forks 'f() { /bin/true; }; f')" "a function body does not take the shell over"
+
+assert_equal "bye" "$("$SELF" -c 'trap "echo bye" EXIT; /bin/true')" "the EXIT trap still runs"
+assert_equal "5" "$("$SELF" -c '/bin/sh -c "exit 5"'; echo $?)" "the status of the exec'ed command is the shell's"
+
+summary

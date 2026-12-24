@@ -104,7 +104,8 @@ eval_tree(struct eval* e, union node* node, int tempflags) {
     node = node->next;
   }
 
-  if(ex)
+  /* a forked stage ends here; the shell itself (sh_loop() asks for a tail exec) goes on with its traps */
+  if(ex && sh_child)
     sh_raise_exit(ret);
 
   return ret;

@@ -38,6 +38,18 @@ sh_unread_stdin(void) {
     b->p = b->n = 0;
 }
 
+/* is the last command of this list a plain simple command, one that may take over the process? */
+static int
+sh_tail_simple(union node* n) {
+  while(n->next)
+    n = n->next;
+
+  if(n->id == N_LIST)
+    return n->nlist.cmds && sh_tail_simple(n->nlist.cmds);
+
+  return n->id == N_SIMPLECMD && !n->ncmd.bgnd;
+}
+
 /* main loop, parse lines into trees and execute them
  * ----------------------------------------------------------------------- */
 void
@@ -126,6 +138,7 @@ sh_loop(void) {
         /* directly under "." (E_SOURCE): break/continue may pass on to the caller's loop */
         int under_source = eval && (eval->flags & E_SOURCE);
 
+        char peek;
         int outermost = !eval_interrupt_frame; /* a nested sh_loop() leaves the outer frame in place */
 
         /* an interrupt that arrived at the prompt or after the last list is not this one's */
@@ -136,7 +149,14 @@ sh_loop(void) {
         if(outermost)
           eval_interrupt_frame = &e;
 
-        eval_tree(&e, list, E_ROOT | E_LIST | (under_source ? E_EVAL : 0));
+        /* the last command of a script or "-c" string execs instead of forking when nothing is left to do
+           for the shell afterwards: no input, not nested (an EXIT trap is
+           checked where the command runs, it may be set by this very list) */
+        int tail = !is_interactive && !source->parent && !sh->parent && !under_source && !sh_subshell &&
+                   source->b->fd != STDIN_FILENO && sh_tail_simple(list) &&
+                   (p.tok == T_EOF || (p.tok == T_NL && source_peek(&peek) <= 0));
+
+        eval_tree(&e, list, E_ROOT | E_LIST | (under_source ? E_EVAL : 0) | (tail ? E_EXIT : 0));
 
         if(EVAL_UNWINDING() && eval_pending.target == &e) {
           eval_pending_clear();

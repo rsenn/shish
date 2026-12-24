@@ -146,6 +146,14 @@ exec_map_save(void) {
 
 void
 exec_map_restore(void* saved) {
+  struct execmap *m, *next;
+
+  /* the nodes only; argv[0] may still point at their strings */
+  for(m = exec_maps; m; m = next) {
+    next = m->next;
+    alloc_free(m);
+  }
+
   exec_maps = saved;
 }
 
