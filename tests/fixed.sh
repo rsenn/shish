@@ -7763,4 +7763,7 @@ assert_equal "3 4" "$("$SHISH_SELF" -c 'f() { return 3 & wait $!; printf "$? "; 
 assert_equal "B A" "$("$SHISH_SELF" -c 'f() { echo A; }; (f() { echo B; }; f); f' | tr '\n' ' ' | sed 's/ $//')" "the outer definition comes back"
 assert_equal "A C still" "$("$SHISH_SELF" -c 'f() { echo A; (f() { echo C; }; f); echo still; }; f; f' | head -3 | tr '\n' ' ' | sed 's/ $//')" "a running function survives a redefinition in a subshell"
 
+## fixes/545: Ctrl-C stops "$( )" and leaves the interactive shell running; it needs a pty,
+## so the cases are in tests/term-interrupt.sh
+
 summary

@@ -1,0 +1,12 @@
+diff --git a/src/expand/expand_command.c b/src/expand/expand_command.c
+index 0bc1788d..857569ef 100644
+--- a/src/expand/expand_command.c
++++ b/src/expand/expand_command.c
+@@ -54,6 +54,7 @@ expand_command(struct nargcmd* cmd, wordlist* wl, int flags) {
+   fdstack_push(&fdst);
+   TRACE(TRACE_EVAL, "subst.enter");
+   sh_sigmode_child();
++  sh_sigmode_subshell(); /* "$( )" does not fork: Ctrl-C still reaches interrupt_catch() */
+   sh_subshell++;
+   expand_cmdsub_depth++;
+   /* the real-kernel-fd bookkeeping (fd_expected, fd_list[], ...) is

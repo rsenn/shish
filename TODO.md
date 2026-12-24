@@ -2395,11 +2395,8 @@ catches `SIGINT`, builtins and filter chains poll, the evaluator polls before ev
 iteration and unwinds to the prompt (native and WASI), a foreground child killed by INT ends the list,
 `AbortSignal` in `web/wasi-host.js`, `tests/term-interrupt.sh`. Open:
 
-1. [ ] Ctrl-C inside `$( )` kills an interactive shell (`expand_command()` calls `sh_sigmode_child()` and the
-   in-process substitution keeps the default INT). `sh_sigmode_subshell()` there fails `posix/sigint5-p.tst` and
-   `sigint6-p.tst` ("SIGINT kills child process (cmdsub, ...)"): find out why before enabling it.
-2. [ ] Poll in the other long loops: `cp`/`mv` copy, `sort`, `xargs`, `find`/`walk`, `read`, `wait`.
-3. [ ] A child killed by INT inside a subshell or `$( )` does not end the outer list (`sigint5-p.tst` expects the
+1. [ ] Poll in the other long loops: `cp`/`mv` copy, `sort`, `xargs`, `find`/`walk`, `read`, `wait`.
+2. [ ] A child killed by INT inside a subshell or `$( )` does not end the outer list (`sigint5-p.tst` expects the
    shell to go on).
 
 ## Binary AST stream (`BUILD_BINARY_AST`, `"\0AST\4"`)

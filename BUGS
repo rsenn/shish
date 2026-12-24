@@ -1,10 +1,5 @@
 T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands). Checked 2026-12-24.
 
-- ctrl-c-kills-shell-in-substitution: interactive shell, Ctrl-C during `x=$(sleep 2); echo after` kills the
-  shell (wait status 2); `x=$(while :; do :; done)` cannot be interrupted.
-  Cause: expand_command() calls sh_sigmode_child() (INT default) but not sh_sigmode_subshell().
-  Solution (tested): add that call, as eval_subshell() does. [T10]
-
 - ctrl-c-status-lost-in-substitution: `x=$(trap "" INT; sleep 2; echo sub); echo after`, Ctrl-C: "after" runs
   and "$?" is 0 (bash: 130). Cause: the in-process subshell's `trap '' INT` ignores INT for the shell itself.
   Solution (untested): record the interrupt in the shell while children inherit SIG_IGN. [T12]
