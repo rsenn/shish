@@ -1,4 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/shast.js: a shell script is a valid input, parsed with shparse.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * src/parse/parse_arith_value.c: $((0x0F)) and what follows a hex constant parse again.
 
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>

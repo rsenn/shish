@@ -33,6 +33,11 @@ The shell cannot turn JSON back into a binary AST; B<shast.js> does. That makes 
 possible to parse a script, change the tree with a JSON tool, and hand the
 changed tree to the shell again.
 
+I<FILE> may also be a shell script. A binary AST is told by its magic, and JSON
+by a C<[> or C<{> after any whitespace; everything else is parsed with
+B<shparse> first, the one in C<$SHPARSE>, else on C<PATH>. A script that starts
+with such a character, as in C<[ -f x ]>, needs a comment line above it.
+
 The input is I<FILE>, or standard input when there is no I<FILE> or it is
 B<->. Its kind is told by the first five bytes (the magic, see L</BINARY FORMAT>), so the
 mode needs no option: a binary AST becomes JSON, anything else is taken as

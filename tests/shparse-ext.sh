@@ -138,6 +138,19 @@ a'
   printed=$("$SHPARSE" -P -c "printf %s 'a${t}b'" | node "$SHAST" --dollar-quotes -)
   assert_match "$printed" "*'a\\\\tb'*" "--dollar-quotes writes a tab as \\t"
 
+  # a shell script as the input, told from JSON by its first character
+  in=${TMPDIR:-/tmp}/shparse-ext.$$.sh
+  printf '# c\ncat <<<x\n' >"$in"
+  export SHPARSE
+  printf 'if x\n' >"$in.bad"
+  assert_match "$(node "$SHAST" "$in.bad" 2>&1)" "*$in.bad:*" "a syntax error names the script"
+  rm -f "$in.bad"
+  assert_equal x "$(node "$SHAST" --heredoc "$in" | sh)" "a script file is parsed with shparse"
+  assert_equal 'echo a' "$(printf '\n echo   a\n' | node "$SHAST" -)" "a script on stdin"
+  assert_match "$(node "$SHAST" -j -m "$in")" '*"flag":513,*' "-j writes the JSON of a script"
+  assert_match "$(echo if | node "$SHAST" - 2>&1)" "*expecting 'then'*shparse failed*" "a syntax error is reported"
+  rm -f "$in"
+
   src='cat <<<x
 tee >(cat) < <(ls)'
   assert_equal "$src" "$("$SHPARSE" -c "$src" | node "$SHAST" -)" "shast.js keeps the lines around a here-string"

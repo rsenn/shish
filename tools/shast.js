@@ -20,8 +20,10 @@
  *   -m      minified JSON output      -w N   indent width (default 2), 0: one line
  *   -o FILE write to FILE instead of stdout
  *
- * The input kind is told by the magic: without a mode option a binary AST
- * becomes JSON and JSON is printed as shell source. A binary AST made with -b is
+ * A binary AST is told by its magic and JSON by a "[" or "{" after whitespace.
+ * Anything else is a shell script, which "shparse" ($SHPARSE, else on PATH)
+ * turns into JSON first. Without a mode option a binary AST becomes JSON, the
+ * others are printed as shell source. A binary AST made with -b is
  * byte-identical to the one "shparse -S" makes from the same script, and
  * "shish FILE" runs it without parsing. Runs on qjsm, node, bun and deno
  * (deno needs --import-map for the bare names); a browser uses
@@ -29,7 +31,7 @@
  */
 
 import { spawnSync } from 'child_process';
-import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, writeFileSync, writeSync } from 'fs';
+import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readFileSync, readSync, rmdirSync, statSync, unlinkSync, writeFileSync, writeSync } from 'fs';
 import process from 'process';
 import { isBinary, toBinary, toJSON, toStream } from './ast/binary.js';
 import { parseText, stringify } from './ast/json.js';
@@ -76,6 +78,7 @@ Modes (the last one given wins):
               "shparse -S" writes for the same script. -b rejects
               here-strings, process substitution and "+=".
   -j          Binary AST -> JSON, the same document "shparse -D" prints.
+              A shell script gives the JSON of "shparse".
   -d          Dump a binary AST, like "objdump -d". Each line shows an offset,
               the bytes of one frame in octal and what they mean. Node names
               form a tree, a list is shown as its count, like (3), and "@N"
@@ -83,7 +86,7 @@ Modes (the last one given wins):
               shell text, such as "\${x:-y}".
               JSON input is converted to binary first.
   -s          Print the tree as shell source, from binary AST or JSON. This is
-              the default for JSON input.
+              the default for JSON input and for a shell script.
   --heredoc   Like -s, with every here-string written as a here-document, so
               a POSIX shell can run the result.
   --procsubst
@@ -143,7 +146,12 @@ Other:
   -o FILE     Write to FILE instead of standard output.
   -h, --help  Show this text.
 
+A FILE that is neither a binary AST nor starts with "[" or "{" is a shell
+script and goes through "shparse" ($SHPARSE, else the one on PATH) first. Write
+a script that starts with "[ test ]" or "{ list; }" behind a comment line.
+
 Examples:
+  shast.js --heredoc script.sh                   # rewrite a script
   shparse script.sh | shast.js -b -o script.ast  # script -> binary AST
   shish script.ast                               # run it
 
@@ -194,14 +202,52 @@ function writeAll(file, data) {
 
 class UsageError extends Error {}
 
-/* the shish to trace with: the child gets no PATH, so it is looked up here */
-function findShish() {
-  const { SHISH, PATH = '' } = process.env;
-  const found = SHISH || PATH.split(':').map(dir => `${dir || '.'}/shish`).find(existsSync);
+/* the program in the variable of the same name, else on PATH */
+function findProgram(name) {
+  const variable = name.toUpperCase(), { PATH = '' } = process.env;
+  const found = process.env[variable] || PATH.split(':').map(dir => `${dir || '.'}/${name}`).find(existsSync);
 
-  if(!found) throw new Error('no shish on PATH, set SHISH');
+  if(!found) throw new Error(`no ${name} on PATH, set ${variable}`);
 
   return found;
+}
+
+/* "[" or "{" after whitespace */
+function isJSON(data) {
+  const c = data.find(b => b != 0x20 && !(b >= 0x09 && b <= 0x0d));
+
+  return c == 0x5b || c == 0x7b;
+}
+
+/* a shell script as the JSON that shparse writes, errors go to stderr. A file
+ * is named to shparse, anything else is redirected to its stdin: qjsm's
+ * spawnSync() neither takes "input" nor returns "stdout" */
+function parseScript(data, comments, input) {
+  const shparse = findProgram('shparse');
+  const dir = mkdtempSync(`${process.env.TMPDIR || '/tmp'}/shast.`);
+  const script = `${dir}/script`, json = `${dir}/json`;
+
+  try {
+    /* "-r both": -b needs the byte offsets too */
+    const args = ['-r', 'both', ...(comments ? ['-C'] : []), '-o', json];
+    let r;
+
+    if(input != '-' && statSync(input).isFile()) {
+      r = spawnSync(shparse, [...args, input], { stdio: 'inherit' });
+    } else {
+      writeFileSync(script, data);
+      r = spawnSync('sh', ['-c', 'f=$1; shift; exec "$0" "$@" <"$f"', shparse, script, ...args], { stdio: 'inherit' });
+    }
+
+    if(r.error) throw r.error;
+    if(r.status !== 0) throw new Error('shparse failed');
+
+    return new Uint8Array(readFileSync(json));
+  } finally {
+    for(const file of [script, json]) if(existsSync(file)) unlinkSync(file);
+
+    rmdirSync(dir);
+  }
 }
 
 /* runs "shish -n" with nothing but the trace variables: it writes the trace
@@ -210,7 +256,7 @@ function trace(input, outFile) {
   /* shish appends to its trace file */
   if(outFile) writeFileSync(outFile, '');
 
-  const r = spawnSync(findShish(), ['-n', ...(input == '-' ? [] : [input.includes('/') ? input : `./${input}`])], {
+  const r = spawnSync(findProgram('shish'), ['-n', ...(input == '-' ? [] : [input.includes('/') ? input : `./${input}`])], {
     env: { SHISH_TRACE: 'all', SHISH_TRACE_FILE: outFile || '/dev/stdout' },
     stdio: 'inherit',
   });
@@ -284,8 +330,11 @@ function main(args) {
   /* shish reads the input itself */
   if(mode == 't') return trace(input, outFile);
 
-  const data = readAll(input);
+  let data = readAll(input);
   const isBin = isBinary(data);
+  const isScript = !isBin && !isJSON(data);
+
+  if(isScript) data = parseScript(data, keepLayout, input);
 
   if(!mode) mode = isBin ? 'j' : 's';
 
@@ -308,9 +357,9 @@ function main(args) {
 
     writeAll(outFile, enc.encode(text + '\n'));
   } else if(mode == 'j') {
-    if(!isBin) throw new Error('not a binary AST');
+    if(!isBin && !isScript) throw new Error('not a binary AST');
 
-    const text = stringify(toJSON(data), indent);
+    const text = stringify(isBin ? toJSON(data) : read(data), indent);
 
     writeAll(outFile, enc.encode(text + '\n'));
   } else {
