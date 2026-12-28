@@ -1,4 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/transform/procsubst.js, tools/shast.js: --procsubst rewrites <(list) and >(list) with named pipes.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * tools/ast/herestring.js: moved to tools/transform/herestring.js.
 
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>

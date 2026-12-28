@@ -1,6 +1,6 @@
 /* shast.js - convert a shish AST between its JSON and binary forms
  *
- *   shast.js [-b | -j | -d | -k | -s | -t | --stats] [--heredoc] [-f] [-P] [-I] [-T] [-m | -w N] [-o FILE] [FILE | -]
+ *   shast.js [-b | -j | -d | -k | -s | -t | --stats] [--heredoc] [--procsubst] [-f] [-P] [-I] [-T] [-m | -w N] [-o FILE] [FILE | -]
  *
  *   -b      JSON -> binary AST
  *   -j      binary AST -> JSON        (default for binary input)
@@ -9,6 +9,7 @@
  *   -k      like -d, every value as key=value
  *   -s      shell source               (default for JSON input)
  *   --heredoc  -s with here-documents in place of here-strings
+ *   --procsubst  -s with named pipes in place of <(list) and >(list)
  *   -t      trace of "shish -n" on a binary AST or a shell script
  *   --stats what the tree is made of: nodes, commands, atoms, expansions, ...
  *   -P      leave the positions out of the binary AST
@@ -22,7 +23,7 @@
  * byte-identical to the one "shparse -S" makes from the same script, and
  * "shish FILE" runs it without parsing. Runs on qjsm, node, bun and deno
  * (deno needs --import-map for the bare names); a browser uses
- * ast/binary.js, ast/json.js, ast/printer.js, transform/herestring.js and shast-lib.js directly.
+ * ast/binary.js, ast/json.js, ast/printer.js, transform/*.js and shast-lib.js directly.
  */
 
 import { spawnSync } from 'child_process';
@@ -34,6 +35,7 @@ import { dump } from './shast-lib.js';
 import { blobInfo, format as formatStats, stats } from './ast/stats.js';
 import { print, layout } from './ast/printer.js';
 import { herestringToHeredoc } from './transform/herestring.js';
+import { procsubstToFifo } from './transform/procsubst.js';
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 
@@ -80,6 +82,9 @@ Modes (the last one given wins):
               the default for JSON input.
   --heredoc   Like -s, with every here-string written as a here-document, so
               a POSIX shell can run the result.
+  --procsubst
+              Like -s, with <(list) and >(list) rewritten with named pipes. May
+              be given together with --heredoc.
   --layout    With -s: keep each word on its line and column, using the
               positions in the tree, comments too (shparse -C). What the tree does
               not hold, such as quote style, is the printer's.
@@ -224,7 +229,7 @@ function wantColor(outFile) {
 }
 
 function main(args) {
-  let mode = '', top = 10, strip = false, inline = false, stream = false, keys = false, flags = false, nodeNames = false, numberBranches = false, keepLayout = false, heredoc = false, indent = 2, outFile = '', input = '-', color = null;
+  let mode = '', top = 10, strip = false, inline = false, stream = false, keys = false, flags = false, nodeNames = false, numberBranches = false, keepLayout = false, heredoc = false, procsubst = false, indent = 2, outFile = '', input = '-', color = null;
 
   for(let i = 0; i < args.length; i++)
     switch(args[i]) {
@@ -243,6 +248,7 @@ function main(args) {
       case '--node-names=column': nodeNames = 'column'; break;
       case '--layout': keepLayout = true; break;
       case '--heredoc': mode = 's', heredoc = true; break;
+      case '--procsubst': mode = 's', procsubst = true; break;
       case '--number-branches': numberBranches = true; break;
       case '-P': strip = true; break;
       case '-I': inline = true; break;
@@ -281,7 +287,10 @@ function main(args) {
 
     writeAll(outFile, enc.encode(dump(bin, { keys, flags, nodeNames, numberBranches, color: color ?? wantColor(outFile) })));
   } else if(mode == 's') {
-    const tree = isBin ? toJSON(data) : read(data);
+    let tree = isBin ? toJSON(data) : read(data);
+
+    /* the pipes first: a here-string may hold the path of one */
+    if(procsubst) tree = procsubstToFifo(tree);
     const text = print(heredoc ? herestringToHeredoc(tree) : tree, keepLayout ? layout() : {});
 
     writeAll(outFile, enc.encode(text + '\n'));

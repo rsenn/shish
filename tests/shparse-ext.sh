@@ -66,6 +66,22 @@ if command -v node >/dev/null 2>&1; then
   heredoc 'cat <<<a; cat <<<b' 'a
 b'
 
+  # --procsubst: named pipes, and nothing left to wait on them
+  procsubst() {
+    printed=$("$SHPARSE" -P -c "$1" | node "$SHAST" --procsubst -)
+    assert_nomatch "$printed" '*"<("*' "no process substitution left in $1"
+    assert_equal "$2" "$(sh -c "$printed" 2>&1)" "--procsubst keeps the output of $1"
+  }
+  procsubst 'cat <(echo a) <(echo b)' 'a
+b'
+  procsubst 'cat <(cat <(echo n))' n
+  procsubst 'read v < <(echo keep); echo $v' keep
+  procsubst 'cat <(echo a) && false <(echo b) || echo c' 'a
+c'
+  procsubst 'true <(echo never); echo t' t
+  procsubst 'echo w | tee >(cat) >/dev/null | cat' w
+  assert_match "$("$SHPARSE" -P -c 'x=<(a)' | node "$SHAST" --procsubst - 2>&1)" '*cannot keep*' "--procsubst rejects x=<(a)"
+
   src='cat <<<x
 tee >(cat) < <(ls)'
   assert_equal "$src" "$("$SHPARSE" -c "$src" | node "$SHAST" -)" "shast.js keeps the lines around a here-string"
