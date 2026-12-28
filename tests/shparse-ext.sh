@@ -29,7 +29,10 @@ assert_nomatch "$(parse 'echo x+=b')" '*"vars"*' "as an argument it is a word"
 for src in 'a-b+=1' '1+=2' '"x"+=3' '\x+=4' 'x\+=5'; do
   assert_nomatch "$(parse "$src")" '*"vars"*' "$src is no assignment"
 done
-assert_match "$(parse "x=\$'a\\tb'")" '*"stra":"a\\tb"*' "\$'...' is decoded"
+# skipped when built with ENABLE_POSIX_2024=OFF
+if [ $'x' = x ]; then
+  assert_match "$(parse "x=\$'a\\tb'")" '*"stra":"a\\tb"*' "\$'...' is decoded"
+fi
 
 for src in 'cat <<<x' 'cat <(ls)' 'tee >(cat)'; do
   "$SH" -c "$src" >/dev/null 2>&1
@@ -91,9 +94,11 @@ c'
   procsubst 'echo w | tee >(cat) >/dev/null | cat' w
   assert_match "$("$SHPARSE" -P -c 'x=<(a)' | node "$SHAST" --procsubst - 2>&1)" '*cannot keep*' "--procsubst rejects x=<(a)"
 
-  src="printf %s \$'a\\tb\\'c'"
-  printed=$("$SHPARSE" -P -c "$src" | node "$SHAST" -)
-  assert_equal "$("$SH" -c "$src")" "$(sh -c "$printed" 2>&1)" "shast.js prints a quote inside \$'...'"
+  if [ $'x' = x ]; then
+    src="printf %s \$'a\\tb\\'c'"
+    printed=$("$SHPARSE" -P -c "$src" | node "$SHAST" -)
+    assert_equal "$("$SH" -c "$src")" "$(sh -c "$printed" 2>&1)" "shast.js prints a quote inside \$'...'"
+  fi
 
   for src in 'x+=b' 'a=1 x+="$y z" cmd'; do
     printed=$("$SHPARSE" -P -c "$src" | node "$SHAST" -)

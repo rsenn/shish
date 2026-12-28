@@ -81,6 +81,7 @@ include(cmake/Options.cmake)
 
 option_debug_mode()
 option_trace()
+option_posix_2024()
 option_link_static()
 option_link_time_optimization()
 option_build_minimal()
@@ -448,6 +449,11 @@ list(FILTER TESTS EXCLUDE REGEX "bourne-compat.sh|builtin-matrix.sh|common.sh|ru
 # needs shparse -S and the readers of a binary AST
 if(NOT (BUILD_BINARY_AST AND BUILD_SHPARSE AND BUILD_SHFORMAT))
   list(FILTER TESTS EXCLUDE REGEX "binary-ast\\.sh")
+endif()
+
+# needs $'...'
+if(NOT ENABLE_POSIX_2024)
+  list(FILTER TESTS EXCLUDE REGEX "dollar-single-quotes\\.sh")
 endif()
 
 # needs shparse

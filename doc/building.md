@@ -88,6 +88,7 @@ to build it on. Every job runs synchronously in the foreground instead
 | `DO_CONFORMANCE_TESTS` | `ON` | register `tests/posix/*.tst` with CTest |
 | `DO_YASH_TESTS` | `OFF` | register `tests/yash/*.tst` too |
 | `ENABLE_TRACE` | `OFF` | the `SHISH_TRACE` evaluator trace, in any build type (see [Tracing](debug-output.md)) |
+| `ENABLE_POSIX_2024` | `ON` | what POSIX.1-2024 added to the shell language: `$'...'`; off, it is a `$` and a single-quoted string |
 | `LIBARCHIVE_GZIP` `_BZIP2` `_LZ4` `_LZMA` `_ZSTD` `_LZO` | `ON` | one compression codec each, for `compress`/`uncompress` (see [Builtins](builtins.md)) |
 
 Builtins are selected at configure time — see [Builtins](builtins.md).

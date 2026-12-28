@@ -1,4 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * src/features.h, src/parse/parse_subst.c, cmake/Options.cmake: ENABLE_POSIX_2024=OFF (default ON) builds without $'...'.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * tools/transform/append.js, tools/shast.js: --append rewrites name+=word as name=${name}word.
 
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>

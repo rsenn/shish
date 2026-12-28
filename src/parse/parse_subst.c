@@ -1,3 +1,4 @@
+#include "../features.h"
 #include "../parse.h"
 #include "../source.h"
 #include "../tree.h"
@@ -30,12 +31,14 @@ parse_subst(struct parser* p) {
     return parse_param(p);
   }
 
+#if WITH_POSIX_2024
   /* $'...' (ANSI-C quoting) is only special outside of double quotes:
      "$'...'" is literal text there. */
   if(c[0] == '\'' && p->quot != Q_DQUOTED) {
     source_skip();
     return parse_ansiquoted(p);
   }
+#endif
 
   stralloc_catc(&p->sa, '$');
   return ret;

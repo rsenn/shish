@@ -125,3 +125,15 @@ macro(option_trace)
     add_definitions(-DENABLE_TRACE=1)
   endif()
 endmacro()
+#
+# option_posix_2024
+#
+# What POSIX.1-2024 added to the shell language: $'...'.
+#
+macro(option_posix_2024)
+  option(ENABLE_POSIX_2024 "POSIX.1-2024 features of the shell language: $'...'" ON)
+
+  if(NOT ENABLE_POSIX_2024)
+    add_definitions(-DWITH_POSIX_2024=0)
+  endif()
+endmacro()

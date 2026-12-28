@@ -4609,12 +4609,15 @@ fi
 ## (scan_unescape(), shared with builtin_echo.c). "$'...'" inside double
 ## quotes must stay literal -- it's just "$" followed by a normal
 ## double-quoted string there, not this syntax.
-RESULT=$(echo $'A\x42\n\t')
-assert_equal "$(printf 'AB\n\t')" "$RESULT" "unquoted \$'...' decodes echo -e-style escapes"
+# skipped when built with ENABLE_POSIX_2024=OFF
+if [ $'x' = x ]; then
+  RESULT=$(echo $'A\x42\n\t')
+  assert_equal "$(printf 'AB\n\t')" "$RESULT" "unquoted \$'...' decodes echo -e-style escapes"
 
-RESULT=$(echo "$'\x41'")
-EXPECT="\$'\\x41'"
-assert_equal "$EXPECT" "$RESULT" "\$'...' inside double quotes is left literal"
+  RESULT=$(echo "$'\x41'")
+  EXPECT="\$'\\x41'"
+  assert_equal "$EXPECT" "$RESULT" "\$'...' inside double quotes is left literal"
+fi
 
 ## fixes/217: POSIX's "a non-interactive shell exits on this error"
 ## rules (2.8.1 assignment/redirection/special-builtin errors, 2.6.1
