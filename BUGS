@@ -15,6 +15,9 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
   redirection, `trap "echo trapped; exit 3" INT; read x <fifo`, it is 11 of 20 (5 of 20 with the T11 change).
   Cause unknown. [T28, diagnosis]
 
+- arith-or-subshell-no-fallback: `echo $((echo a) | cat)` is a parse error ("expecting ')'"); bash and dash
+  take a "$((" that does not end in "))" as "$(" followed by a subshell. `$( (echo a) | cat)` works.
+
 - arith-comma-operator-missing: `echo $((a=2, a+1))` is a syntax error (bash: 3; a C operator that dash
   rejects too). [T25]
 

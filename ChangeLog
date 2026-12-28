@@ -1,4 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * BUGS: "$((" that is a command substitution with a subshell is a parse error.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * tools/shast.js, tools/ast/binary.js: name file:line:column of a here-string or process substitution a binary AST cannot hold.
 
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
