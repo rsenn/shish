@@ -7825,4 +7825,10 @@ fi
 assert_equal "$(printf 'x\ay' | od -c)" "$(echo -e 'x\ay\cz' more | od -c)" "echo -e: \\a is alert, \\c stops the output"
 assert_equal "$(printf 'x ' | od -c)" "$(echo -e x '\c' y | od -c)" "echo -e: nothing follows \\c in a later argument"
 
+## fixes/561: the "x" of "0x" is a prefix, so the digit after it and what follows
+## the number are both read.
+assert_equal "15 16 31 255" "$(echo $((0x0F)) $((0x0F+1)) $((0X1F)) $((0x00ff)))" "a hex constant may start with 0"
+assert_equal "165" "$(v=165; echo $((((v & 0x33) << 2) | ((v & 0xCC) >> 2))))" "a \")\" after a hex constant is read"
+assert_equal "8 0 23 23" "$(v=17; echo $((010)) $((00)) $((0x$v)) $((0x0$v)))" "octal, zero and a glued 0x\$v"
+
 summary

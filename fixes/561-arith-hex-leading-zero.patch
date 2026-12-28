@@ -1,0 +1,73 @@
+diff --git a/src/parse/parse_arith_value.c b/src/parse/parse_arith_value.c
+index d680a947..b2c50036 100644
+--- a/src/parse/parse_arith_value.c
++++ b/src/parse/parse_arith_value.c
+@@ -29,10 +29,10 @@ parse_arith_value(struct parser* p) {
+     return parse_arith_paren(p);
+ 
+   if(parse_isdigit(c)) {
+-    char x[FMT_LONG + 1];
++    char x[FMT_LONG + 3];
+     unsigned base = 10;
+     size_t n = 0;
+-    int64 num;
++    int64 num = 0;
+ 
+     do {
+       x[n++] = c;
+@@ -43,30 +43,16 @@ parse_arith_value(struct parser* p) {
+       classes = parse_chartable[(int)(unsigned char)c];
+       digit = !!(classes & cclass);
+ 
+-      if(n == 1) {
+-        if(x[0] == '0') {
+-          switch(c) {
+-            case 'x':
+-              cclass = C_HEX;
+-              base = 16;
+-              break;
+-            case '0':
+-            case '1':
+-            case '2':
+-            case '3':
+-            case '4':
+-            case '5':
+-            case '6':
+-            case '7':
+-              cclass = C_OCTAL;
+-              base = 8;
+-              break;
+-          }
+-
+-          if((classes & (C_UPPER | C_LOWER))) {
+-            digit = source_next(&c) > 0;
+-            n = 0;
+-          }
++      /* "0x" is a prefix, its digits start over; a leading "0" alone is octal */
++      if(n == 1 && base == 10 && x[0] == '0') {
++        if(c == 'x' || c == 'X') {
++          cclass = C_HEX;
++          base = 16;
++          n = 0;
++          digit = source_next(&c) > 0 && (parse_chartable[(int)(unsigned char)c] & C_HEX);
++        } else if(c >= '0' && c <= '7') {
++          cclass = C_OCTAL;
++          base = 8;
+         }
+       }
+     } while(digit && n < FMT_LONG);
+@@ -77,6 +63,14 @@ parse_arith_value(struct parser* p) {
+     if(c == '$' && n < FMT_LONG) {
+       char c2;
+ 
++      /* the word keeps the prefix: "0x$v" */
++      if(base == 16) {
++        byte_copyr(x + 2, n, x);
++        x[0] = '0';
++        x[1] = 'x';
++        n += 2;
++      }
++
+       while(c == '$' && source_peekn(&c2, 1) > 0 && (parse_isparam(c2) || byte_chr("({", 2, c2) < 2)) {
+         if(n) {
+           stralloc_copyb(&p->sa, x, n);

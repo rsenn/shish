@@ -83,6 +83,8 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
   quote from $'...' unescaped, so its output does not parse: shformat on
   "echo $'a\'b'" prints "echo 'a'b'".
 
+- arith-octal-bad-digit: a digit that is not octal after a leading 0 is taken as decimal:
+  echo $((08)) prints 8 (bash, dash: error).
 - cmdsub-external-bad-stdout: an external command in $( ) gets no usable stdout when the outer
   command is a builtin ending a pipeline: echo a | echo $(/bin/cat) prints "/bin/cat: standard
   output: Bad file descriptor" (dash: a). posix/cmdsub-p.tst:33 fails when cat is not built in.
