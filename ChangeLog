@@ -1,4 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * doc, experiments, notes, scripts, web: INDEX.md, linked from INDEX.md and README.md.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * tools/INDEX.md: new; INDEX.md and README.md link it, README.md links the */INDEX.md files.
 
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>

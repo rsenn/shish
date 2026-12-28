@@ -1,5 +1,5 @@
 # shish index (read this first; paths relative to repo root)
-Sub-indexes: src/INDEX.md (the shell), lib/INDEX.md (primitives), text/INDEX.md (regex, sed, awk), tools/INDEX.md (AST and trace tools)
+Sub-indexes: src/INDEX.md (the shell), lib/INDEX.md (primitives), text/INDEX.md (regex, sed, awk), tools/INDEX.md (AST and trace tools), doc/INDEX.md, notes/INDEX.md, scripts/INDEX.md, web/INDEX.md, experiments/INDEX.md
 
 Task -> files:
 - configure and build: CMakeLists.txt, cmake/*.cmake, cfg-cmake.sh (cfg-* helpers), CLAUDE.md "Build"

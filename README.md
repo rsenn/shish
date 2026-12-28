@@ -66,6 +66,11 @@ static linking, and picking which builtins get compiled in.
 | [`lib/INDEX.md`](lib/INDEX.md) | primitives |
 | [`text/INDEX.md`](text/INDEX.md) | regex, sed, awk |
 | [`tools/INDEX.md`](tools/INDEX.md) | syntax tree and trace tools |
+| [`doc/INDEX.md`](doc/INDEX.md) | documentation, designs and plans |
+| [`notes/INDEX.md`](notes/INDEX.md) | working notes |
+| [`scripts/INDEX.md`](scripts/INDEX.md) | build and maintenance helpers |
+| [`web/INDEX.md`](web/INDEX.md) | browser pages and the WASI host |
+| [`experiments/INDEX.md`](experiments/INDEX.md) | prototypes |
 
 ## Name
 
