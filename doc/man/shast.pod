@@ -4,7 +4,7 @@ shast.js - convert a shish syntax tree between JSON and the binary AST form, or 
 
 =head1 SYNOPSIS
 
-B<shast.js> [B<-b> | B<-j> | B<-d> | B<-k> | B<-s> | B<-t> | B<--stats>] [B<-f>] [B<--node-names>[B<=column>]] [B<--number-branches>] [B<--layout>] [B<-P>] [B<-I>] [B<-T>] [B<-m> | B<-w> I<N>] [B<--color> | B<--no-color>] [B<-o> I<FILE>] [I<FILE> | B<->]
+B<shast.js> [B<-b> | B<-j> | B<-d> | B<-k> | B<-s> | B<-t> | B<--stats>] [B<-f>] [B<--node-names>[B<=column>]] [B<--number-branches>] [B<--heredoc>] [B<--layout>] [B<-P>] [B<-I>] [B<-T>] [B<-m> | B<-w> I<N>] [B<--color> | B<--no-color>] [B<-o> I<FILE>] [I<FILE> | B<->]
 
 B<shast.js> B<-h> | B<--help>
 
@@ -85,6 +85,13 @@ node: C<E<0x2500>1E<0x2500>>, C<E<0x2500>2E<0x2500>>. The tree below a numbered 
 
 Print the tree as shell source, one command a line. Comments and the layout of
 the script are not in the tree. This is the default for JSON input.
+
+=item B<--heredoc>
+
+Like B<-s>, with every here-string (C<E<lt>E<lt>E<lt>I<word>>, which C<shparse>
+reads and C<shish> does not) written as a here-document, so a POSIX shell can run
+the script. A leading C<~> becomes C<$HOME>. It fails on C<~user>. Process
+substitutions are left as they are.
 
 =item B<-t>
 

@@ -1,4 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/ast/visitor.js, tools/ast/herestring.js, tools/shast.js: --heredoc prints here-strings as here-documents.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * tools/shast/: renamed to tools/ast/, also the install destination share/shish/tools/ast.
 
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>

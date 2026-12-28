@@ -47,6 +47,25 @@ if command -v node >/dev/null 2>&1; then
     done
   done
 
+  # --heredoc: the same output from a POSIX shell as here-strings give in bash
+  # (the expected output is written out, so bash is not needed)
+  heredoc() {
+    printed=$("$SHPARSE" -P -c "$1" | node "$SHAST" --heredoc -)
+    assert_nomatch "$printed" '*"<<<"*' "no here-string left in $1"
+    assert_equal "$2" "$(sh -c "b='B  *'; y=Y; unset x; HOME=/h; $printed" 2>&1)" "--heredoc keeps the input of $1"
+  }
+  heredoc 'cat <<<x' x
+  heredoc 'cat <<<"a $b c"' 'a B  * c'
+  heredoc "cat <<<'a \$b \"c\"'" 'a $b "c"'
+  heredoc 'cat <<<a\ b\$c' 'a b$c'
+  heredoc 'cat <<<~/f' /h/f
+  heredoc "cat <<<\${x:-'s q'\$y}" 's qY'
+  heredoc "cat <<<\${x:-'\\ }'}" '\ }'
+  heredoc 'cat <<<EOF' EOF
+  heredoc 'cat <<<$(cat <<<"$(cat <<<$y)")' Y
+  heredoc 'cat <<<a; cat <<<b' 'a
+b'
+
   src='cat <<<x
 tee >(cat) < <(ls)'
   assert_equal "$src" "$("$SHPARSE" -c "$src" | node "$SHAST" -)" "shast.js keeps the lines around a here-string"

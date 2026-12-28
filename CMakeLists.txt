@@ -434,6 +434,7 @@ option(INSTALL_TOOLS "Install tools/shast*.js and tools/ast/ to share/shish/tool
 if(INSTALL_TOOLS)
   install(FILES tools/shast.js tools/shast-lib.js DESTINATION share/shish/tools)
   install(FILES tools/ast/binary.js tools/ast/json.js tools/ast/printer.js tools/ast/stats.js
+                tools/ast/visitor.js tools/ast/herestring.js
           DESTINATION share/shish/tools/ast)
 endif()
 
