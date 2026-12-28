@@ -45,6 +45,7 @@ tools/ast/printer.js 543 - AST -> shell source
 tools/ast/visitor.js 22 - visitor pattern over the JSON tree
 tools/transform/herestring.js 91 - here-string -> here-document
 tools/transform/procsubst.js 127 - process substitution -> named pipes
+tools/transform/append.js 45 - name+=word -> name=${name}word
 tools/ast/stats.js 375 - tree statistics
 tools/trace2seq 80 - SHISH_TRACE log -> process tree
 

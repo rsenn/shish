@@ -4,7 +4,7 @@ shast.js - convert a shish syntax tree between JSON and the binary AST form, or 
 
 =head1 SYNOPSIS
 
-B<shast.js> [B<-b> | B<-j> | B<-d> | B<-k> | B<-s> | B<-t> | B<--stats>] [B<-f>] [B<--node-names>[B<=column>]] [B<--number-branches>] [B<--heredoc>] [B<--procsubst>] [B<--layout>] [B<-P>] [B<-I>] [B<-T>] [B<-m> | B<-w> I<N>] [B<--color> | B<--no-color>] [B<-o> I<FILE>] [I<FILE> | B<->]
+B<shast.js> [B<-b> | B<-j> | B<-d> | B<-k> | B<-s> | B<-t> | B<--stats>] [B<-f>] [B<--node-names>[B<=column>]] [B<--number-branches>] [B<--heredoc>] [B<--procsubst>] [B<--append>] [B<--layout>] [B<-P>] [B<-I>] [B<-T>] [B<-m> | B<-w> I<N>] [B<--color> | B<--no-color>] [B<-o> I<FILE>] [I<FILE> | B<->]
 
 B<shast.js> B<-h> | B<--help>
 
@@ -118,6 +118,14 @@ a variable cannot keep a substitution (C<x=E<lt>(a)> is an error), and only
 seven fit on one command.
 
 =back
+
+=item B<--append>
+
+Like B<-s>, with each assignment C<I<name>+=I<word>> written as
+C<I<name>=${I<name>}I<word>>. A C<~> right after the C<+=> becomes C<$HOME>.
+The operand of C<export>, C<readonly> or C<local> is an argument, not an
+assignment, and stays as it is. Unlike C<+=>, the result fails under C<set -u>
+when I<name> is unset. May be given with B<--heredoc> and B<--procsubst>.
 
 =item B<-t>
 

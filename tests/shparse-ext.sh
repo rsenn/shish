@@ -102,6 +102,21 @@ c'
     assert_equal 1 "$?" "shast.js -b rejects $src"
   done
 
+  # --append: the same values from a POSIX shell as "+=" gives in bash
+  append() {
+    printed=$("$SHPARSE" -P -c "$1" | node "$SHAST" --append -)
+    assert_nomatch "$printed" '*+=*' "no += left in $1"
+    assert_equal "$2" "$(sh -c "HOME=/h; y='B  *'; $printed" 2>&1)" "--append keeps the value of $1"
+  }
+  append 'x=a; x+=b; echo "$x"' ab
+  append 'x=a; x+="c  $y"; echo "$x"' 'ac  B  *'
+  append 'x=a; x+=$y; echo "$x"' 'aB  *'
+  append 'x+=1; x+=; x+=2; echo "$x"' 12
+  append 'x=p; x+=~/f; echo "$x"' p/h/f
+  append 'x=a; x+=b sh -c "echo \$x"; echo "$x"' 'ab
+a'
+  assert_match "$("$SHPARSE" -P -c 'x+=~u' | node "$SHAST" --append - 2>&1)" '*cannot rewrite*' "--append rejects x+=~u"
+
   src='cat <<<x
 tee >(cat) < <(ls)'
   assert_equal "$src" "$("$SHPARSE" -c "$src" | node "$SHAST" -)" "shast.js keeps the lines around a here-string"
