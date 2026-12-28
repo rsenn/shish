@@ -1,5 +1,8 @@
 T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands). Checked 2026-12-24.
 
+- split-d-differs-from-gnu: `seq 101 | split -d -l1` stops after x99 with "suffixes exhausted"; GNU goes on
+  with x9000 after x89. `--numeric-suffixes=5` (a start number) is rejected.
+
 - sort-version-ignores-fold: `printf 'B1\na2\n' | sort -V -f` gives "B1 a2", GNU "a2 B1": -V compares raw
   bytes, -f (also -d, -i) is not applied to it.
 
