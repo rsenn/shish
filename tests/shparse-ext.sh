@@ -22,6 +22,15 @@ assert_nomatch "$(parse 'cat <<E
 <(c) <<<x
 E')" '*command_substitution*' "in a here-document, it is plain text"
 
+# "name+=word" is an assignment, where an assignment may stand
+assert_match "$(parse 'x+=b')" '*"vars":?{"kind":"word",*"stra":"x+=b"*' "name+=word is an assignment"
+assert_match "$(parse 'a=1 x+="$y z" cmd')" '*"vars":*"stra":"x+="*"name":"y"*"args":*"stra":"cmd"*' "+= with a word, before a command"
+assert_nomatch "$(parse 'echo x+=b')" '*"vars"*' "as an argument it is a word"
+for src in 'a-b+=1' '1+=2' '"x"+=3' '\x+=4' 'x\+=5'; do
+  assert_nomatch "$(parse "$src")" '*"vars"*' "$src is no assignment"
+done
+assert_match "$(parse "x=\$'a\\tb'")" '*"stra":"a\\tb"*' "\$'...' is decoded"
+
 for src in 'cat <<<x' 'cat <(ls)' 'tee >(cat)'; do
   "$SH" -c "$src" >/dev/null 2>&1
   assert_equal 1 "$?" "shish rejects $src"
@@ -81,6 +90,17 @@ c'
   procsubst 'true <(echo never); echo t' t
   procsubst 'echo w | tee >(cat) >/dev/null | cat' w
   assert_match "$("$SHPARSE" -P -c 'x=<(a)' | node "$SHAST" --procsubst - 2>&1)" '*cannot keep*' "--procsubst rejects x=<(a)"
+
+  src="printf %s \$'a\\tb\\'c'"
+  printed=$("$SHPARSE" -P -c "$src" | node "$SHAST" -)
+  assert_equal "$("$SH" -c "$src")" "$(sh -c "$printed" 2>&1)" "shast.js prints a quote inside \$'...'"
+
+  for src in 'x+=b' 'a=1 x+="$y z" cmd'; do
+    printed=$("$SHPARSE" -P -c "$src" | node "$SHAST" -)
+    assert_equal "$("$SHPARSE" -m -P -c "$src")" "$("$SHPARSE" -m -P -c "$printed")" "shast.js keeps the tree of $src"
+    "$SHPARSE" -c "$src" | node "$SHAST" -b >/dev/null 2>&1
+    assert_equal 1 "$?" "shast.js -b rejects $src"
+  done
 
   src='cat <<<x
 tee >(cat) < <(ls)'

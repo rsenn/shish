@@ -1,4 +1,8 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * src/parse/parse_unquoted.c, tools/ast/binary.js: shparse parses name+=word as an assignment, shast.js -b rejects it.
+   * tools/ast/printer.js: escape a quote inside a single-quoted string, as from $'a\'b'.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * tools/transform/procsubst.js, tools/shast.js: --procsubst rewrites <(list) and >(list) with named pipes.
 
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>

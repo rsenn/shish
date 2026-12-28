@@ -221,6 +221,19 @@ parse_unquoted(struct parser* p) {
       flags |= S_GLOB;
     }
 
+#if PARSE_EXTENDED
+    /* "name+=word" is an assignment too, one that appends */
+    if(parse_extended && c == '+' && p->tok == T_NAME && p->sa.len && source_peeknc(1) == '=' &&
+       byte_chr(p->sa.s, p->sa.len, '-') == p->sa.len) {
+      stralloc_catc(&p->sa, c);
+      parse_skip(p);
+      stralloc_catc(&p->sa, '=');
+      parse_skip(p);
+      p->tok = T_ASSIGN;
+      continue;
+    }
+#endif
+
     /* "a-b=1": a function name may hold '-', a variable name may not */
     if(p->tok == T_NAME && p->sa.len && c == '=')
       p->tok = byte_chr(p->sa.s, p->sa.len, '-') < p->sa.len ? T_WORD : T_ASSIGN;

@@ -69,8 +69,8 @@ a line, what "shparse -5" and "shparse -n" write.
 
 Modes (the last one given wins):
   -b          JSON -> binary AST. The result is byte-identical to what
-              "shparse -S" writes for the same script. Like it, -b rejects
-              here-strings and process substitution.
+              "shparse -S" writes for the same script. -b rejects
+              here-strings, process substitution and "+=".
   -j          Binary AST -> JSON, the same document "shparse -D" prints.
   -d          Dump a binary AST, like "objdump -d". Each line shows an offset,
               the bytes of one frame in octal and what they mean. Node names

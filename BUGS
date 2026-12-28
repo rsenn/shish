@@ -79,3 +79,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 
 - autotools-shparse-no-extensions: only the CMake build defines PARSE_EXTENDED, so an
   --enable-shparse autotools build rejects `shparse -c 'cat <<<x'`.
+- tree-cat-quote-in-squoted: shformat (and every tree_cat() printer) writes a
+  quote from $'...' unescaped, so its output does not parse: shformat on
+  "echo $'a\'b'" prints "echo 'a'b'".

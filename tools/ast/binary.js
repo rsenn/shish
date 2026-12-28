@@ -241,6 +241,10 @@ function toBinary(roots, strip, inline) {
     if(parseInt(n.flag ?? 0) & (n.kind == 'redirect' ? 0x200 : n.kind == 'command_substitution' ? 0x600000 : 0))
       throw new Error('a binary AST cannot hold a here-string or process substitution');
 
+    /* shish would take "a+=b" for the variable "a+" */
+    if(n.vars && kids(n.vars).some(v => /^\w+\+=/.test(kids(v.list ?? v)[0]?.stra ?? '')))
+      throw new Error('a binary AST cannot hold a "+=" assignment');
+
     const id = KINDS.indexOf(n.kind);
     const f = [], late = []; /* late: in-place lists, after all other fields */
     let flags = 0;

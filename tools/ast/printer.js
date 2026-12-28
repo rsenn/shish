@@ -124,7 +124,8 @@ function print(tree, hooks = {}) {
 
       const out = t => token(t, 'string', n);
 
-      if(table == 2) return out(s.replace(/\\(.)/gs, '$1'));
+      /* $'a\'b' is stored as a single-quoted a'b */
+      if(table == 2) return out(s.replace(/\\(.)/gs, '$1').replace(/'/g, "'\\''"));
       if(table == 1) return out(s.replace(/\\(.)/gs, (m, c) => ('"$`\\'.includes(c) ? m : c)).replace(/(?<!\\)((?:\\\\)*)(["$`])/g, '$1\\$2'));
 
       /* "\if" is stored as "if" and the flag; a glob keeps its backslashes */
