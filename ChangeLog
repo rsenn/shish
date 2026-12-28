@@ -1,4 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/shast.js, tools/ast/binary.js: name file:line:column of a here-string or process substitution a binary AST cannot hold.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * src/parse/parse_param.c, src/parse/parse_error.c, parse_badsubst.c, parse_fail.c: an unknown ${ } operator is a bad substitution.
    * cfg-cmake.sh: ${build/-gnu/-diet} is bash only and shish rejects it now; use sed.
 

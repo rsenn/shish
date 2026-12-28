@@ -159,6 +159,47 @@ const parseLoc = s => {
   return m ? [m[1] ?? '', +m[2], +m[3]] : null;
 };
 
+/* the first node inside v that has a position */
+function firstLocated(v) {
+  if(!v || typeof v != 'object') return null;
+  if(parseLoc(v.loc)) return v;
+
+  for(const k in v) {
+    const n = firstLocated(v[k]);
+
+    if(n) return n;
+  }
+
+  return null;
+}
+
+/* "file:line:column" of the "<<<", "<(" or ">(" of node n, '' if unknown.
+ * n has no position of its own: the operator is the last one in source (the
+ * script bytes) before the first part inside n. Without source, that part */
+function extensionPosition(n, source) {
+  const inner = firstLocated(n);
+
+  if(!inner) return '';
+
+  let [file, line, column] = parseLoc(inner.loc);
+
+  if(source && inner.range) {
+    const op = enc.encode(n.kind == 'redirect' ? '<<<' : parseInt(n.flag) & 0x200000 ? '<(' : '>(');
+    let at = inner.range[0];
+
+    while(at >= 0 && !op.every((c, i) => source[at + i] == c)) at--;
+
+    if(at >= 0) {
+      const before = source.subarray(0, at);
+
+      line = before.reduce((count, c) => count + (c == 10), 1);
+      column = at - before.lastIndexOf(10);
+    }
+  }
+
+  return `${file ? file + ':' : ''}${line}:${column}`;
+}
+
 /* a signed int the writer printed as uint64 comes back as 2^64 - n */
 const signed = v => (v >= 2 ** 63 ? -1 : v >= 2 ** 31 && v < 2 ** 32 ? v - 2 ** 32 : v);
 const zigzag = v => (v < 0 ? -2 * v - 1 : 2 * v);
@@ -239,7 +280,7 @@ function toBinary(roots, strip, inline) {
 
     /* <<<word, <(list), >(list): shish would run these as <word and $(list) */
     if(parseInt(n.flag ?? 0) & (n.kind == 'redirect' ? 0x200 : n.kind == 'command_substitution' ? 0x600000 : 0))
-      throw new Error('a binary AST cannot hold a here-string or process substitution');
+      throw Object.assign(new Error('a binary AST cannot hold a here-string or process substitution'), { node: n });
 
     /* shish would take "a+=b" for the variable "a+" */
     if(n.vars && kids(n.vars).some(v => /^\w+\+=/.test(kids(v.list ?? v)[0]?.stra ?? '')))
@@ -558,4 +599,4 @@ function toJSON(bytes, at) {
   return chain(list(rootOff));
 }
 
-export { MAGIC, INLINE_VERSION, STREAM_VERSION, chunks, toStream, isBinary, KINDS, NODE_NAMES, F_HAS_LOC, KINDS_SPAN, SCHEMA, unzigzag, dec, COMMENT, toJSON, toBinary };
+export { MAGIC, INLINE_VERSION, STREAM_VERSION, chunks, toStream, isBinary, KINDS, NODE_NAMES, F_HAS_LOC, KINDS_SPAN, SCHEMA, unzigzag, dec, COMMENT, toJSON, toBinary, extensionPosition };

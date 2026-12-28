@@ -33,7 +33,7 @@
 import { spawnSync } from 'child_process';
 import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readFileSync, readSync, rmdirSync, statSync, unlinkSync, writeFileSync, writeSync } from 'fs';
 import process from 'process';
-import { isBinary, toBinary, toJSON, toStream } from './ast/binary.js';
+import { isBinary, toBinary, toJSON, toStream, extensionPosition } from './ast/binary.js';
 import { parseText, stringify } from './ast/json.js';
 import { dump } from './shast-lib.js';
 import { blobInfo, format as formatStats, stats } from './ast/stats.js';
@@ -334,16 +334,34 @@ function main(args) {
   const isBin = isBinary(data);
   const isScript = !isBin && !isJSON(data);
 
+  const source = isScript ? data : null;
+
   if(isScript) data = parseScript(data, keepLayout, input);
 
   if(!mode) mode = isBin ? 'j' : 's';
+
+  /* the writers name the node it cannot write, the script says where it is */
+  const located = write => (...args) => {
+    try {
+      return write(...args);
+    } catch(e) {
+      const at = e.node && extensionPosition(e.node, source);
+
+      if(at) e.message = `${at}: ${e.message}`;
+      /* shparse knows stdin by no name */
+      if(at && /^\d/.test(at)) e.message = `${input}:${e.message}`;
+
+      throw e;
+    }
+  };
+  const binary = located(toBinary), streamed = located(toStream);
 
   if(mode == 'stats' || mode == 'stats-json') {
     const s = stats(isBin ? toJSON(data) : read(data), isBin ? blobInfo(data) : {});
 
     writeAll(outFile, enc.encode(mode == 'stats' ? formatStats(s, { top }) : stringify(s, indent) + '\n'));
   } else if(mode == 'd') {
-    const bin = isBin ? data : stream ? toStream(read(data), strip) : toBinary(read(data), strip, inline);
+    const bin = isBin ? data : stream ? streamed(read(data), strip) : binary(read(data), strip, inline);
 
     writeAll(outFile, enc.encode(dump(bin, { keys, flags, nodeNames, numberBranches, color: color ?? wantColor(outFile) })));
   } else if(mode == 's') {
@@ -365,7 +383,7 @@ function main(args) {
   } else {
     if(isBin) throw new Error('input is a binary AST already');
 
-    writeAll(outFile, stream ? toStream(read(data), strip) : toBinary(read(data), strip, inline));
+    writeAll(outFile, stream ? streamed(read(data), strip) : binary(read(data), strip, inline));
   }
 }
 
