@@ -7825,6 +7825,13 @@ fi
 assert_equal "$(printf 'x\ay' | od -c)" "$(echo -e 'x\ay\cz' more | od -c)" "echo -e: \\a is alert, \\c stops the output"
 assert_equal "$(printf 'x ' | od -c)" "$(echo -e x '\c' y | od -c)" "echo -e: nothing follows \\c in a later argument"
 
+## fixes/560: a "$( )" in the last stage of a pipeline of builtins gets the
+## pipe on stdin and its capture on stdout.
+assert_equal "a" "$(echo a | echo $(/bin/cat))" "\$(cat) as an argument of the last stage"
+assert_equal "a" "$(echo a | echo ${X560_UNSET:-$(/bin/cat)})" "\$(cat) inside \${x:-word}"
+assert_equal "a" "$(echo a | X560=$(/bin/cat) eval 'echo $X560')" "\$(cat) in an assignment"
+assert_equal "a b" "$(echo a | echo | echo $(/bin/echo a) b)" "\$( ) after a three-stage pipeline"
+
 ## fixes/561: the "x" of "0x" is a prefix, so the digit after it and what follows
 ## the number are both read.
 assert_equal "15 16 31 255" "$(echo $((0x0F)) $((0x0F+1)) $((0X1F)) $((0x00ff)))" "a hex constant may start with 0"

@@ -103,10 +103,31 @@ pipeline_filter_builtin(const char* name) {
   return b;
 }
 
+/* can these words be expanded without running a command? "$(cat)" needs a
+ * real fd 0 and 1; only literals and plain "$var" are known to need none.
+ * ----------------------------------------------------------------------- */
+static int
+pipeline_words_run_nothing(union node* node) {
+  for(; node; node = node->next) {
+    if(node->id == N_ARG || node->id == N_ASSIGN) {
+      if(!pipeline_words_run_nothing(node->narg.list))
+        return 0;
+    } else if(node->id == N_REDIR) {
+      if(!pipeline_words_run_nothing(node->nredir.word))
+        return 0;
+    } else if(node->id != N_ARGSTR && !(node->id == N_ARGPARAM && !node->nargparam.word)) {
+      return 0;
+    }
+  }
+
+  return 1;
+}
+
 /* the last stage reads a chain through the shell's own fd_in, which only a
  * builtin can see; an external command would inherit the real fd 0 and read
  * nothing. A function or compound command may run one, so it gets the pump
- * too: only a simple command naming (as a literal) a builtin reads in-process.
+ * too, as does a "$( )" in its words: only a simple command naming (as a
+ * literal) a builtin reads in-process.
  * ----------------------------------------------------------------------- */
 static int
 pipeline_last_reads_in_process(union node* node) {
@@ -117,7 +138,8 @@ pipeline_last_reads_in_process(union node* node) {
   while(node->next)
     node = node->next;
 
-  if(node->id != N_SIMPLECMD)
+  if(node->id != N_SIMPLECMD || !pipeline_words_run_nothing(node->ncmd.args) ||
+     !pipeline_words_run_nothing(node->ncmd.vars) || !pipeline_words_run_nothing(node->ncmd.rdir))
     return 0;
 
   if(!node->ncmd.args)

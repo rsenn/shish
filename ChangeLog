@@ -5,6 +5,9 @@
    * src/parse/parse_arith_value.c: $((0x0F)) and what follows a hex constant parse again.
 
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * src/eval/eval_pipeline.c: a $( ) in the last stage of a builtin pipeline gets a real stdin and stdout.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * BUGS: external commands in $( ) and asynchronous lists, tests that need all builtins.
 
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
