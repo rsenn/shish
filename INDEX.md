@@ -20,7 +20,7 @@ Task -> files:
 - design notes: doc/
 
 cmake/:
-cmake/Builtins.cmake 309 - builtin list and source lookup
+cmake/Builtins.cmake 307 - builtin list and source lookup
 cmake/BuiltinGroups.cmake 36 - ENABLE_<GROUP>_BUILTINS
 cmake/Checks.cmake 1025 - compiler and feature checks
 cmake/Functions.cmake 594 - generic helpers
@@ -28,9 +28,9 @@ cmake/Deps.cmake 918 - library dependencies
 cmake/LibArchive.cmake 143
 cmake/Digest.cmake 50
 cmake/libowfat.cmake 32 - lib/ as a library
-cmake/Options.cmake 127
+cmake/Options.cmake 167
 cmake/Targets.cmake 65 - stripping
-cmake/Report.cmake 121 - configuration summary
+cmake/Report.cmake 124 - configuration summary
 cmake/Pedantic.cmake 42 - warning flags
 cmake/WasiSdk.cmake 53
 cmake/toolchain-wasix.cmake 12
@@ -44,11 +44,11 @@ web/runtests.html 126 - test suite page
 web/testworker.js 45
 
 tools/:
-tools/shast.js 303 - convert between JSON and binary AST (command line)
-tools/ast/binary.js 553 - binary AST reader and writer
-tools/ast/json.js 60 - JSON, JSON5, NDJSON text
+tools/shast.js 401 - convert between JSON and binary AST (command line)
+tools/ast/binary.js 602 - binary AST reader and writer
+tools/ast/json.js 61 - JSON, JSON5, NDJSON text
 tools/shast-lib.js 584 - dump of a binary AST
-tools/ast/printer.js 543 - AST -> shell source
+tools/ast/printer.js 552 - AST -> shell source
 tools/ast/visitor.js 22 - visitor pattern over the JSON tree
 tools/transform/herestring.js 91 - here-string -> here-document
 tools/transform/procsubst.js 127 - process substitution -> named pipes
@@ -59,15 +59,15 @@ tools/trace2seq 80 - SHISH_TRACE log -> process tree
 
 tests/:
 tests/common.sh 100 - assert_* and summary
-tests/fixed.sh 7586 - regression cases
-tests/dollar-single-quotes.sh 157 - POSIX 2.2.4 $'...' conformance
+tests/fixed.sh 7864 - regression cases
+tests/dollar-single-quotes.sh 177 - POSIX 2.2.4 $'...' conformance
 tests/run-tst.sh 65 - runs posix/ and yash/ files
 tests/builtin-matrix.sh 58 - each extra builtin alone
-tests/binary-ast.sh 295
+tests/binary-ast.sh 330
 tests/harness.sh 86
 tests/ast_harness.sh 31
-tests/shutil.js 107 - Emscripten library
-tests/harness-reactor.js 122 - shish-reactor.wasm
+tests/shutil.js 113 - Emscripten library
+tests/harness-reactor.js 123 - shish-reactor.wasm
 tests/ast-harness-contract.js 52
 tests/builtin-*.sh - one file per builtin
 tests/term-*.sh - interactive editing

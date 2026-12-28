@@ -56,6 +56,36 @@ static linking, and picking which builtins get compiled in.
 | [Debug output](doc/debug-output.md) | `TRACE()` and `SHISH_TRACE`: following the evaluator |
 | [Interrupts](doc/interrupt.md) | Ctrl-C and `AbortSignal`: stopping a running builtin, `interrupt_poll()` |
 
+## How it fits together
+
+    src/sh.c main() -> sh_loop() -> parse_list() -> union node tree -> eval_tree() -> eval_node()
+    simple command:    expand words -> redirect -> exec_hash() -> exec_command()
+                       -> builtin (builtin_table[]), function or program (fork/execve)
+    "$(...)":          word expansion calls eval_tree() again
+    shformat, shparse: the same parser, then tree_cat() or ast_tree() / tree_serialize()
+
+- State: `struct env *sh` ([`src/sh.h`](src/sh.h): options, arguments, cwd, exit status), `fdtable[]` and
+  `fdstack` ([`src/fdtable.h`](src/fdtable.h), [`src/fdstack.h`](src/fdstack.h)), variables
+  ([`src/vartab.h`](src/vartab.h)), jobs ([`src/job.h`](src/job.h)), `functions` (eval_function.c).
+- No global state and no system calls: [`lib/byte/`](lib/byte/), [`lib/fmt/`](lib/fmt/),
+  [`lib/scan/`](lib/scan/), [`lib/strview/`](lib/strview/), [`lib/utf8/`](lib/utf8/).
+
+## Where things are
+
+| Part | Start at |
+|---|---|
+| startup, options | [`src/sh.c`](src/sh.c) `main()` |
+| main loop | [`src/sh/sh_loop.c`](src/sh/sh_loop.c) `sh_loop()` |
+| parser | [`src/parse/parse_list.c`](src/parse/parse_list.c) |
+| syntax tree | [`src/tree.h`](src/tree.h) `union node` |
+| evaluation | [`src/eval/eval_node.c`](src/eval/eval_node.c) |
+| word expansion | [`src/expand/expand_args.c`](src/expand/expand_args.c) |
+| redirection | [`src/redir/redir_eval.c`](src/redir/redir_eval.c) |
+| command lookup, execution | [`src/exec/exec_search.c`](src/exec/exec_search.c), [`src/exec/exec_command.c`](src/exec/exec_command.c) |
+| builtin table | [`src/builtin/builtin_table.c`](src/builtin/builtin_table.c) |
+| pipelines, jobs | [`src/eval/eval_pipeline.c`](src/eval/eval_pipeline.c), [`src/job/`](src/job/) |
+| interactive line editing | [`src/term/`](src/term/) |
+
 ## Source layout
 
 [`INDEX.md`](INDEX.md) says which files to read for a task. Each tree has its own:

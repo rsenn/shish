@@ -1,5 +1,5 @@
 # src/ index (read this first; paths relative to src/)
-The shell itself. One function per file: module/module_verb.c, one header per module: module.h.
+The shell itself. One function per file: <module>/<module>_<verb>.c, one header per module: <module>.h.
 
 Programs: sh.c (shish), shformat.c (pretty-printer), shparse.c (script -> JSON / binary AST)
 
@@ -26,20 +26,20 @@ Task -> files:
 - evaluator trace: trace/ (trace.h)
 
 Key files:
-sh.c 565 - main() of shish, option parsing
-shparse.c 539 - main() of shparse
+sh.c 571 - main() of shish, option parsing
+shparse.c 550 - main() of shparse
 shformat.c 230 - main() of shformat
-tree.h 450 - node types and structs
-parse.h 387 - parser state and entry points
-eval/eval_simple_command.c 416 - one simple command
-eval/eval_pipeline.c 905 - pipelines, forks, lastpipe
+tree.h 458 - node types and structs
+parse.h 403 - parser state and entry points
+eval/eval_simple_command.c 422 - one simple command
+eval/eval_pipeline.c 980 - pipelines, forks, lastpipe
 exec/exec_program.c 374 - fork and execve
-expand/expand_param.c 659 - ${...}
+expand/expand_param.c 670 - ${...}
 expand/expand_param_replace.c 57 - ${v/pat/rep}
-tree/tree_cat.c 722 - tree -> shell text
-builtin/builtin_trap.c 1123 - trap and signal dispatch
-builtin/filter/builtin_tar.c 1554 - tar
-builtin/filter/builtin_grep.c 960
+tree/tree_cat.c 735 - tree -> shell text
+builtin/builtin_trap.c 1099 - trap and signal dispatch
+builtin/filter/builtin_tar.c 1607 - tar
+builtin/filter/builtin_grep.c 980
 builtin/extra/builtin_find.c 964
 builtin/core/builtin_ls.c 834
-term/term_complete.c 431 - tab completion
+term/term_complete.c 838 - tab completion

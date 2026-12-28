@@ -7,15 +7,15 @@ Task -> files:
 - awk: awk/*.c, awk.h; builtin: src/builtin/extra/builtin_awk.c
 
 Key files:
-dfa.h 144 - public regex API
-dfa/dfa_parse.c 628 - pattern -> syntax
+dfa.h 145 - public regex API
+dfa/dfa_parse.c 672 - pattern -> syntax
 dfa/dfa_compile.c 44 - syntax -> program
 dfa/dfa_run.c 245 - matcher
 dfa/dfa_bt.c 250 - backtracking matcher
 dfa/dfa_replace.c 368 - substitution
-sed.h 104
+sed.h 107
 sed/sed_parse.c 506 - script -> commands
-sed/sed_cycle.c 461 - per-line execution
+sed/sed_cycle.c 467 - per-line execution
 awk.h 118
 awk/awk_lex.c 464 - tokens
 awk/awk_parse.c 1369 - program -> tree

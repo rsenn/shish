@@ -1,5 +1,5 @@
 # lib/ index (read this first; paths relative to lib/)
-Generic primitives with no shell dependency. One function per file: module/module_verb.c, header module.h.
+Generic primitives with no shell dependency. One function per file: <module>/<module>_<verb>.c, header <module>.h.
 
 Task -> files:
 - bytes and strings: byte/, str/ (byte.h, str.h)
@@ -30,5 +30,5 @@ dirlist.h 52 - a directory read into one packed blob in the caller's arena
 hashmap.h 77 - open addressing, string keys
 date.h 22 - accepted date strings are listed here
 path/path_fnmatch.c 400 - pattern matching
-unix/glob.c 312
+unix/glob.c 311
 date/date_parse.c 266

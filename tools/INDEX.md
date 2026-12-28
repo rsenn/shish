@@ -16,14 +16,14 @@ shparse is the C program ../src/shparse.c (-DBUILD_SHPARSE=ON). shast.js finds i
 
 | file | lines | exports | what |
 |---|---|---|---|
-| shast.js | 400 | (command line) | options in main(), usage in HELP, script input via parseScript() |
-| ast/binary.js | 600 | toBinary toStream toJSON chunks isBinary KINDS SCHEMA MAGIC | binary AST reader and writer |
-| ast/json.js | 60 | parseText stringify | JSON, JSON5, NDJSON text |
-| ast/printer.js | 550 | print layout | JSON tree -> shell source; `hooks` colour or restyle the output |
+| shast.js | 401 | (command line) | options in main(), usage in HELP, script input via parseScript() |
+| ast/binary.js | 602 | toBinary toStream toJSON chunks isBinary KINDS SCHEMA MAGIC | binary AST reader and writer |
+| ast/json.js | 61 | parseText stringify | JSON, JSON5, NDJSON text |
+| ast/printer.js | 552 | print layout | JSON tree -> shell source; `hooks` colour or restyle the output |
 | ast/stats.js | 375 | stats format blobInfo | counts of nodes, commands, expansions, atoms |
 | ast/visitor.js | 22 | visit | bottom-up rewrite: `visit(tree, { kind: node => node })` |
-| shast-lib.js | 580 | dump | objdump-like listing of a binary AST (shast.js -d, -k) |
-| transform/herestring.js | 90 | herestringToHeredoc | `<<<w` -> here-document |
+| shast-lib.js | 584 | dump | objdump-like listing of a binary AST (shast.js -d, -k) |
+| transform/herestring.js | 91 | herestringToHeredoc | `<<<w` -> here-document |
 | transform/procsubst.js | 127 | procsubstToFifo | `<(l)` `>(l)` -> named pipes |
 | transform/append.js | 45 | appendToAssign | `x+=w` -> `x=${x}w` |
 | transform/dollarquote.js | 53 | dollarQuoteToPrintf | control characters -> `"$(printf ...)"` |
