@@ -1,4 +1,8 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * CMakeLists.txt: a POSIX-only build (ENABLE_POSIX_BUILTINS, ENABLE_MINIMAL_BUILTINS) has no ${v:off:len} and ${v/pat/rep}.
+   * src/expand/expand_param_replace.c: renamed from expand_subst.c, the function too.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * lib/unix.h, src/builtin/core/builtin_mkfifo.c: cosmocc builds again, FIFOs are made with sys_mknodat().
 
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>

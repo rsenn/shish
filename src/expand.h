@@ -110,7 +110,7 @@ void expand_arith(struct nargarith* arith, wordlist* wl, int flags);
 
 /* ${v/pattern/word}: append v to out with the matches of pattern replaced
  * ----------------------------------------------------------------------- */
-void expand_subst(stralloc* out, const char* v, size_t len, const stralloc* pat, const stralloc* rep, int op);
+void expand_param_replace(stralloc* out, const char* v, size_t len, const stralloc* pat, const stralloc* rep, int op);
 
 /* unescape in place: "\\x" -> "x" where pred(x)
  * ----------------------------------------------------------------------- */

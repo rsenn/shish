@@ -24,6 +24,10 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
   redirection, `trap "echo trapped; exit 3" INT; read x <fifo`, it is 11 of 20 (5 of 20 with the T11 change).
   Cause unknown. [T28, diagnosis]
 
+- wait-background-pipeline-trap: tests/posix/param-p.tst:452 fails: `kill -s USR1 $!` no longer reaches the last
+  process of `echo foo | { trap ... USR1; cat; cat fifo; }&` ("trapped" is missing). Passes with binaries
+  built 2026-12-23/24; `sh tests/run-tst.sh ./shish tests/posix param-p.tst`.
+
 - arith-or-subshell-no-fallback: `echo $((echo a) | cat)` is a parse error ("expecting ')'"); bash and dash
   take a "$((" that does not end in "))" as "$(" followed by a subshell. `$( (echo a) | cat)` works.
 

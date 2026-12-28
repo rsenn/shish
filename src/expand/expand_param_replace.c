@@ -12,7 +12,7 @@
  *             start only) or S_REPLSFX (at the end only)
  * ----------------------------------------------------------------------- */
 void
-expand_subst(stralloc* out, const char* v, size_t len, const stralloc* pat, const stralloc* rep, int op) {
+expand_param_replace(stralloc* out, const char* v, size_t len, const stralloc* pat, const stralloc* rep, int op) {
   /* without a "*" a match is no longer than the pattern */
   int bounded = op != S_REPLSFX && byte_chr(pat->s, pat->len, '*') == pat->len;
   size_t i = 0;

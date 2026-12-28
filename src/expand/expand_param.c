@@ -627,7 +627,7 @@ expand_param(struct nargparam* param, wordlist* wl, int flags) {
           expand_param_tilde_free(word, param->word->next);
         }
 
-        expand_subst(&out, v, vlen, &pat, &rep, param->flag & S_VAR);
+        expand_param_replace(&out, v, vlen, &pat, &rep, param->flag & S_VAR);
         stralloc_nul(&out);
         wordlist_cat(wl, out.s, out.len, flags);
 

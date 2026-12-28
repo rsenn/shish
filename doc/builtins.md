@@ -128,6 +128,7 @@ These replace the default set, CMake only:
 - `newgrp` is not implemented. `:` is built in every configuration.
 - Group switches and `BUILTIN_<NAME>` add to a base set; `ENABLE_ALL_BUILTINS` overrides it, and
   `ENABLE_MINIMAL_BUILTINS` overrides `ENABLE_POSIX_BUILTINS`. Debug builds still have `dump`.
+- Either of the two also leaves the non-POSIX `${v:off:len}` and `${v/pat/rep}` out of the shell language.
 
 ### Group templates
 

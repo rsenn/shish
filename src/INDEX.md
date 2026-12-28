@@ -33,7 +33,7 @@ eval/eval_simple_command.c 416 - one simple command
 eval/eval_pipeline.c 905 - pipelines, forks, lastpipe
 exec/exec_program.c 374 - fork and execve
 expand/expand_param.c 659 - ${...}
-expand/expand_subst.c 57 - ${v/pat/rep}
+expand/expand_param_replace.c 57 - ${v/pat/rep}
 tree/tree_cat.c 722 - tree -> shell text
 builtin/builtin_trap.c 1123 - trap and signal dispatch
 builtin/filter/builtin_tar.c 1554 - tar
