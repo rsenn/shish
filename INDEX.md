@@ -43,7 +43,7 @@ tools/ast/json.js 60 - JSON, JSON5, NDJSON text
 tools/shast-lib.js 584 - dump of a binary AST
 tools/ast/printer.js 543 - AST -> shell source
 tools/ast/visitor.js 22 - visitor pattern over the JSON tree
-tools/ast/herestring.js 91 - here-string -> here-document
+tools/transform/herestring.js 91 - here-string -> here-document
 tools/ast/stats.js 375 - tree statistics
 tools/trace2seq 80 - SHISH_TRACE log -> process tree
 

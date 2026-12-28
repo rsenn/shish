@@ -22,7 +22,7 @@
  * byte-identical to the one "shparse -S" makes from the same script, and
  * "shish FILE" runs it without parsing. Runs on qjsm, node, bun and deno
  * (deno needs --import-map for the bare names); a browser uses
- * ast/binary.js, ast/json.js, ast/printer.js, ast/herestring.js and shast-lib.js directly.
+ * ast/binary.js, ast/json.js, ast/printer.js, transform/herestring.js and shast-lib.js directly.
  */
 
 import { spawnSync } from 'child_process';
@@ -33,7 +33,7 @@ import { parseText, stringify } from './ast/json.js';
 import { dump } from './shast-lib.js';
 import { blobInfo, format as formatStats, stats } from './ast/stats.js';
 import { print, layout } from './ast/printer.js';
-import { herestringToHeredoc } from './ast/herestring.js';
+import { herestringToHeredoc } from './transform/herestring.js';
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 

@@ -1,10 +1,10 @@
-/* ast/herestring.js - turns "<<<word" into a here-document
+/* transform/herestring.js - turns "<<<word" into a here-document
  *
  * herestringToHeredoc(tree) returns a tree that a POSIX shell can run. No file
  * or process I/O.
  */
 
-import { visit } from './visitor.js';
+import { visit } from '../ast/visitor.js';
 
 const R_IN = 0x01, R_HERE = 0x10, R_HERESTR = 0x200;
 /* quoting of a string or an expansion, and a here-document body */
