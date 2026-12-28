@@ -7861,4 +7861,10 @@ fi
 ## fixes/565: BUILTIN_MKFIFO without chmod and mkdir failed to link (chmod_symbolic).
 ## No assertion, it is a configure choice: -DBUILTINS=posix -DBUILTIN_MKFIFO=ON links.
 
+## fixes/566: escape sequences in awk's -F value are processed.
+# skipped when built without the awk builtin
+if test "$(type awk 2>/dev/null)" = "awk is a shell builtin"; then
+  assert_equal "2 1" "$(printf 'a\tb\n' | awk -F '\t' '{print NF, length(FS)}')" "awk -F '\t' is a tab"
+fi
+
 summary

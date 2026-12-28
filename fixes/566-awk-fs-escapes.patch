@@ -1,0 +1,47 @@
+diff --git a/tests/builtin-awk.sh b/tests/builtin-awk.sh
+index 663cd8e9..d7dcd53b 100644
+--- a/tests/builtin-awk.sh
++++ b/tests/builtin-awk.sh
+@@ -36,6 +36,9 @@ assert_equal "a b,d e,1 2," "$X" "NF=2 truncates the record to two fields"
+ X=$(printf 'a:b:c\n' | awk -F: '{print $2}')
+ assert_equal "b" "$X" "-F sets FS before BEGIN"
+ 
++X=$(printf 'a\tb\n' | awk -F '\t' '{print NF, $2, length(FS)}')
++assert_equal "2 b 1" "$X" "-F processes escape sequences"
++
+ X=$(awk 'BEGIN{$0="x,,y"; FS=","; print NF, $2}' </dev/null)
+ assert_equal "3 " "$X" "a single-character FS keeps empty fields"
+ 
+diff --git a/tests/fixed.sh b/tests/fixed.sh
+index a04313fe..bcf67f71 100755
+--- a/tests/fixed.sh
++++ b/tests/fixed.sh
+@@ -7861,4 +7861,10 @@ fi
+ ## fixes/565: BUILTIN_MKFIFO without chmod and mkdir failed to link (chmod_symbolic).
+ ## No assertion, it is a configure choice: -DBUILTINS=posix -DBUILTIN_MKFIFO=ON links.
+ 
++## fixes/566: escape sequences in awk's -F value are processed.
++# skipped when built without the awk builtin
++if test "$(type awk 2>/dev/null)" = "awk is a shell builtin"; then
++  assert_equal "2 1" "$(printf 'a\tb\n' | awk -F '\t' '{print NF, length(FS)}')" "awk -F '\t' is a tab"
++fi
++
+ summary
+diff --git a/text/awk/awk_run.c b/text/awk/awk_run.c
+index 00fc7de5..ceb5e430 100644
+--- a/text/awk/awk_run.c
++++ b/text/awk/awk_run.c
+@@ -140,6 +140,13 @@ awk_run(struct awk_prog* prog, const struct awk_io* io, char* const* assigns, ch
+   awk_rec_init(&st.rec);
+   st.range_active = prog->nrules ? alloc_zero(prog->nrules) : NULL;
+ 
++  /* -F takes the same escapes as a string constant: "\t" is a tab */
++  if(fs) {
++    size_t fslen;
++
++    fs = awk_unescape(&st.tmp, fs, str_len(fs), &fslen);
++  }
++
+   set_default_str(&st.globals[SP_FS], fs ? fs : " ");
+   set_default_str(&st.globals[SP_OFS], " ");
+   set_default_str(&st.globals[SP_ORS], "\n");

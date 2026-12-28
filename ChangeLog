@@ -1,4 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * text/awk/awk_run.c: escape sequences in awk's -F value are processed, -F '\t' is a tab.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * README.md: how shish fits together, where the parts are.
    * */INDEX.md: line counts and naming patterns.
 

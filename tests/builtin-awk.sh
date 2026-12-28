@@ -36,6 +36,9 @@ assert_equal "a b,d e,1 2," "$X" "NF=2 truncates the record to two fields"
 X=$(printf 'a:b:c\n' | awk -F: '{print $2}')
 assert_equal "b" "$X" "-F sets FS before BEGIN"
 
+X=$(printf 'a\tb\n' | awk -F '\t' '{print NF, $2, length(FS)}')
+assert_equal "2 b 1" "$X" "-F processes escape sequences"
+
 X=$(awk 'BEGIN{$0="x,,y"; FS=","; print NF, $2}' </dev/null)
 assert_equal "3 " "$X" "a single-character FS keeps empty fields"
 

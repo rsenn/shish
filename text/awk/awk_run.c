@@ -140,6 +140,13 @@ awk_run(struct awk_prog* prog, const struct awk_io* io, char* const* assigns, ch
   awk_rec_init(&st.rec);
   st.range_active = prog->nrules ? alloc_zero(prog->nrules) : NULL;
 
+  /* -F takes the same escapes as a string constant: "\t" is a tab */
+  if(fs) {
+    size_t fslen;
+
+    fs = awk_unescape(&st.tmp, fs, str_len(fs), &fslen);
+  }
+
   set_default_str(&st.globals[SP_FS], fs ? fs : " ");
   set_default_str(&st.globals[SP_OFS], " ");
   set_default_str(&st.globals[SP_ORS], "\n");
