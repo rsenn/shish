@@ -429,12 +429,12 @@ if(POD2MAN_EXECUTABLE)
 endif()
 
 # shast.js and the library it imports (they must stay in one directory); run with qjsm, node, bun or deno
-option(INSTALL_TOOLS "Install tools/shast*.js and tools/shast/ to share/shish/tools" OFF)
+option(INSTALL_TOOLS "Install tools/shast*.js and tools/ast/ to share/shish/tools" OFF)
 
 if(INSTALL_TOOLS)
   install(FILES tools/shast.js tools/shast-lib.js DESTINATION share/shish/tools)
-  install(FILES tools/shast/binary.js tools/shast/json.js tools/shast/printer.js tools/shast/stats.js
-          DESTINATION share/shish/tools/shast)
+  install(FILES tools/ast/binary.js tools/ast/json.js tools/ast/printer.js tools/ast/stats.js
+          DESTINATION share/shish/tools/ast)
 endif()
 
 target_clang_format(${ALL_SOURCES})
