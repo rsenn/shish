@@ -56,6 +56,17 @@ static linking, and picking which builtins get compiled in.
 | [Debug output](doc/debug-output.md) | `TRACE()` and `SHISH_TRACE`: following the evaluator |
 | [Interrupts](doc/interrupt.md) | Ctrl-C and `AbortSignal`: stopping a running builtin, `interrupt_poll()` |
 
+## Source layout
+
+[`INDEX.md`](INDEX.md) says which files to read for a task. Each tree has its own:
+
+| | |
+|---|---|
+| [`src/INDEX.md`](src/INDEX.md) | the shell |
+| [`lib/INDEX.md`](lib/INDEX.md) | primitives |
+| [`text/INDEX.md`](text/INDEX.md) | regex, sed, awk |
+| [`tools/INDEX.md`](tools/INDEX.md) | syntax tree and trace tools |
+
 ## Name
 
 `sh-ish`, because it is derived from `sh`; `shisha`, the water pipe, since
