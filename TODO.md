@@ -1632,7 +1632,7 @@ be a filter, a category, and the source file it should share with its relatives:
   (`src/archive/`, `arc_` prefix): `doc/tar-plan.md` (design) and section 23a below (tasks); tar is done.
 - [ ] procps, Linux only: done `ps pgrep pkill skill snice free vmstat uptime`; left `pidwait pmap pwdx slabtop tload
   top w watch sysctl`. Gaps in what exists: `ps -x -a -C --sort` and `etime`; `stat` `Birth:`, `--printf`, `-t`,
-  `-f`; `seq` floats and `-f`; `free -s -c` (the delay is not implemented); `vmstat -m -d -t`; `skill -i`
+  `-f`; `seq` floats; `free -s -c` (the delay is not implemented); `vmstat -m -d -t`; `skill -i`
   (interactive) is accepted and ignored; `pkill` option letters other than `-i -v -x` are accepted and ignored
   (`-signal`, `-f`, `-n`, `-o`, `-u`); `snice -t -u -p -c` filters are done, `-i` is not.
 - [ ] `doc/util-linux.md` (80 entries from `util-linux.unimplemented`): Linux-only, mostly root-only, so every one is off

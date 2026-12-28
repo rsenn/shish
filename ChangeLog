@@ -1,4 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * src/builtin/core/builtin_seq.c: seq -f format, with one %a, %e, %f or %g directive.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * BUGS: awk has no systime().
 
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
