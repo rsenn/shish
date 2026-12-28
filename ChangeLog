@@ -1,4 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * src/expand/expand_subst.c, src/parse, src/tree/tree_cat.c, tools: ${v/pat/rep}, ${v//pat/rep}, ${v/#pat/rep}, ${v/%pat/rep}.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * BUGS: "$((" that is a command substitution with a subshell is a parse error.
 
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>

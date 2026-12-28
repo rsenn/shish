@@ -10,7 +10,7 @@
 int
 parse_param(struct parser* p) {
   char c;
-  int braces = 0, op;
+  int braces = 0, op, patsub = 0;
   struct parser newp;
   struct nargparam* param;
   stralloc varname = {NULL, 0, 0};
@@ -141,6 +141,21 @@ parse_param(struct parser* p) {
       parse_skip(p);
     }
   }
+#if WITH_PARAM_REPLACE
+  else if(c == '/') {
+    char nextc;
+
+    patsub = P_PATSUB;
+    param->flag |= S_REPLACE;
+
+    if(source_next(&nextc) > 0 && (nextc == '/' || nextc == '#' || nextc == '%')) {
+      param->flag &= ~S_VAR;
+      param->flag |= nextc == '/' ? S_REPLACEALL : nextc == '#' ? S_REPLPFX : S_REPLSFX;
+      patsub |= nextc == '/' ? P_PATLEAD : 0;
+      parse_skip(p);
+    }
+  }
+#endif
   /* check for the other substitution stuff */
   else {
     /* : before -, =, ?, + means take care of set but null and not only of unset
@@ -175,7 +190,7 @@ parse_param(struct parser* p) {
           break;
         }
 #endif
-        /* "${x//a/b}", "${x^^}", "${!x}", "${a[0]}" */
+        /* "${x^^}", "${!x}", "${a[0]}" */
         parse_badsubst(p);
         return -1;
     }
@@ -197,10 +212,27 @@ parse_param(struct parser* p) {
 
   /* a #/% pattern keeps unquoted rules: "${v#'*'}" quotes the star */
   op = param->flag & S_VAR;
-  parse_init(&newp, P_SUBSTW | (p->quot == Q_DQUOTED && (op < S_RSSFX || op > S_RLPFX) ? P_DQSUBST : 0));
+  parse_init(&newp, P_SUBSTW | patsub | (p->quot == Q_DQUOTED && !patsub && (op < S_RSSFX || op > S_RLPFX) ? P_DQSUBST : 0));
   parse_word(&newp);
 
   p->node->nargparam.word = parse_getarg(&newp);
+
+#if WITH_PARAM_REPLACE
+  if(patsub) {
+    union node* pat = p->node->nargparam.word;
+
+    /* "${x/#/word}": an empty pattern is still a node */
+    if(!pat)
+      p->node->nargparam.word = pat = tree_newnode(N_ARG);
+
+    /* the pattern ended at a "/": the replacement follows */
+    if(!(newp.flags & P_PATSUB)) {
+      newp.flags &= ~P_PATLEAD;
+      parse_word(&newp);
+      pat->next = parse_getarg(&newp);
+    }
+  }
+#endif
   stralloc_free(&newp.sa);
 
   return 0;

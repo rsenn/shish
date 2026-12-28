@@ -1,0 +1,371 @@
+diff --git a/src/expand.h b/src/expand.h
+index f7f2990f..dcd969a2 100644
+--- a/src/expand.h
++++ b/src/expand.h
+@@ -37,6 +37,13 @@ enum subst_type {
+ #if WITH_PARAM_RANGE
+   S_RANGE = 0x0800, /* ${parameter:offset:length} */
+ #endif
++#if WITH_PARAM_REPLACE
++  /* word is the pattern, word->next the replacement (NULL: none written) */
++  S_REPLACE = 0x0900,    /* ${parameter/pattern/word} */
++  S_REPLACEALL = 0x0a00, /* ${parameter//pattern/word} */
++  S_REPLPFX = 0x0b00,    /* ${parameter/#pattern/word} */
++  S_REPLSFX = 0x0c00,    /* ${parameter/%pattern/word} */
++#endif
+ 
+   S_STRLEN = 0x1000,
+   S_NULL = 0x2000, /* treat set but null as unset (:) */
+@@ -101,6 +108,10 @@ void expand_param(struct nargparam* param, wordlist* wl, int flags);
+ void expand_command(struct nargcmd* cmd, wordlist* wl, int flags);
+ void expand_arith(struct nargarith* arith, wordlist* wl, int flags);
+ 
++/* ${v/pattern/word}: append v to out with the matches of pattern replaced
++ * ----------------------------------------------------------------------- */
++void expand_subst(stralloc* out, const char* v, size_t len, const stralloc* pat, const stralloc* rep, int op);
++
+ /* unescape in place: "\\x" -> "x" where pred(x)
+  * ----------------------------------------------------------------------- */
+ void expand_unescape(stralloc* sa, int (*pred)(int));
+diff --git a/src/expand/expand_param.c b/src/expand/expand_param.c
+index 9fb7be7e..7fa7205e 100644
+--- a/src/expand/expand_param.c
++++ b/src/expand/expand_param.c
+@@ -334,7 +334,11 @@ expand_param(struct nargparam* param, wordlist* wl, int flags) {
+          are what nounset actually guards. */
+     } else if(sh->opts.unset && (((param->flag & S_VAR) == S_DEFAULT && !param->word) ||
+                                  (param->flag & S_VAR) == S_RSSFX || (param->flag & S_VAR) == S_RLSFX ||
+-                                 (param->flag & S_VAR) == S_RSPFX || (param->flag & S_VAR) == S_RLPFX)) {
++                                 (param->flag & S_VAR) == S_RSPFX || (param->flag & S_VAR) == S_RLPFX
++#if WITH_PARAM_REPLACE
++                                 || (param->flag & S_VAR) >= S_REPLACE
++#endif
++                                 )) {
+       sh_msg(param->name);
+       buffer_putsflush(fd_err->w, ": unbound variable\n");
+ 
+@@ -591,6 +595,40 @@ expand_param(struct nargparam* param, wordlist* wl, int flags) {
+       break;
+     }
+ 
++#if WITH_PARAM_REPLACE
++    case S_REPLACE:
++    case S_REPLACEALL:
++    case S_REPLPFX:
++    case S_REPLSFX: {
++      stralloc pat, rep, out;
++
++      if(v) {
++        union node* word = expand_param_tilde(param->word);
++
++        expand_copysa(word, &pat, X_PATTERN);
++        expand_param_tilde_free(word, param->word);
++        stralloc_init(&rep);
++        stralloc_init(&out);
++
++        if(param->word->next) {
++          word = expand_param_tilde(param->word->next);
++          expand_copysa(word, &rep, 0);
++          expand_param_tilde_free(word, param->word->next);
++        }
++
++        expand_subst(&out, v, vlen, &pat, &rep, param->flag & S_VAR);
++        stralloc_nul(&out);
++        wordlist_cat(wl, out.s, out.len, flags);
++
++        stralloc_free(&pat);
++        stralloc_free(&rep);
++        stralloc_free(&out);
++      }
++
++      break;
++    }
++#endif
++
+ #if WITH_PARAM_RANGE
+     /* character or field range */
+     case S_RANGE: {
+diff --git a/src/features.h b/src/features.h
+index 0b9e2bd7..31eeb116 100644
+--- a/src/features.h
++++ b/src/features.h
+@@ -5,6 +5,11 @@
+ #define WITH_PARAM_RANGE 1
+ #endif
+ 
++/* ${v/pat/rep}, ${v//pat/rep}, ${v/#pat/rep}, ${v/%pat/rep} */
++#ifndef WITH_PARAM_REPLACE
++#define WITH_PARAM_REPLACE 1
++#endif
++
+ /* POSIX.1-2024 additions to the shell language: $'...' */
+ #ifndef WITH_POSIX_2024
+ #define WITH_POSIX_2024 1
+diff --git a/src/parse.h b/src/parse.h
+index 4e7066bb..57fe41ff 100644
+--- a/src/parse.h
++++ b/src/parse.h
+@@ -262,7 +262,9 @@ enum parser_flag {
+   P_COMMENT = 0x0800,  /**< parse comments */
+   P_DQSUBST = 0x1000,  /**< ${...} word inside double quotes: a backslash only escapes $ ` " \ */
+   P_KWIN = 0x2000,     /**< only "in" is a keyword here (other reserved words are plain words) */
+-  P_KWDO = 0x4000      /**< only "do" is a keyword here */
++  P_KWDO = 0x4000,     /**< only "do" is a keyword here */
++  P_PATSUB = 0x8000,   /**< pattern of ${v/...}: an unquoted / ends it too, and clears this flag */
++  P_PATLEAD = 0x10000  /**< ...unless it is the pattern's first character: "${v////-}" */
+ };
+ 
+ struct alias {
+diff --git a/src/parse/parse_param.c b/src/parse/parse_param.c
+index 9cd60f57..bc125c2a 100644
+--- a/src/parse/parse_param.c
++++ b/src/parse/parse_param.c
+@@ -10,7 +10,7 @@
+ int
+ parse_param(struct parser* p) {
+   char c;
+-  int braces = 0, op;
++  int braces = 0, op, patsub = 0;
+   struct parser newp;
+   struct nargparam* param;
+   stralloc varname = {NULL, 0, 0};
+@@ -141,6 +141,21 @@ parse_param(struct parser* p) {
+       parse_skip(p);
+     }
+   }
++#if WITH_PARAM_REPLACE
++  else if(c == '/') {
++    char nextc;
++
++    patsub = P_PATSUB;
++    param->flag |= S_REPLACE;
++
++    if(source_next(&nextc) > 0 && (nextc == '/' || nextc == '#' || nextc == '%')) {
++      param->flag &= ~S_VAR;
++      param->flag |= nextc == '/' ? S_REPLACEALL : nextc == '#' ? S_REPLPFX : S_REPLSFX;
++      patsub |= nextc == '/' ? P_PATLEAD : 0;
++      parse_skip(p);
++    }
++  }
++#endif
+   /* check for the other substitution stuff */
+   else {
+     /* : before -, =, ?, + means take care of set but null and not only of unset
+@@ -175,7 +190,7 @@ parse_param(struct parser* p) {
+           break;
+         }
+ #endif
+-        /* "${x//a/b}", "${x^^}", "${!x}", "${a[0]}" */
++        /* "${x^^}", "${!x}", "${a[0]}" */
+         parse_badsubst(p);
+         return -1;
+     }
+@@ -197,10 +212,27 @@ parse_param(struct parser* p) {
+ 
+   /* a #/% pattern keeps unquoted rules: "${v#'*'}" quotes the star */
+   op = param->flag & S_VAR;
+-  parse_init(&newp, P_SUBSTW | (p->quot == Q_DQUOTED && (op < S_RSSFX || op > S_RLPFX) ? P_DQSUBST : 0));
++  parse_init(&newp, P_SUBSTW | patsub | (p->quot == Q_DQUOTED && !patsub && (op < S_RSSFX || op > S_RLPFX) ? P_DQSUBST : 0));
+   parse_word(&newp);
+ 
+   p->node->nargparam.word = parse_getarg(&newp);
++
++#if WITH_PARAM_REPLACE
++  if(patsub) {
++    union node* pat = p->node->nargparam.word;
++
++    /* "${x/#/word}": an empty pattern is still a node */
++    if(!pat)
++      p->node->nargparam.word = pat = tree_newnode(N_ARG);
++
++    /* the pattern ended at a "/": the replacement follows */
++    if(!(newp.flags & P_PATSUB)) {
++      newp.flags &= ~P_PATLEAD;
++      parse_word(&newp);
++      pat->next = parse_getarg(&newp);
++    }
++  }
++#endif
+   stralloc_free(&newp.sa);
+ 
+   return 0;
+diff --git a/src/parse/parse_unquoted.c b/src/parse/parse_unquoted.c
+index e588272a..2021c4b6 100644
+--- a/src/parse/parse_unquoted.c
++++ b/src/parse/parse_unquoted.c
+@@ -62,7 +62,8 @@ parse_unquoted(struct parser* p) {
+         stralloc_catc(&p->sa, '\\');
+       }
+ 
+-      if(parse_isesc(nextc))
++      /* "a\/b" stays escaped: tree_cat() must not print a bare delimiter */
++      if(parse_isesc(nextc) || (nextc == '/' && (p->flags & P_PATSUB)))
+         stralloc_catc(&p->sa, '\\');
+ 
+       /* remember when escaped for here-delimiter */
+@@ -192,6 +193,13 @@ parse_unquoted(struct parser* p) {
+         parse_string(p, flags);
+         return 1;
+       }
++
++      if(c == '/' && (p->flags & P_PATSUB) && (p->sa.len || p->tree || !(p->flags & P_PATLEAD))) {
++        p->flags &= ~P_PATSUB;
++        parse_skip(p);
++        parse_string(p, flags);
++        return 1;
++      }
+     }
+ 
+     /* ...when spotted a delimiter (space, or first char of an operator token)
+diff --git a/src/tree/tree_cat.c b/src/tree/tree_cat.c
+index 9e946982..d8f4103d 100644
+--- a/src/tree/tree_cat.c
++++ b/src/tree/tree_cat.c
+@@ -196,6 +196,11 @@ again:
+             "%%",
+             "#",
+             "##",
++            ":", /* S_RANGE, printed above */
++            "/",
++            "//",
++            "/#",
++            "/%",
+         };
+ 
+ #if WITH_PARAM_RANGE
+@@ -211,8 +216,16 @@ again:
+           stralloc_cats(sa, vsubst_types[(node->nargparam.flag & S_VAR) >> 8]);
+         }
+ 
+-        if(node->nargparam.word)
++        if(node->nargparam.word) {
+           tree_cat(node->nargparam.word, sa);
++
++#if WITH_PARAM_REPLACE
++          if((node->nargparam.flag & S_VAR) >= S_REPLACE && node->nargparam.word->next) {
++            stralloc_catc(sa, '/');
++            tree_cat(node->nargparam.word->next, sa);
++          }
++#endif
++        }
+       }
+ 
+       if(braces)
+diff --git a/tools/ast/printer.js b/tools/ast/printer.js
+index 77974b13..9386d7e1 100644
+--- a/tools/ast/printer.js
++++ b/tools/ast/printer.js
+@@ -24,7 +24,7 @@ const ARITH = {
+ };
+ const PREFIX = { unary_minus: '-', unary_plus: '+', logical_not: '!', bitwise_not: '~', pre_decrement: '--', pre_increment: '++' };
+ const POSTFIX = { post_decrement: '--', post_increment: '++' };
+-const VSUBST = ['-', '=', '?', '+', '%', '%%', '#', '##'];
++const VSUBST = ['-', '=', '?', '+', '%', '%%', '#', '##', ':', '/', '//', '/#', '/%'];
+ 
+ const flagsOf = n => parseInt(n?.flag ?? 0);
+ const quoting = n => (n.kind == 'word' ? 0 : flagsOf(n) & 3);
+@@ -194,12 +194,12 @@ function print(tree, hooks = {}) {
+ 
+         const w = list(n.word);
+ 
+-        /* a range is "offset:length", two words; anything else one */
++        /* "offset:length" and "pattern/replacement" are two words; anything else one */
+         const outer = dqword;
+ 
+-        dqword = (f & 3) == 1 && !(op >= 0x0400 && op <= 0x0700);
++        dqword = (f & 3) == 1 && !(op >= 0x0400 && op <= 0x0700) && op < 0x0900;
+         braced++;
+-        out += op == 0x0800 ? words(w, depth, x(':')) : word(w, depth);
++        out += op >= 0x0800 ? words(w, depth, x(op == 0x0800 ? ':' : '/')) : word(w, depth);
+         braced--;
+         dqword = outer;
+       }
+diff --git a/tools/ast/stats.js b/tools/ast/stats.js
+index 05179523..25b0b814 100644
+--- a/tools/ast/stats.js
++++ b/tools/ast/stats.js
+@@ -18,7 +18,7 @@ const R_IN = 1, R_OUT = 2, R_DUP = 8, R_HERE = 16, R_STRIP = 32, R_APPEND = 64,
+ 
+ const QUOTES = ['none', 'double', 'single', 'expr'];
+ const SPECIAL = ['', '$#', '$*', '$@', '$?', '$-', '$!', '$0-9', '$$'];
+-const OPERATORS = ['-', '=', '?', '+', '%', '%%', '#', '##'];
++const OPERATORS = ['-', '=', '?', '+', '%', '%%', '#', '##', ':', '/', '//', '/#', '/%'];
+ const DECLARATIONS = new Set(['export', 'readonly', 'local', 'declare', 'typeset']);
+ const NAME_EQUALS = /^([A-Za-z_][A-Za-z0-9_]*)=/;
+ 
+diff --git a/tools/shast-lib.js b/tools/shast-lib.js
+index f7aac239..83335d42 100644
+--- a/tools/shast-lib.js
++++ b/tools/shast-lib.js
+@@ -59,7 +59,7 @@ const SOURCE_WIDTH = 60;
+ const R_NAMES = ['IN', 'OUT', 'OPEN', 'DUP', 'HERE', 'STRIP', 'APPEND', 'CLOBBER', 'NOW'];
+ const S_TABLE = ['', 'DQUOTED', 'SQUOTED', 'EXPR'];
+ const S_SPECIAL = ['', 'ARGC', 'ARGV', 'ARGVS', 'EXITCODE', 'FLAGS', 'BGEXCODE', 'ARG', 'PID'];
+-const S_VAR = ['', 'ASGNDEF', 'ERRNULL', 'ALTERNAT', 'RSSFX', 'RLSFX', 'RSPFX', 'RLPFX', 'RANGE'];
++const S_VAR = ['', 'ASGNDEF', 'ERRNULL', 'ALTERNAT', 'RSSFX', 'RLSFX', 'RSPFX', 'RLPFX', 'RANGE', 'REPLACE', 'REPLACEALL', 'REPLPFX', 'REPLSFX'];
+ /* from 0x1000 on */
+ const S_BITS = ['STRLEN', 'NULL', 'NOSPLIT', 'ESCAPED', 'GLOB', 'ARITH', 'BQUOTE', 'HEREDOC', 'QUOTEDEMPTY'];
+ 
+diff --git a/src/expand/expand_subst.c b/src/expand/expand_subst.c
+new file mode 100644
+index 00000000..0a050977
+--- /dev/null
++++ b/src/expand/expand_subst.c
+@@ -0,0 +1,57 @@
++#include "../features.h"
++#include "../expand.h"
++#include "../../lib/byte.h"
++#include "../../lib/path.h"
++
++#if WITH_PARAM_REPLACE
++
++/* append v[0..len) to out, each match of pat replaced by rep. A match is the
++ * longest one at the leftmost position.
++ *
++ *   int  op   S_REPLACE (first match), S_REPLACEALL, S_REPLPFX (at the
++ *             start only) or S_REPLSFX (at the end only)
++ * ----------------------------------------------------------------------- */
++void
++expand_subst(stralloc* out, const char* v, size_t len, const stralloc* pat, const stralloc* rep, int op) {
++  /* without a "*" a match is no longer than the pattern */
++  int bounded = op != S_REPLSFX && byte_chr(pat->s, pat->len, '*') == pat->len;
++  size_t i = 0;
++  /* pat + "*": does any match begin here? asked once, not once per end */
++  stralloc any = {0, 0, 0};
++
++  if(!bounded && op != S_REPLSFX && pat->len && pat->s[pat->len - 1] != '\\') {
++    stralloc_catb(&any, pat->s, pat->len);
++    stralloc_catc(&any, '*');
++  }
++
++  /* an empty pattern only matches where it is anchored */
++  if(pat->len || op >= S_REPLPFX)
++    for(;;) {
++      size_t j = bounded && pat->len < len - i ? i + pat->len : len;
++      int found = !any.len || !path_fnmatch(any.s, any.len, v + i, len - i, 0);
++
++      if(found)
++        while(!(found = !path_fnmatch(pat->s, pat->len, v + i, j - i, 0)) && j > i && op != S_REPLSFX)
++          j--;
++
++      /* "*" matches an empty value */
++      if(found && (j > i || op >= S_REPLPFX || !len)) {
++        stralloc_catb(out, rep->s, rep->len);
++        i = j;
++
++        if(op != S_REPLACEALL || i == len)
++          break;
++
++        continue;
++      }
++
++      if(op == S_REPLPFX || i == len)
++        break;
++
++      stralloc_catc(out, v[i++]);
++    }
++
++  stralloc_catb(out, v + i, len - i);
++  stralloc_free(&any);
++}
++#endif

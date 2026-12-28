@@ -1,5 +1,14 @@
 T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands). Checked 2026-12-24.
 
+- lt-gt-in-param-word: `echo "${u:-<}" ${u:->x}` prints an empty line (bash: "< >x"): parse_unquoted() reads
+  a `<` or `>` at the start of a ${} word as a redirection.
+
+- reprint-drops-brace-escape: `printf '%s\n' 'echo ${x:-\}}' | shformat` prints `${x:-}}`, which means something
+  else: tree_cat() writes the escaped `}` bare.
+
+- star-operator-on-joined-value: `set -- "a a" b; echo "${*// /_}"` prints "a_a_b" (bash: "a_a b"): $* is joined
+  first and the ${} operator then sees one string.
+
 - split-d-differs-from-gnu: `seq 101 | split -d -l1` stops after x99 with "suffixes exhausted"; GNU goes on
   with x9000 after x89. `--numeric-suffixes=5` (a start number) is rejected.
 

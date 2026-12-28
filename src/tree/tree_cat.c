@@ -196,6 +196,11 @@ again:
             "%%",
             "#",
             "##",
+            ":", /* S_RANGE, printed above */
+            "/",
+            "//",
+            "/#",
+            "/%",
         };
 
 #if WITH_PARAM_RANGE
@@ -211,8 +216,16 @@ again:
           stralloc_cats(sa, vsubst_types[(node->nargparam.flag & S_VAR) >> 8]);
         }
 
-        if(node->nargparam.word)
+        if(node->nargparam.word) {
           tree_cat(node->nargparam.word, sa);
+
+#if WITH_PARAM_REPLACE
+          if((node->nargparam.flag & S_VAR) >= S_REPLACE && node->nargparam.word->next) {
+            stralloc_catc(sa, '/');
+            tree_cat(node->nargparam.word->next, sa);
+          }
+#endif
+        }
       }
 
       if(braces)

@@ -67,6 +67,7 @@ expand_param_tilde_free(union node* word, union node* orig) {
     tree_free(word);
 }
 
+#if WITH_PARAM_RANGE
 /* "offset" or "offset:length", blanks and parentheses around a number allowed: " -2", "(-3):2" */
 static int
 expand_range(union node* word, struct range* r) {
@@ -112,6 +113,8 @@ expand_range(union node* word, struct range* r) {
   return ok;
 }
 
+#endif
+
 void
 expand_param(struct nargparam* param, wordlist* wl, int flags) {
   stralloc value;
@@ -119,7 +122,9 @@ expand_param(struct nargparam* param, wordlist* wl, int flags) {
   char tmpbuf[FMT_ULONG]; /* v may point here after the block that fills it */
   size_t vlen = 0;
   bool is_set = true;
+#if WITH_PARAM_RANGE
   bool range_done = false; /* ${*:o:l} already picked its parameters */
+#endif
 
   stralloc_init(&value);
 
@@ -206,8 +211,14 @@ expand_param(struct nargparam* param, wordlist* wl, int flags) {
           }
         }
 #endif
+        int op = param->flag & S_VAR; /* what each parameter still gets */
+
+#if WITH_PARAM_RANGE
+        if(op == S_RANGE)
+          op = 0;
+#endif
         struct nargparam arg = {N_ARGPARAM,
-                                S_ARG | ((param->flag & S_VAR) == S_RANGE ? 0 : (param->flag & S_VAR)),
+                                S_ARG | op,
                                 NULL,
                                 NULL,
                                 param->word,
@@ -334,7 +345,11 @@ expand_param(struct nargparam* param, wordlist* wl, int flags) {
          are what nounset actually guards. */
     } else if(sh->opts.unset && (((param->flag & S_VAR) == S_DEFAULT && !param->word) ||
                                  (param->flag & S_VAR) == S_RSSFX || (param->flag & S_VAR) == S_RLSFX ||
-                                 (param->flag & S_VAR) == S_RSPFX || (param->flag & S_VAR) == S_RLPFX)) {
+                                 (param->flag & S_VAR) == S_RSPFX || (param->flag & S_VAR) == S_RLPFX
+#if WITH_PARAM_REPLACE
+                                 || (param->flag & S_VAR) >= S_REPLACE
+#endif
+                                 )) {
       sh_msg(param->name);
       buffer_putsflush(fd_err->w, ": unbound variable\n");
 
@@ -590,6 +605,40 @@ expand_param(struct nargparam* param, wordlist* wl, int flags) {
 
       break;
     }
+
+#if WITH_PARAM_REPLACE
+    case S_REPLACE:
+    case S_REPLACEALL:
+    case S_REPLPFX:
+    case S_REPLSFX: {
+      stralloc pat, rep, out;
+
+      if(v) {
+        union node* word = expand_param_tilde(param->word);
+
+        expand_copysa(word, &pat, X_PATTERN);
+        expand_param_tilde_free(word, param->word);
+        stralloc_init(&rep);
+        stralloc_init(&out);
+
+        if(param->word->next) {
+          word = expand_param_tilde(param->word->next);
+          expand_copysa(word, &rep, 0);
+          expand_param_tilde_free(word, param->word->next);
+        }
+
+        expand_subst(&out, v, vlen, &pat, &rep, param->flag & S_VAR);
+        stralloc_nul(&out);
+        wordlist_cat(wl, out.s, out.len, flags);
+
+        stralloc_free(&pat);
+        stralloc_free(&rep);
+        stralloc_free(&out);
+      }
+
+      break;
+    }
+#endif
 
 #if WITH_PARAM_RANGE
     /* character or field range */

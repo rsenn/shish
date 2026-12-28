@@ -62,7 +62,8 @@ parse_unquoted(struct parser* p) {
         stralloc_catc(&p->sa, '\\');
       }
 
-      if(parse_isesc(nextc))
+      /* "a\/b" stays escaped: tree_cat() must not print a bare delimiter */
+      if(parse_isesc(nextc) || (nextc == '/' && (p->flags & P_PATSUB)))
         stralloc_catc(&p->sa, '\\');
 
       /* remember when escaped for here-delimiter */
@@ -188,6 +189,13 @@ parse_unquoted(struct parser* p) {
      */
     else if(p->flags & P_SUBSTW) {
       if(c == '}') {
+        parse_skip(p);
+        parse_string(p, flags);
+        return 1;
+      }
+
+      if(c == '/' && (p->flags & P_PATSUB) && (p->sa.len || p->tree || !(p->flags & P_PATLEAD))) {
+        p->flags &= ~P_PATSUB;
         parse_skip(p);
         parse_string(p, flags);
         return 1;

@@ -7840,9 +7840,13 @@ assert_equal "8 0 23 23" "$(v=17; echo $((010)) $((00)) $((0x$v)) $((0x0$v)))" "
 
 ## fixes/562: an unknown ${ } operator is a bad substitution, not "-".
 X562_SELF=$(readlink "/proc/$$/exe" 2>/dev/null)
-for src in 'echo ${x//b/-}' 'echo ${x/b/-}' 'echo ${x^^}' 'echo ${!x}' 'echo ${a[0]}' 'echo "${x y}"'; do
+for src in 'echo ${x^^}' 'echo ${!x}' 'echo ${a[0]}' 'echo "${x y}"'; do
   assert_match "$("$X562_SELF" -c "$src" 2>&1; echo "rc=$?")" '*bad substitution*rc=[1-9]*' "$src is rejected"
 done
 assert_equal "abc ab 3 0" "$(x=abc; set --; echo ${x:-d} ${x%c} ${#x} ${#})" "the known operators still work"
+
+## fixes/563: ${v/pat/rep} and friends replace instead of being rejected
+## (the full matrix is tests/param-replace.sh).
+assert_equal "a-c a-c-" "$(x=abc; y=abcb; echo ${x/b/-} ${y//b/-})" "\${v/p/r} and \${v//p/r}"
 
 summary

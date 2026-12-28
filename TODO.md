@@ -211,9 +211,6 @@ the named files, update the table above, remove the closed `BUGS` entry, add `fi
   locale's collation. Long options exist (`shell_getopt_long`, `doc/getopt-long.md`); `cut` has no `--complement`
   entry in its table yet.
 
-- Differential run against dash (`${x/b/X}`, `${x//p/r}`, `${x^^}`, `${x,,}`): bash extensions that shish
-  accepts but does not apply (`${x/b/X}` prints `abc`). Not POSIX; decide whether to implement or to
-  reject them with a diagnostic.
 - `command -v echo` prints `/usr/bin/echo` and `command -V echo` says "regular built-in (path)"; dash and
   bash print just `echo` / "is a shell builtin". POSIX allows either for a regular built-in.
 

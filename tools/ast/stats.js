@@ -18,7 +18,7 @@ const R_IN = 1, R_OUT = 2, R_DUP = 8, R_HERE = 16, R_STRIP = 32, R_APPEND = 64, 
 
 const QUOTES = ['none', 'double', 'single', 'expr'];
 const SPECIAL = ['', '$#', '$*', '$@', '$?', '$-', '$!', '$0-9', '$$'];
-const OPERATORS = ['-', '=', '?', '+', '%', '%%', '#', '##'];
+const OPERATORS = ['-', '=', '?', '+', '%', '%%', '#', '##', ':', '/', '//', '/#', '/%'];
 const DECLARATIONS = new Set(['export', 'readonly', 'local', 'declare', 'typeset']);
 const NAME_EQUALS = /^([A-Za-z_][A-Za-z0-9_]*)=/;
 

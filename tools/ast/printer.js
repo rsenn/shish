@@ -24,7 +24,7 @@ const ARITH = {
 };
 const PREFIX = { unary_minus: '-', unary_plus: '+', logical_not: '!', bitwise_not: '~', pre_decrement: '--', pre_increment: '++' };
 const POSTFIX = { post_decrement: '--', post_increment: '++' };
-const VSUBST = ['-', '=', '?', '+', '%', '%%', '#', '##'];
+const VSUBST = ['-', '=', '?', '+', '%', '%%', '#', '##', ':', '/', '//', '/#', '/%'];
 
 const flagsOf = n => parseInt(n?.flag ?? 0);
 const quoting = n => (n.kind == 'word' ? 0 : flagsOf(n) & 3);
@@ -194,12 +194,12 @@ function print(tree, hooks = {}) {
 
         const w = list(n.word);
 
-        /* a range is "offset:length", two words; anything else one */
+        /* "offset:length" and "pattern/replacement" are two words; anything else one */
         const outer = dqword;
 
-        dqword = (f & 3) == 1 && !(op >= 0x0400 && op <= 0x0700);
+        dqword = (f & 3) == 1 && !(op >= 0x0400 && op <= 0x0700) && op < 0x0900;
         braced++;
-        out += op == 0x0800 ? words(w, depth, x(':')) : word(w, depth);
+        out += op >= 0x0800 ? words(w, depth, x(op == 0x0800 ? ':' : '/')) : word(w, depth);
         braced--;
         dqword = outer;
       }

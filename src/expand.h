@@ -37,6 +37,13 @@ enum subst_type {
 #if WITH_PARAM_RANGE
   S_RANGE = 0x0800, /* ${parameter:offset:length} */
 #endif
+#if WITH_PARAM_REPLACE
+  /* word is the pattern, word->next the replacement (NULL: none written) */
+  S_REPLACE = 0x0900,    /* ${parameter/pattern/word} */
+  S_REPLACEALL = 0x0a00, /* ${parameter//pattern/word} */
+  S_REPLPFX = 0x0b00,    /* ${parameter/#pattern/word} */
+  S_REPLSFX = 0x0c00,    /* ${parameter/%pattern/word} */
+#endif
 
   S_STRLEN = 0x1000,
   S_NULL = 0x2000, /* treat set but null as unset (:) */
@@ -100,6 +107,10 @@ void expand_arg(union node* narg, wordlist* wl, int flags);
 void expand_param(struct nargparam* param, wordlist* wl, int flags);
 void expand_command(struct nargcmd* cmd, wordlist* wl, int flags);
 void expand_arith(struct nargarith* arith, wordlist* wl, int flags);
+
+/* ${v/pattern/word}: append v to out with the matches of pattern replaced
+ * ----------------------------------------------------------------------- */
+void expand_subst(stralloc* out, const char* v, size_t len, const stralloc* pat, const stralloc* rep, int op);
 
 /* unescape in place: "\\x" -> "x" where pred(x)
  * ----------------------------------------------------------------------- */

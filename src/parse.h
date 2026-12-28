@@ -262,7 +262,9 @@ enum parser_flag {
   P_COMMENT = 0x0800,  /**< parse comments */
   P_DQSUBST = 0x1000,  /**< ${...} word inside double quotes: a backslash only escapes $ ` " \ */
   P_KWIN = 0x2000,     /**< only "in" is a keyword here (other reserved words are plain words) */
-  P_KWDO = 0x4000      /**< only "do" is a keyword here */
+  P_KWDO = 0x4000,     /**< only "do" is a keyword here */
+  P_PATSUB = 0x8000,   /**< pattern of ${v/...}: an unquoted / ends it too, and clears this flag */
+  P_PATLEAD = 0x10000  /**< ...unless it is the pattern's first character: "${v////-}" */
 };
 
 struct alias {
