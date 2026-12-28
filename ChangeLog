@@ -1,4 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * CLAUDE.md: every task or fix is tested, installed, committed and pushed to both remotes.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * text/sed/sed_addr.c: the GNU addr1,+N range form, e.g. "sed '/re/,+1d'": the matching line and the next N.
 
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
