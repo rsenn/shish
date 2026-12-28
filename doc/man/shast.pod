@@ -4,7 +4,7 @@ shast.js - convert a shish syntax tree between JSON and the binary AST form, or 
 
 =head1 SYNOPSIS
 
-B<shast.js> [B<-b> | B<-j> | B<-d> | B<-k> | B<-s> | B<-t> | B<--stats>] [B<-f>] [B<--node-names>[B<=column>]] [B<--number-branches>] [B<--heredoc>] [B<--procsubst>] [B<--append>] [B<--layout>] [B<-P>] [B<-I>] [B<-T>] [B<-m> | B<-w> I<N>] [B<--color> | B<--no-color>] [B<-o> I<FILE>] [I<FILE> | B<->]
+B<shast.js> [B<-b> | B<-j> | B<-d> | B<-k> | B<-s> | B<-t> | B<--stats>] [B<-f>] [B<--node-names>[B<=column>]] [B<--number-branches>] [B<--heredoc>] [B<--procsubst>] [B<--append>] [B<--dollar-quotes>] [B<--layout>] [B<-P>] [B<-I>] [B<-T>] [B<-m> | B<-w> I<N>] [B<--color> | B<--no-color>] [B<-o> I<FILE>] [I<FILE> | B<->]
 
 B<shast.js> B<-h> | B<--help>
 
@@ -126,6 +126,13 @@ C<I<name>=${I<name>}I<word>>. A C<~> right after the C<+=> becomes C<$HOME>.
 The operand of C<export>, C<readonly> or C<local> is an argument, not an
 assignment, and stays as it is. Unlike C<+=>, the result fails under C<set -u>
 when I<name> is unset. May be given with B<--heredoc> and B<--procsubst>.
+
+=item B<--dollar-quotes>
+
+Like B<-s>, with every quoted string that holds control characters written as
+C<"$(printf 'a\tb')">. This is what C<$'a\tb'> means, spelled for a shell older
+than POSIX.1-2024. A string of several lines keeps its tabs, and here-documents
+are left as they are.
 
 =item B<-t>
 

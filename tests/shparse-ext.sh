@@ -122,6 +122,22 @@ c'
 a'
   assert_match "$("$SHPARSE" -P -c 'x+=~u' | node "$SHAST" --append - 2>&1)" '*cannot rewrite*' "--append rejects x+=~u"
 
+  # --dollar-quotes: control characters spelled out, the same values
+  t=$(printf '\t') e=$(printf '\033')
+  dq() {
+    printed=$("$SHPARSE" -P -c "$1" | node "$SHAST" --dollar-quotes -)
+    assert_nomatch "$printed" "*[$e]*" "no raw escape byte left"
+    assert_equal "$("$SH" -c "$1" | od -c)" "$(sh -c "$printed" 2>&1 | od -c)" "--dollar-quotes keeps the value"
+  }
+  dq "printf '[%s]' 'a${t}b' '${e}[1m' '-${e}' '100%${t}c\\d'"
+  dq "x=\"p\$(echo q)${e}\" y=\${z:-'a${e}b'}; printf %s \"\$x\" \"\$y\""
+  dq "v='*${t}?'; case \$v in '*${t}?') printf %s \"\${v#'*${t}'}\";; esac"
+  dq "printf '[%s]' '${e}
+
+'"
+  printed=$("$SHPARSE" -P -c "printf %s 'a${t}b'" | node "$SHAST" --dollar-quotes -)
+  assert_match "$printed" "*'a\\\\tb'*" "--dollar-quotes writes a tab as \\t"
+
   src='cat <<<x
 tee >(cat) < <(ls)'
   assert_equal "$src" "$("$SHPARSE" -c "$src" | node "$SHAST" -)" "shast.js keeps the lines around a here-string"

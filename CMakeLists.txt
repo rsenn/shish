@@ -438,7 +438,7 @@ if(INSTALL_TOOLS)
                 tools/ast/visitor.js
           DESTINATION share/shish/tools/ast)
   install(FILES tools/transform/herestring.js tools/transform/procsubst.js
-                tools/transform/append.js DESTINATION share/shish/tools/transform)
+                tools/transform/append.js tools/transform/dollarquote.js DESTINATION share/shish/tools/transform)
 endif()
 
 target_clang_format(${ALL_SOURCES})
