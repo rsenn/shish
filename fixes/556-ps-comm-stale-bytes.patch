@@ -1,0 +1,11 @@
+--- a/src/builtin/extra/builtin_ps.c
++++ b/src/builtin/extra/builtin_ps.c
+@@ -119,7 +119,7 @@
+ 
+   s = str_chr(sa->s, '(') + sa->s;
+ 
+-  for(e = sa->s + sa->len; e > s && *e != ')'; e--) {}
++  for(e = sa->s + sa->len - 1; e > s && *e != ')'; e--) {}
+ 
+   if(!*s || e <= s)
+     return -1;

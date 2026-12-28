@@ -4,6 +4,8 @@
 
 #include "../../builtin.h"
 #include "../../fdtable.h"
+#include "../../../lib/alloc.h"
+#include "../../../lib/byte.h"
 #include "../../../lib/fmt.h"
 #include "../../../lib/open.h"
 #include "../../../lib/scan.h"
@@ -22,7 +24,8 @@ const char help_ps[] = "    Report process status.\n"
                        "    -p list         only these process ids (comma or blank separated)\n"
                        "    -o format       columns: pid ppid pgid sid uid user ni stat tty stime time comm args\n"
                        "                    etime etimes vsz rss pcpu pmem pri lstart; aliases cmd command nice state %cpu %mem;\n"
-                       "                    name=HEADING sets a heading, name= none (all none: no header line)\n";
+                       "                    name=HEADING sets a heading, name= none (all none: no header line)\n"
+                       "    --sort list     order by up to 4 of the keywords, comma separated; -key descends\n";
 
 /* what the columns show about a process */
 struct proc {
@@ -76,9 +79,24 @@ static const struct alias {
     {"state", "S", C_STAT},
     {"%cpu", "%CPU", C_PCPU},
     {"%mem", "%MEM", C_PMEM},
+    {"start_time", "START", C_STIME},
 };
 
-enum { NCOLS = sizeof(cols) / sizeof(cols[0]), MAXSEL = 16, MAXPID = 64 };
+enum { NCOLS = sizeof(cols) / sizeof(cols[0]), MAXSEL = 16, MAXPID = 64, MAXKEY = 4 };
+
+/* --sort: one key, and a row waiting to be sorted */
+struct key {
+  col_id id;
+  unsigned desc : 1;
+};
+
+struct row {
+  size_t off, len; /* the output line in the shared text */
+  struct {
+    int64 n;         /* a numeric key */
+    size_t off, len; /* a text key, in the shared text */
+  } k[MAXKEY];
+};
 
 /* the fields of /proc/PID/stat after the command name; state is 0 */
 enum { F_STATE, F_PPID, F_PGRP, F_SESSION, F_TTY, F_UTIME = 11, F_STIME, F_PRIO = 15, F_NICE = 16, F_START = 19, F_VSIZE = 20, F_RSS, F_N };
@@ -101,7 +119,7 @@ read_proc(struct proc* p, const char* pid, stralloc* sa) {
 
   s = str_chr(sa->s, '(') + sa->s;
 
-  for(e = sa->s + sa->len; e > s && *e != ')'; e--) {}
+  for(e = sa->s + sa->len - 1; e > s && *e != ')'; e--) {}
 
   if(!*s || e <= s)
     return -1;
@@ -233,6 +251,14 @@ cat_tenths(stralloc* t, unsigned long v) {
   cat_num(t, (int64)(v % 10));
 }
 
+/* CPU use in tenths of a percent over the process' lifetime */
+static unsigned long
+cpu_tenths(const struct proc* p, const struct ctx* x) {
+  time_t at = (time_t)(x->boot + (uint64)p->start / (uint64)x->hz), now = time(0);
+
+  return now > at ? (unsigned long)(p->ticks * 1000 / x->hz / (int64)(now - at)) : 0;
+}
+
 /* the text of column c for p */
 static void
 cat_col(stralloc* t, col_id c, const struct proc* p, struct ctx* x) {
@@ -274,7 +300,7 @@ cat_col(stralloc* t, col_id c, const struct proc* p, struct ctx* x) {
     case C_ETIMES: cat_num(t, (int64)el); break;
     case C_VSZ: cat_num(t, p->vsize / 1024); break;
     case C_RSS: cat_num(t, p->rss * pg); break;
-    case C_PCPU: cat_tenths(t, el ? (unsigned long)(p->ticks * 1000 / x->hz / (int64)el) : 0); break;
+    case C_PCPU: cat_tenths(t, cpu_tenths(p, x)); break;
     case C_PMEM: cat_tenths(t, x->mem ? (unsigned long)(p->rss * pg * 1000 / x->mem) : 0); break;
     case C_PRI: cat_num(t, 39 - p->prio); break;
     case C_LSTART: {
@@ -299,22 +325,135 @@ cat_col(stralloc* t, col_id c, const struct proc* p, struct ctx* x) {
   }
 }
 
-/* text padded to the column's width, columns separated by a blank */
+/* appends text padded to the column's width, columns separated by a blank */
 static void
-put_cell(buffer* o, col_id c, const char* s, size_t len, int last) {
-  size_t w = cols[c].w;
+put_cell(stralloc* o, col_id c, const char* s, size_t len, int last) {
+  size_t w = cols[c].w, pad = len < w ? w - len : 0;
 
-  if(!cols[c].left && len < w)
-    buffer_putnspace(o, (int)(w - len));
+  if(!cols[c].left)
+    for(; pad; pad--)
+      stralloc_catc(o, ' ');
 
-  buffer_put(o, s, len);
+  stralloc_catb(o, s, len);
 
   if(!last) {
-    if(cols[c].left && len < w)
-      buffer_putnspace(o, (int)(w - len));
+    for(; pad; pad--)
+      stralloc_catc(o, ' ');
 
-    buffer_putspace(o);
+    stralloc_catc(o, ' ');
   }
+}
+
+/* the column named s[0..k), its default heading in *hd; -1 if unknown */
+static int
+find_column(const char* s, size_t k, const char** hd) {
+  size_t i;
+
+  for(i = 0; i < NCOLS; i++)
+    if(str_len(cols[i].name) == k && !str_diffn(cols[i].name, s, k)) {
+      *hd = cols[i].head;
+      return (int)i;
+    }
+
+  for(i = 0; i < sizeof(aliases) / sizeof(aliases[0]); i++)
+    if(str_len(aliases[i].name) == k && !str_diffn(aliases[i].name, s, k)) {
+      *hd = aliases[i].head;
+      return (int)aliases[i].id;
+    }
+
+  return -1;
+}
+
+/* --sort list: "[+|-]key,..."; fills key, returns the new count or -1 */
+static int
+parse_keys(const char* list, struct key* key, int n) {
+  while(*list) {
+    const char* hd;
+    size_t len;
+    int i, desc = *list == '-';
+
+    if(desc || *list == '+')
+      list++;
+
+    len = str_chr(list, ',');
+
+    if((i = find_column(list, len, &hd)) < 0 || n == MAXKEY)
+      return -1;
+
+    key[n].id = (col_id)i;
+    key[n++].desc = desc;
+    list += len;
+
+    if(*list)
+      list++;
+  }
+
+  return n;
+}
+
+/* the value of a numeric column; text columns are compared as written */
+static int
+sort_value(col_id c, const struct proc* p, const struct ctx* x, unsigned long pid, int64* v) {
+  switch(c) {
+    case C_PID: *v = (int64)pid; break;
+    case C_PPID: *v = p->ppid; break;
+    case C_PGID: *v = p->pgid; break;
+    case C_SID: *v = p->sid; break;
+    case C_UID: *v = p->uid; break;
+    case C_NI: *v = p->nice; break;
+    case C_TTY: *v = p->tty; break;
+    case C_PRI: *v = 39 - p->prio; break;
+    case C_TIME: *v = p->ticks; break;
+    case C_STIME:
+    case C_LSTART: *v = p->start; break;
+    case C_ETIME:
+    case C_ETIMES: *v = -p->start; break;
+    case C_VSZ: *v = p->vsize; break;
+    case C_RSS:
+    case C_PMEM: *v = p->rss; break;
+    case C_PCPU: *v = (int64)cpu_tenths(p, x); break;
+    default: return 0;
+  }
+
+  return 1;
+}
+
+/* <0, 0 or >0: row a before, equal to or after row b */
+static int
+row_cmp(const struct row* a, const struct row* b, const struct key* key, int nkey, const char* text) {
+  int i;
+
+  for(i = 0; i < nkey; i++) {
+    size_t an = a->k[i].len, bn = b->k[i].len;
+    int r = (a->k[i].n > b->k[i].n) - (a->k[i].n < b->k[i].n);
+
+    if(!r && !(r = byte_diff(text + a->k[i].off, an < bn ? an : bn, text + b->k[i].off)))
+      r = (an > bn) - (an < bn);
+
+    if(r)
+      return key[i].desc ? -r : r;
+  }
+
+  /* equal keys keep the order they were read in */
+  return (a->off > b->off) - (a->off < b->off);
+}
+
+/* shell sort */
+static void
+row_sort(struct row* r, size_t n, const struct key* key, int nkey, const char* text) {
+  size_t gap, i, j;
+
+  for(gap = 1; gap < n / 3; gap = gap * 3 + 1) {}
+
+  for(; gap; gap /= 3)
+    for(i = gap; i < n; i++) {
+      struct row t = r[i];
+
+      for(j = i; j >= gap && row_cmp(&t, &r[j - gap], key, nkey, text) < 0; j -= gap)
+        r[j] = r[j - gap];
+
+      r[j] = t;
+    }
 }
 
 /* -o list: "pid,tty=T ..."; fills sel/head, returns the new count or -1 */
@@ -335,21 +474,10 @@ parse_columns(char* list, col_id* sel, const char** head, int n) {
     eq = list + str_chr(list, '=');
     k = (size_t)(eq - list) < len ? (size_t)(eq - list) : len;
 
-    for(i = 0; i < NCOLS; i++)
-      if(str_len(cols[i].name) == k && !str_diffn(cols[i].name, list, k))
-        break;
-
     {
-      const char* hd = i < NCOLS ? cols[i].head : NULL;
-      size_t a;
+      const char* hd;
 
-      for(a = 0; i == NCOLS && a < sizeof(aliases) / sizeof(aliases[0]); a++)
-        if(str_len(aliases[a].name) == k && !str_diffn(aliases[a].name, list, k)) {
-          i = (int)aliases[a].id;
-          hd = aliases[a].head;
-        }
-
-      if(!hd || n == MAXSEL)
+      if((i = find_column(list, k, &hd)) < 0 || n == MAXSEL)
         return -1;
 
       sel[n] = (col_id)i;
@@ -376,17 +504,21 @@ builtin_ps(int argc, char* argv[]) {
   static const col_id full_sel[] = {C_USER, C_PID, C_PPID, C_STIME, C_TTY, C_TIME, C_ARGS};
   struct proc p = {0}, me = {0};
   struct ctx x = {0};
-  stralloc sa = {0}, row = {0}, fmt = {0};
+  stralloc sa = {0}, cell = {0}, line = {0}, text = {0}, fmt = {0};
+  struct key key[MAXKEY];
+  struct row* rows = 0;
+  size_t nrows = 0, arows = 0, r;
+  unsigned need = 0;
   col_id sel[MAXSEL];
   const char* head[MAXSEL];
   unsigned long pids[MAXPID], v;
   struct dirent* e;
   buffer* o = fd_out->w;
   DIR* d;
-  int c, i, nsel = 0, npid = 0, all = 0, full = 0, any = 0;
+  int c, i, nsel = 0, npid = 0, nkey = 0, all = 0, full = 0, any = 0;
   char b[FMT_ULONG];
 
-  while((c = shell_getopt(argc, argv, "eAfp:o:")) > 0) {
+  while((c = shell_getopt_long(argc, argv, "eAfp:o:", "sort:=\001")) > 0) {
     switch(c) {
       case 'e':
       case 'A': all = 1; break;
@@ -416,6 +548,11 @@ builtin_ps(int argc, char* argv[]) {
           return builtin_errmsg(argv, shell_optarg, "unknown format keyword");
 
         break;
+      case 1:
+        if((nkey = parse_keys(shell_optarg, key, nkey)) == -1)
+          return builtin_errmsg(argv, shell_optarg, "unknown sort specifier");
+
+        break;
       default: return builtin_invopt(argv);
     }
   }
@@ -437,7 +574,12 @@ builtin_ps(int argc, char* argv[]) {
   read_proc(&me, b, &sa);
 
   for(i = 0; i < nsel; i++)
-    if(sel[i] == C_PMEM && slurp("/proc/meminfo", &sa) == 0 && !str_diffn(sa.s, "MemTotal:", 9))
+    need |= 1u << sel[i];
+
+  for(i = 0; i < nkey; i++)
+    need |= 1u << key[i].id;
+
+  if(need & 1u << C_PMEM && slurp("/proc/meminfo", &sa) == 0 && !str_diffn(sa.s, "MemTotal:", 9))
       {
       const char* m = sa.s + 9;
 
@@ -447,8 +589,8 @@ builtin_ps(int argc, char* argv[]) {
       scan_longlong(m, &x.mem);
     }
 
-  for(i = 0; i < nsel; i++)
-    if((sel[i] == C_STIME || sel[i] >= C_ETIME) && slurp("/proc/stat", &sa) == 0) {
+  /* the boot time, for the columns that start counting there */
+  if(need & (1u << C_STIME | ~0u << C_ETIME) && slurp("/proc/stat", &sa) == 0) {
       const char* s;
 
       for(s = sa.s; *s; s++) {
@@ -473,8 +615,9 @@ builtin_ps(int argc, char* argv[]) {
 
   if(any) {
     for(i = 0; i < nsel; i++)
-      put_cell(o, sel[i], head[i], str_len(head[i]), i == nsel - 1);
+      put_cell(&line, sel[i], head[i], str_len(head[i]), i == nsel - 1);
 
+    buffer_put(o, line.s, line.len);
     buffer_putnlflush(o);
   }
 
@@ -495,17 +638,57 @@ builtin_ps(int argc, char* argv[]) {
     if(read_proc(&p, e->d_name, &sa) == -1 || (!npid && !all && (p.uid != geteuid() || p.tty != me.tty)))
       continue;
 
+    stralloc_zero(&line);
+
     for(i = 0; i < nsel; i++) {
-      stralloc_zero(&row);
+      stralloc_zero(&cell);
 
       if(sel[i] == C_PID)
-        cat_num(&row, (int64)pid);
+        cat_num(&cell, (int64)pid);
       else
-        cat_col(&row, sel[i], &p, &x);
+        cat_col(&cell, sel[i], &p, &x);
 
-      put_cell(o, sel[i], row.s, row.len, i == nsel - 1);
+      put_cell(&line, sel[i], cell.s, cell.len, i == nsel - 1);
     }
 
+    if(!nkey) {
+      buffer_put(o, line.s, line.len);
+      buffer_putnlflush(o);
+      continue;
+    }
+
+    if(nrows == arows) {
+      size_t a = arows ? arows * 2 : 256;
+      struct row* n = alloc_re(rows, a * sizeof(*n));
+
+      if(!n)
+        break;
+
+      rows = n;
+      arows = a;
+    }
+
+    rows[nrows].off = text.len;
+    rows[nrows].len = line.len;
+    stralloc_catb(&text, line.s, line.len);
+
+    for(i = 0; i < nkey; i++) {
+      rows[nrows].k[i].n = 0;
+      rows[nrows].k[i].off = text.len;
+
+      if(!sort_value(key[i].id, &p, &x, pid, &rows[nrows].k[i].n))
+        cat_col(&text, key[i].id, &p, &x);
+
+      rows[nrows].k[i].len = text.len - rows[nrows].k[i].off;
+    }
+
+    nrows++;
+  }
+
+  row_sort(rows, nrows, key, nkey, text.s);
+
+  for(r = 0; r < nrows; r++) {
+    buffer_put(o, text.s + rows[r].off, rows[r].len);
     buffer_putnlflush(o);
   }
 
@@ -516,7 +699,10 @@ builtin_ps(int argc, char* argv[]) {
   stralloc_free(&me.cmd);
   stralloc_free(&x.name);
   stralloc_free(&sa);
-  stralloc_free(&row);
+  stralloc_free(&cell);
+  stralloc_free(&line);
+  stralloc_free(&text);
+  alloc_free(rows);
   stralloc_free(&fmt);
   return 0;
 }

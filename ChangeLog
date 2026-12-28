@@ -1,4 +1,8 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * src/builtin/core/builtin_split.c: split -d (--numeric-suffixes).
+   * src/builtin/extra/builtin_ps.c: ps --sort=[+|-]key[,...]; the command name no longer picks up stale bytes after /proc/PID/stat.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * src/builtin/filter/builtin_sort.c, lib/byte/byte_vercmp.c: sort -V (--version-sort, key modifier V), the order of GNU sort.
    * src/builtin/filter/builtin_grep.c, text/dfa/: grep -P (--perl-regexp) for a subset of Perl syntax: \d \w \s \b, (?: ), escapes in [ ]; no lazy quantifiers or lookaround.
 

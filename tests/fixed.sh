@@ -7797,4 +7797,15 @@ assert_equal "bye x" "$("$SHISH_SELF" -c 'true | { trap "echo bye" EXIT; :; }; e
 assert_equal "bye x" "$("$SHISH_SELF" -c 'true | { trap "echo bye" EXIT; exit 3; }; echo x' | tr '\n' ' ' | sed 's/ $//')" "an exit does not run it twice"
 assert_equal "bye x" "$("$SHISH_SELF" -c '(true | { trap "echo bye" EXIT; :; }); echo x' | tr '\n' ' ' | sed 's/ $//')" "nor is it lost inside a subshell"
 
+## fixes/556: "ps" takes the command name from /proc/PID/stat, not from what an earlier read left behind it
+if [ -r /proc/self/stat ] && [ "$("$SHISH_SELF" -c 'type ps')" = "ps is a shell builtin" ]; then
+  /bin/sh -c 'sleep 3; :' "$(printf '%03000d' 0 | tr 0 ')')" &
+  P1=$!
+  /bin/sleep 3 &
+  P2=$!
+  sleep 1
+  assert_equal "sleep" "$("$SHISH_SELF" -c "ps -p $P1,$P2 -o comm=" | sed -n 's/ *$//;/^sleep/p')" "ps reads one command name"
+  kill $P1 $P2 2>/dev/null
+fi
+
 summary

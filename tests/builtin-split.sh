@@ -74,5 +74,19 @@ assert_equal "1" "$?" "an extra operand fails"
 split -a 300 ../nonl >/dev/null 2>&1
 assert_equal "1 0" "$? $(ls | wc -l | tr -d ' ')" "a suffix too long for a file name creates nothing"
 
+## -d: numbered pieces
+rm -f p.*
+printf 'a\nb\nc\n' >three
+split -d -l1 three p.
+assert_equal "p.00 p.01 p.02" "$(echo p.*)" "-d numbers the pieces"
+assert_equal "b" "$(cat p.01)" "-d pieces keep the order"
+rm -f p.*
+split --numeric-suffixes -a 3 -l 2 three p.
+assert_equal "p.000 p.001" "$(echo p.*)" "-d with -a 3"
+rm -f p.*
+printf '0123456789x' >eleven
+split -d -a 1 -b 1 eleven p. 2>/dev/null
+assert_equal "1" "$?" "-d runs out of suffixes after 9"
+
 cd / && rm -rf "$T"
 summary

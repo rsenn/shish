@@ -23,11 +23,13 @@ const char help_split[] = "    Split a file into pieces.\n"
                           "\n"
                           "    -l lines        lines per piece (default 1000)\n"
                           "    -b n[k|m]       bytes per piece instead (k: *1024, m: *1048576)\n"
-                          "    -a length       letters in the suffix (default 2)\n"
+                          "    -a length       characters in the suffix (default 2)\n"
+                          "    -d              number the pieces instead: x00, x01, ...\n"
                           "    file            file to split; '-' or omitted means stdin\n"
                           "    name            prefix of the pieces (default x): xaa, xab, ...\n"
                           "\n"
-                          "    long options: --lines=ARG -l, --bytes=ARG -b, --suffix-length=ARG -a\n";
+                          "    long options: --lines=ARG -l, --bytes=ARG -b, --suffix-length=ARG -a,\n"
+                          "                  --numeric-suffixes -d\n";
 
 /* "N", "Nk" or "Nm"; 0 on a bad size */
 static unsigned long
@@ -58,14 +60,15 @@ split_size(const char* s) {
   return s[i] ? 0 : v;
 }
 
-/* base-26 suffix number n as exactly len letters; 0 when n needs more */
+/* suffix number n as exactly len digits of base 10 or letters of base 26;
+ * 0 when n needs more */
 static int
-split_suffix(char* out, unsigned long n, unsigned long len) {
+split_suffix(char* out, unsigned long n, unsigned long len, unsigned base) {
   unsigned long i;
 
   for(i = len; i > 0; i--) {
-    out[i - 1] = (char)('a' + n % 26);
-    n /= 26;
+    out[i - 1] = (char)((base == 10 ? '0' : 'a') + n % base);
+    n /= base;
   }
 
   out[len] = '\0';
@@ -80,10 +83,11 @@ builtin_split(int argc, char* argv[]) {
   stralloc path;
   char suffix[32];
   char buf[8192];
+  unsigned radix = 26;
   size_t plen, base;
   ssize_t n;
 
-  while((c = shell_getopt_long(argc, argv, "l:b:a:", "lines:=l bytes:=b suffix-length:=a")) > 0) {
+  while((c = shell_getopt_long(argc, argv, "l:b:a:d", "lines:=l bytes:=b suffix-length:=a numeric-suffixes=d")) > 0) {
     switch(c) {
       case 'l':
       case 'b':
@@ -95,6 +99,7 @@ builtin_split(int argc, char* argv[]) {
         }
 
         break;
+      case 'd': radix = 10; break;
       case 'a':
         if(filter_opt_count(shell_optarg, &alen) < 0 || !alen || alen >= sizeof(suffix)) {
           builtin_errmsg(argv, shell_optarg, "invalid suffix length");
@@ -171,7 +176,7 @@ builtin_split(int argc, char* argv[]) {
       size_t take;
 
       if(out == -1) {
-        if(!split_suffix(suffix, piece, alen)) {
+        if(!split_suffix(suffix, piece, alen, radix)) {
           builtin_errmsg(argv, (char*)prefix, "output file suffixes exhausted");
           ret = 1;
           goto done;
