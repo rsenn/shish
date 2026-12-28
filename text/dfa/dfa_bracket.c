@@ -1,5 +1,6 @@
 #include "dfa_prog.h"
 #include "../../lib/byteset.h"
+#include <ctype.h>
 
 /* dfa_bracket_compile: ps->p must point at the opening '['. Fills
  * set, advances ps->p past the closing ']'. 1 on success, 0 on error
@@ -55,6 +56,22 @@ dfa_bracket_compile(struct dfa_parser* ps, unsigned char set[32]) {
     if((ps->flags & DFA_ESC) && p[0] == '\\' && p + 1 < end &&
        (p[1] == 't' || p[1] == 'f' || p[1] == 'v' || p[1] == 'a' || p[1] == 'r')) {
       byteset_add(set, (unsigned char)(p[1] == 't' ? '\t' : p[1] == 'f' ? '\f' : p[1] == 'v' ? '\v' : p[1] == 'a' ? '\a' : '\r'));
+      p += 2;
+      first = 0;
+      continue;
+    }
+
+    /* -P: a backslash escapes inside [ ], \d \w \s are classes */
+    if((ps->flags & DFA_PCRE) && p[0] == '\\' && p + 1 < end) {
+      if(!dfa_class_escape(set, p[1])) {
+        if(isalnum((unsigned char)p[1])) {
+          ps->err = DFA_EESCAPE;
+          return 0;
+        }
+
+        byteset_add(set, (unsigned char)p[1]);
+      }
+
       p += 2;
       first = 0;
       continue;

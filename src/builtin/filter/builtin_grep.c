@@ -24,7 +24,8 @@
 const char help_grep[] = "    Search files for patterns.\n"
                          "\n"
                          "    -E              use Extended Regular Expressions (ERE)\n"
-                         "    -P              Perl regular expressions are not supported, use -E\n"
+                         "    -P              Perl syntax subset: \\d \\w \\s \\b (?: ) and escapes in [ ];\n"
+                         "                    no lazy quantifiers or lookaround; longest match wins\n"
                          "    -F              match fixed strings (newline separates several)\n"
                          "    -i              ignore case (ASCII)\n"
                          "    -v              select non-matching lines\n"
@@ -58,6 +59,7 @@ const char help_grep[] = "    Search files for patterns.\n"
                          "                  --line-number -n, --files-with-matches -l,\n"
                          "                  --files-without-match -L, --quiet -q, --silent -q,\n"
                          "                  --extended-regexp -E, --fixed-strings -F,\n"
+                         "                  --perl-regexp -P,\n"
                          "                  --regexp=ARG -e, --file=ARG -f, --word-regexp -w,\n"
                          "                  --line-regexp -x, --no-filename -h, --only-matching -o,\n"
                          "                  --no-messages -s, --max-count=ARG -m,\n"
@@ -78,7 +80,7 @@ struct grep {
   struct filter_in in;
   grep_re re;
   unsigned invert : 1, show_lineno : 1, extended : 1, fixed : 1, quiet : 1, count : 1, multiple : 1, compiled : 1,
-      had_match : 1, done : 1, pending : 1, whole : 1, icase : 1, list : 1, nolist : 1, only : 1, word : 1, nomsg : 1, haspat : 1, nofile : 1, hasmax : 1, closing : 1, recurse : 1, deref : 1;
+      had_match : 1, done : 1, pending : 1, whole : 1, icase : 1, list : 1, nolist : 1, only : 1, word : 1, nomsg : 1, haspat : 1, nofile : 1, hasmax : 1, closing : 1, recurse : 1, deref : 1, perl : 1;
   unsigned long lineno, matches, maxsel, nsel; /* -m: limit, selected so far in this file */
   const char* fixed_pat; /* -F: the pattern operand, '\n'-separated strings */
   char* joined_pat;      /* several -e patterns as one regular expression */
@@ -702,6 +704,7 @@ grep_option(void* ctx, int c) {
   switch(c) {
     case 'E': g->extended = 1; return 0;
     case 'F': g->fixed = 1; return 0;
+    case 'P': g->perl = 1; return 0;
     case 'e':
       g->haspat = 1;
 
@@ -861,6 +864,22 @@ grep_setup(void* ctx) {
   g->multiple = grep_multiple(g);
   g->lineno = 1;
 
+  if(g->perl) {
+#if USE_SYSTEM_REGEX
+    g->in.err_msg = "-P is not supported with the system regex";
+#else
+    if(g->fixed || g->extended)
+      g->in.err_msg = "conflicting matchers specified";
+#endif
+
+    if(g->in.err_msg) {
+      g->in.err_arg = "";
+      return -1;
+    }
+
+    g->extended = 1;
+  }
+
   if(g->fixed) {
     g->fixed_pat = pattern;
     return 0;
@@ -894,7 +913,7 @@ grep_setup(void* ctx) {
     stralloc w;
 
     stralloc_init(&w);
-    stralloc_cats(&w, g->extended ? "^(" : "^\\(");
+    stralloc_cats(&w, g->perl ? "^(?:" : g->extended ? "^(" : "^\\(");
     stralloc_cats(&w, pattern);
     stralloc_cats(&w, g->extended ? ")$" : "\\)$");
     stralloc_nul(&w);
@@ -905,7 +924,7 @@ grep_setup(void* ctx) {
 #if USE_SYSTEM_REGEX
   if(regcomp(&g->re, pattern, (g->extended ? REG_EXTENDED : 0) | (g->icase ? REG_ICASE : 0)) != 0) {
 #else
-  if(dfa_compile(&g->re, pattern, str_len(pattern), (g->extended ? DFA_ERE : 0) | (g->icase ? DFA_ICASE : 0)) != DFA_OK) {
+  if(dfa_compile(&g->re, pattern, str_len(pattern), (g->extended ? DFA_ERE : 0) | (g->icase ? DFA_ICASE : 0) | (g->perl ? DFA_PCRE | DFA_ESC : 0)) != DFA_OK) {
 #endif
     g->in.err_arg = "";
     g->in.err_msg = "invalid regular expression";
@@ -945,8 +964,8 @@ grep_finish(void* ctx) {
 }
 
 const struct filter_ops grep_ops = {
-    .opts = "aEFe:f:hilLm:osvwxnqcrRA:B:C:0123456789",
-    .longopts = "ignore-case=i invert-match=v count=c line-number=n files-with-matches=l files-without-match=L quiet=q silent=q extended-regexp=E fixed-strings=F regexp:=e file:=f word-regexp=w line-regexp=x no-filename=h only-matching=o no-messages=s max-count:=m include:=\001 exclude:=\002 exclude-dir:=\003 recursive=r dereference-recursive=R after-context:=A before-context:=B context:=C",
+    .opts = "aEFPe:f:hilLm:osvwxnqcrRA:B:C:0123456789",
+    .longopts = "ignore-case=i invert-match=v count=c line-number=n files-with-matches=l files-without-match=L quiet=q silent=q extended-regexp=E fixed-strings=F perl-regexp=P regexp:=e file:=f word-regexp=w line-regexp=x no-filename=h only-matching=o no-messages=s max-count:=m include:=\001 exclude:=\002 exclude-dir:=\003 recursive=r dereference-recursive=R after-context:=A before-context:=B context:=C",
     .size = sizeof(struct grep),
     .option = grep_option,
     .setup = grep_setup,

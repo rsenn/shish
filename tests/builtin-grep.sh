@@ -235,6 +235,27 @@ X=$(grep -A x a nums 2>&1; echo "status=$?")
 assert_match "$X" '*invalid context length*status=2' "-A with a non-number is rejected with status 2"
 
 ## ---------------------------------------------------------------------
+## -P: the Perl syntax subset
+## ---------------------------------------------------------------------
+
+assert_equal "1|22|" "$(echo 'a1 b22' | grep -oP '\d+' | tr '\n' '|')" "-P \\d is a digit"
+assert_equal "a-|" "$(echo 'a-12' | grep -oP '\D+' | tr '\n' '|')" "-P \\D is a non-digit"
+assert_equal "a-b.c|" "$(echo 'a-b.c d' | grep -oP '[\w\-.]+' | head -n 1 | tr '\n' '|')" "-P classes and escapes inside [ ]"
+assert_equal "foo  bar" "$(echo 'foo  bar' | grep --perl-regexp 'foo\s+bar')" "-P \\s is white space"
+assert_equal "abab" "$(echo xababx | grep -oP '(?:ab)+')" "-P (?: ) groups"
+assert_equal "abb" "$(echo abb | grep -P '(?:a)(b)\1')" "-P (?: ) takes no group number"
+assert_equal "12" "$(echo 12 | grep -xP '\d{2}|z')" "-P -x covers every branch"
+assert_equal "d" "$(echo d | grep '\d')" "\\d is a plain d without -P"
+
+for p in 'a+?' 'a{1,2}?' 'a*+' '(?=a)' '\K' '[\b]'; do
+  echo a | grep -P "$p" >/dev/null 2>&1
+  assert_equal "2" "$?" "-P rejects what it cannot match: $p"
+done
+
+echo a | grep -EP a >/dev/null 2>&1
+assert_equal "2" "$?" "-E with -P is rejected"
+
+## ---------------------------------------------------------------------
 ## --version
 ## ---------------------------------------------------------------------
 

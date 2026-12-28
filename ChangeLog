@@ -1,4 +1,8 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * src/builtin/filter/builtin_sort.c, lib/byte/byte_vercmp.c: sort -V (--version-sort, key modifier V), the order of GNU sort.
+   * src/builtin/filter/builtin_grep.c, text/dfa/: grep -P (--perl-regexp) for a subset of Perl syntax: \d \w \s \b, (?: ), escapes in [ ]; no lazy quantifiers or lookaround.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * CLAUDE.md: every task or fix is tested, installed, committed and pushed to both remotes.
 
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>

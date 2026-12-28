@@ -66,6 +66,13 @@ sort -c -n bigs
 assert_equal "0" "$?" "a large sorted output checks out"
 assert_equal "$(sort -n big | tail -n 1)" "$(sort -nr big | head -n 1)" "-nr is -n reversed"
 
+## -V: version order
+assert_equal "a1|a2|a10|" "$(printf 'a10\na2\na1\n' | sort -V | tr '\n' '|')" "-V compares digit runs by value"
+assert_equal "1.0~rc1|1.0|1.0.1|" "$(printf '1.0.1\n1.0\n1.0~rc1\n' | sort -V | tr '\n' '|')" "~ sorts before the end of the string"
+assert_equal "f-1.tar.gz|f-1.2.tar.gz|" "$(printf 'f-1.2.tar.gz\nf-1.tar.gz\n' | sort -V | tr '\n' '|')" "suffixes are compared last"
+assert_equal ".|..|.a|a|" "$(printf 'a\n.a\n..\n.\n' | sort --version-sort | tr '\n' '|')" "dot names come first"
+assert_equal "x v10|y v9|" "$(printf 'y v9\nx v10\n' | sort -k2,2Vr | tr '\n' '|')" "V works as a key modifier"
+
 ## errors
 sort nosuch >/dev/null 2>&1
 assert_equal "2" "$?" "a missing file is status 2"

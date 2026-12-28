@@ -21,9 +21,10 @@ const char help_sort[] = "    Sort, merge or check the lines of files.\n"
                          "    -u              keep only the first of lines with equal keys\n"
                          "    -b -d -f -i -n -r  ignore leading blanks; dictionary order; fold case;\n"
                          "                    ignore unprintable characters; numeric; reverse\n"
+                         "    -V              version order: a2 < a10; -d -f -i are ignored\n"
                          "    -t char         field separator (default: blank runs)\n"
                          "    -k field[.char][mods][,field[.char][mods]]\n"
-                         "                    sort on a part of the line; mods are b d f i n r\n"
+                         "                    sort on a part of the line; mods are b d f i n r V\n"
                          "    file            file to read; '-' or omitted means stdin\n"
                          "\n"
                          "    Characters compare as bytes (the C collating sequence).\n"
@@ -31,13 +32,14 @@ const char help_sort[] = "    Sort, merge or check the lines of files.\n"
                          "    long options: --reverse -r, --numeric-sort -n, --unique -u,\n"
                          "                  --key=ARG -k, --field-separator=ARG -t, --output=ARG -o,\n"
                          "                  --ignore-case -f, --check -c, --merge -m,\n"
-                         "                  --ignore-leading-blanks -b, --dictionary-order -d\n";
+                         "                  --ignore-leading-blanks -b, --dictionary-order -d,\n"
+                         "                  --version-sort -V\n";
 
 /* a -k key: where it starts and ends, and the modifiers attached to it */
 struct sortkey {
   unsigned long fs, cs, fe, ce; /* field and character of the start and of the end */
   unsigned has_end : 1, typed : 1;
-  unsigned bs : 1, be : 1, d : 1, f : 1, i : 1, n : 1, r : 1;
+  unsigned bs : 1, be : 1, d : 1, f : 1, i : 1, n : 1, r : 1, v : 1;
 };
 
 struct sortline {
@@ -64,7 +66,7 @@ sort_blank(int c) {
   return c == ' ' || c == '\t';
 }
 
-/* "N[.C][bdfinr]" at *p; returns 0 and moves *p past it, or -1 */
+/* "N[.C][bdfinrV]" at *p; returns 0 and moves *p past it, or -1 */
 static int
 sort_keypart(const char** p, unsigned long* f, unsigned long* c, struct sortkey* k, int end) {
   const char* s = *p;
@@ -107,6 +109,7 @@ sort_keypart(const char** p, unsigned long* f, unsigned long* c, struct sortkey*
       case 'i': k->i = 1; break;
       case 'n': k->n = 1; break;
       case 'r': k->r = 1; break;
+      case 'V': k->v = 1; break;
       default: *p = s; return 0;
     }
 
@@ -130,6 +133,7 @@ sort_option(void* ctx, int ch) {
     case 'i': s->glob.i = 1; return 0;
     case 'n': s->glob.n = 1; return 0;
     case 'r': s->glob.r = 1; return 0;
+    case 'V': s->glob.v = 1; return 0;
 
     case 't':
       if(!shell_optarg[0] || shell_optarg[1]) {
@@ -445,7 +449,9 @@ sort_cmp_keys(const struct sort* s, const char* a, size_t an, const char* b, siz
       sort_extract(s, &eff, eff.bs, eff.be, b, bn, &kb, &kbl);
     }
 
-    r = eff.n ? sort_cmp_num(ka, kal, kb, kbl) : sort_cmp_text(ka, kal, kb, kbl, &eff);
+    r = eff.v   ? byte_vercmp(ka, kal, kb, kbl)
+        : eff.n ? sort_cmp_num(ka, kal, kb, kbl)
+                : sort_cmp_text(ka, kal, kb, kbl, &eff);
 
     if(r)
       return eff.r ? -r : r;
@@ -660,8 +666,8 @@ sort_finish(void* ctx) {
 }
 
 const struct filter_ops sort_ops = {
-    .opts = "cmo:bdfinrust:k:",
-    .longopts = "reverse=r numeric-sort=n unique=u key:=k field-separator:=t output:=o ignore-case=f check=c merge=m ignore-leading-blanks=b dictionary-order=d",
+    .opts = "cmo:bdfinrVust:k:",
+    .longopts = "reverse=r numeric-sort=n unique=u key:=k field-separator:=t output:=o ignore-case=f check=c merge=m ignore-leading-blanks=b dictionary-order=d version-sort=V",
     .size = sizeof(struct sort),
     .option = sort_option,
     .setup = sort_setup,

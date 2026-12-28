@@ -132,21 +132,36 @@ alt_len(struct dfa_parser* ps) {
 static void
 parse_group(struct dfa_parser* ps, int ere) {
   const char* open_src = ps->p;
-  size_t g;
+  size_t g = 0;
+  int cap = 1;
 
   ps->p += ere ? 1 : 2;
+
+  /* -P: (?: is a group without a number, other (? forms are unsupported */
+  if((ps->flags & DFA_PCRE) && ps->p < ps->end && *ps->p == '?') {
+    if(ps->p + 1 >= ps->end || ps->p[1] != ':') {
+      ps->err = DFA_EPAREN;
+      return;
+    }
+
+    ps->p += 2;
+    cap = 0;
+  }
 
   if(++ps->nest > DFA_MAXNEST) {
     ps->err = DFA_ESIZE;
     return;
   }
 
-  g = group_index(ps, open_src);
+  if(cap) {
+    g = group_index(ps, open_src);
 
-  if(ps->err)
-    return;
+    if(ps->err)
+      return;
 
-  dfa_emit(ps, DFA_SAVE, (int)(2 * g), 0);
+    dfa_emit(ps, DFA_SAVE, (int)(2 * g), 0);
+  }
+
   parse_alt(ps);
 
   if(ps->err)
@@ -167,7 +182,9 @@ parse_group(struct dfa_parser* ps, int ere) {
   }
 
   ps->nest--;
-  dfa_emit(ps, DFA_SAVE, (int)(2 * g + 1), 0);
+
+  if(cap)
+    dfa_emit(ps, DFA_SAVE, (int)(2 * g + 1), 0);
 }
 
 /* parse_interval_spec: *ps->p is the digit right after the opening
@@ -290,6 +307,15 @@ apply_interval(
   }
 }
 
+/* -P: a ? or + after a quantifier (lazy, possessive) cannot be matched */
+static int
+lazy(struct dfa_parser* ps) {
+  if((ps->flags & DFA_PCRE) && ps->p < ps->end && (*ps->p == '?' || *ps->p == '+'))
+    ps->err = DFA_EBADRPT;
+
+  return ps->err != 0;
+}
+
 /* parse_piece: one atom, plus an optional repeat suffix.
  * ----------------------------------------------------------------------- */
 static void
@@ -325,7 +351,7 @@ parse_piece(struct dfa_parser* ps) {
       break;
     }
 
-    if(ps->err)
+    if(ps->err || lazy(ps))
       return;
   }
 
@@ -353,7 +379,8 @@ parse_piece(struct dfa_parser* ps) {
       ps->p += 2;
     }
 
-    apply_interval(ps, body_start, atom_src, atom_srcend, m, n);
+    if(!lazy(ps))
+      apply_interval(ps, body_start, atom_src, atom_srcend, m, n);
   }
 }
 
@@ -512,6 +539,29 @@ parse_atom(struct dfa_parser* ps) {
       return;
     }
 
+    if(ps->flags & DFA_PCRE) {
+      unsigned char set[32] = {0};
+      int e = (unsigned char)ps->p[1];
+
+      if(dfa_class_escape(set, e)) {
+        ps->p += 2;
+        dfa_emit(ps, DFA_SET, dfa_addset(ps, set), 0);
+        return;
+      }
+
+      if(e == 'n' || e == 'e') {
+        ps->p += 2;
+        dfa_emit(ps, DFA_CHAR, e == 'n' ? '\n' : 27, 0);
+        return;
+      }
+
+      /* any other letter means something in Perl that is not done here */
+      if(isalpha(e) && e != 'b' && e != 'B' && e != 't' && e != 'f' && e != 'a' && e != 'r' && e != 'x') {
+        ps->err = DFA_EESCAPE;
+        return;
+      }
+    }
+
     /* GNU escapes for one byte: \t \f \v \a \r, \xHH, \dNNN, \oNNN */
     if(ps->flags & DFA_ESC) {
       const char* q = ps->p + 2;
@@ -551,27 +601,21 @@ parse_atom(struct dfa_parser* ps) {
       }
     }
 
-    if(ps->p[1] == 'b' || ps->p[1] == 'B' || ps->p[1] == '<' || ps->p[1] == '>') {
+    if(ps->p[1] == 'b' || ps->p[1] == 'B' || (!(ps->flags & DFA_PCRE) && (ps->p[1] == '<' || ps->p[1] == '>'))) {
       dfa_emit(ps, DFA_WORD, ps->p[1] == 'b' ? 0 : ps->p[1] == 'B' ? 1 : ps->p[1] == '<' ? 2 : 3, 0);
       ps->p += 2;
       return;
     }
 
-    if(ps->p[1] == 'w' || ps->p[1] == 'W' || ps->p[1] == 's' || ps->p[1] == 'S') {
+    /* \w \W \s \S; \d \D only with -P, which took them above */
+    if((ps->p[1] | 32) != 'd') {
       unsigned char set[32] = {0};
-      int c, word = ps->p[1] == 'w' || ps->p[1] == 'W';
 
-      for(c = 0; c < 256; c++)
-        if(word ? (isalnum(c) || c == '_') : (c == ' ' || (c >= '\t' && c <= '\r')))
-          set[c >> 3] |= (unsigned char)(1u << (c & 7));
-
-      if(ps->p[1] == 'W' || ps->p[1] == 'S')
-        for(c = 0; c < 32; c++)
-          set[c] = (unsigned char)~set[c];
-
-      ps->p += 2;
-      dfa_emit(ps, DFA_SET, dfa_addset(ps, set), 0);
-      return;
+      if(dfa_class_escape(set, ps->p[1])) {
+        ps->p += 2;
+        dfa_emit(ps, DFA_SET, dfa_addset(ps, set), 0);
+        return;
+      }
     }
 
     /* unrecognized \X: literal X (also covers \. \* \[ \\ etc, the

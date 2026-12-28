@@ -62,6 +62,7 @@ struct dfa_parser {
 
 int dfa_emit(struct dfa_parser* ps, int op, int x, int y);
 int dfa_addset(struct dfa_parser* ps, const unsigned char set[32]);
+int dfa_class_escape(unsigned char set[32], int c);
 int dfa_bracket_compile(struct dfa_parser* ps, unsigned char set[32]);
 void dfa_parse_pattern(struct dfa_parser* ps);
 

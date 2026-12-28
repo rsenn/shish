@@ -1,5 +1,8 @@
 T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands). Checked 2026-12-24.
 
+- sort-version-ignores-fold: `printf 'B1\na2\n' | sort -V -f` gives "B1 a2", GNU "a2 B1": -V compares raw
+  bytes, -f (also -d, -i) is not applied to it.
+
 - ctrl-c-status-lost-in-substitution: `x=$(trap "" INT; sleep 2; echo sub); echo after`, Ctrl-C: "after" runs
   and "$?" is 0 (bash: 130). Cause: the in-process subshell's `trap '' INT` ignores INT for the shell itself.
   Solution (untested): record the interrupt in the shell while children inherit SIG_IGN. [T12]

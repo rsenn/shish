@@ -13,6 +13,9 @@
 #define __pure__
 #endif
 
+/* byte_vercmp compares two version strings in the order of GNU sort -V */
+int byte_vercmp(const char* a, size_t an, const char* b, size_t bn) __pure__;
+
 /* all the byte_* functions that would also be implementable by
    string.h functions we only compile & link in when linking
    dynamically (to use the highly optimized/vectorized libc). */
