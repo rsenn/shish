@@ -1,6 +1,6 @@
 #include "builtin_config.h"
 
-#if BUILTIN_CHMOD || BUILTIN_MKDIR
+#if BUILTIN_CHMOD || BUILTIN_MKDIR || BUILTIN_MKFIFO
 
 #include "../../builtin.h"
 #include "../../fdtable.h"
@@ -306,4 +306,4 @@ builtin_chmod(int argc, char* argv[]) {
 
   return failed;
 }
-#endif /* BUILTIN_CHMOD || BUILTIN_MKDIR */
+#endif /* BUILTIN_CHMOD || BUILTIN_MKDIR || BUILTIN_MKFIFO */

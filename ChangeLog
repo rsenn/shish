@@ -1,4 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * src/builtin/core/builtin_chmod.c: BUILTIN_MKFIFO without chmod and mkdir links.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * cmake: -DBUILTINS="posix textutils" replaces the ENABLE_*_BUILTINS switches.
 
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>

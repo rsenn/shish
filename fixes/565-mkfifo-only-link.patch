@@ -1,0 +1,18 @@
+diff --git a/src/builtin/core/builtin_chmod.c b/src/builtin/core/builtin_chmod.c
+index a27f5ad4..0d1ab957 100644
+--- a/src/builtin/core/builtin_chmod.c
++++ b/src/builtin/core/builtin_chmod.c
+@@ -1,6 +1,6 @@
+ #include "builtin_config.h"
+ 
+-#if BUILTIN_CHMOD || BUILTIN_MKDIR
++#if BUILTIN_CHMOD || BUILTIN_MKDIR || BUILTIN_MKFIFO
+ 
+ #include "../../builtin.h"
+ #include "../../fdtable.h"
+@@ -306,4 +306,4 @@ builtin_chmod(int argc, char* argv[]) {
+ 
+   return failed;
+ }
+-#endif /* BUILTIN_CHMOD || BUILTIN_MKDIR */
++#endif /* BUILTIN_CHMOD || BUILTIN_MKDIR || BUILTIN_MKFIFO */

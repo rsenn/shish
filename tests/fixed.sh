@@ -7852,4 +7852,7 @@ assert_equal "a-c a-c-" "$(x=abc; y=abcb; echo ${x/b/-} ${y//b/-})" "\${v/p/r} a
 ## fixes/564: cosmocc has no mkfifo() (lib/unix.h). No assertion: it only
 ## differs in that build, check with cfg-cosmo and "mkfifo f && test -p f".
 
+## fixes/565: BUILTIN_MKFIFO without chmod and mkdir failed to link (chmod_symbolic).
+## No assertion, it is a configure choice: -DBUILTINS=posix -DBUILTIN_MKFIFO=ON links.
+
 summary
