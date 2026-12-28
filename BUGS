@@ -83,9 +83,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
   quote from $'...' unescaped, so its output does not parse: shformat on
   "echo $'a\'b'" prints "echo 'a'b'".
 
-- param-unknown-operator: an unknown ${ } operator is read as "-" instead of being an error:
-  x=abc; echo ${x//b/-} prints abc (dash: Bad substitution), and shparse -P then shast.js writes
-  ${x-//b/-}, which changes the script. Same for ${x/b/-}, ${x^^}, ${!x} and ${a[0]}.
 - arith-octal-bad-digit: a digit that is not octal after a leading 0 is taken as decimal:
   echo $((08)) prints 8 (bash, dash: error).
 - async-external-stdin-dup: in an asynchronous list an external command's <&0 gets the shell's

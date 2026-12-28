@@ -381,6 +381,8 @@ union node* parse_arith_value(struct parser* p);
 union node* parse_arith_assign(struct parser*, union node*);
 
 void* parse_error(struct parser* p, enum tok_flag toks);
+void parse_badsubst(struct parser* p);
+void parse_fail(struct parser* p, enum tok_flag toks);
 /* list loop: while(parse_more(&p)) { parse_list(&p); parse_end(&p); } */
 int parse_more(struct parser* p); /* 0 at end of input */
 int parse_end(struct parser* p);  /* 0: the list ended in a syntax error, reported */

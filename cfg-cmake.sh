@@ -288,14 +288,13 @@ cfg-android ()
 # Build dir    build/<arch>-linux-diet
 #
 # Quirks
-#   - Uses ${var/-gnu/-diet}: bash only, not POSIX sh.
 #   - -DENABLE_SHARED=OFF is always set.
 #   - Called bare it guesses the arch from "$CC -dumpmachine" and has no
 #     launcher: prefer cfg-diet64/cfg-diet32.
 #     
 cfg-diet() {
  (: ${build=$(${CC:-gcc} -dumpmachine | sed 's|-pc-|-|g')}
-  : ${host=${build/-gnu/-diet}}
+  : ${host=$(echo "$build" | sed 's/-gnu/-diet/')}
   : ${prefix=/opt/diet}
   : ${libdir=/opt/diet/lib-${host%%-*}}
   : ${bindir=/opt/diet/bin-${host%%-*}}
@@ -508,7 +507,7 @@ cfg-mingw64() {
 #
 cfg-tcc() {
  (build=$(tcc  -vv | sed 's,^[^ \t].*/lib/\([^/]*\)/.*,\1,p' -n)
-  host=${build/-gnu/-tcc}
+  host=$(echo "$build" | sed 's/-gnu/-tcc/')
   : ${builddir=build/$host}
   prefix=/usr
   includedir=/usr/lib/$build/tcc/include
@@ -752,11 +751,9 @@ cfg-termux()
 #
 #   - CXX stays g++: tcc compiles no C++.
 #
-#   - Uses ${var/-gnu/-tcc}: bash only.
-#
 cfg-tcc() {
  (build=$(cc -dumpmachine | sed 's|-pc-|-|g')
-  host=${build/-gnu/-tcc}
+  host=$(echo "$build" | sed 's/-gnu/-tcc/')
   : ${builddir=build/$host}
   prefix=/usr
   includedir=/usr/lib/$build/tcc/include

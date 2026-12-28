@@ -167,14 +167,17 @@ parse_param(struct parser* p) {
         param->flag |= S_ALTERNAT;
         parse_skip(p);
         break;
-#if WITH_PARAM_RANGE
       default:
+#if WITH_PARAM_RANGE
         if(param->flag & S_NULL) {
           param->flag &= ~S_NULL;
           param->flag |= S_RANGE;
+          break;
         }
-        break;
 #endif
+        /* "${x//a/b}", "${x^^}", "${!x}", "${a[0]}" */
+        parse_badsubst(p);
+        return -1;
     }
   }
 

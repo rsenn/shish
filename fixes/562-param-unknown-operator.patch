@@ -1,0 +1,170 @@
+diff --git a/cfg-cmake.sh b/cfg-cmake.sh
+index 9ce2c18c..a3b8a260 100644
+--- a/cfg-cmake.sh
++++ b/cfg-cmake.sh
+@@ -288,14 +288,13 @@ cfg-android ()
+ # Build dir    build/<arch>-linux-diet
+ #
+ # Quirks
+-#   - Uses ${var/-gnu/-diet}: bash only, not POSIX sh.
+ #   - -DENABLE_SHARED=OFF is always set.
+ #   - Called bare it guesses the arch from "$CC -dumpmachine" and has no
+ #     launcher: prefer cfg-diet64/cfg-diet32.
+ #     
+ cfg-diet() {
+  (: ${build=$(${CC:-gcc} -dumpmachine | sed 's|-pc-|-|g')}
+-  : ${host=${build/-gnu/-diet}}
++  : ${host=$(echo "$build" | sed 's/-gnu/-diet/')}
+   : ${prefix=/opt/diet}
+   : ${libdir=/opt/diet/lib-${host%%-*}}
+   : ${bindir=/opt/diet/bin-${host%%-*}}
+@@ -508,7 +507,7 @@ cfg-mingw64() {
+ #
+ cfg-tcc() {
+  (build=$(tcc  -vv | sed 's,^[^ \t].*/lib/\([^/]*\)/.*,\1,p' -n)
+-  host=${build/-gnu/-tcc}
++  host=$(echo "$build" | sed 's/-gnu/-tcc/')
+   : ${builddir=build/$host}
+   prefix=/usr
+   includedir=/usr/lib/$build/tcc/include
+@@ -752,11 +751,9 @@ cfg-termux()
+ #
+ #   - CXX stays g++: tcc compiles no C++.
+ #
+-#   - Uses ${var/-gnu/-tcc}: bash only.
+-#
+ cfg-tcc() {
+  (build=$(cc -dumpmachine | sed 's|-pc-|-|g')
+-  host=${build/-gnu/-tcc}
++  host=$(echo "$build" | sed 's/-gnu/-tcc/')
+   : ${builddir=build/$host}
+   prefix=/usr
+   includedir=/usr/lib/$build/tcc/include
+diff --git a/src/parse.h b/src/parse.h
+index cfdabaca..4e7066bb 100644
+--- a/src/parse.h
++++ b/src/parse.h
+@@ -381,6 +381,8 @@ union node* parse_arith_value(struct parser* p);
+ union node* parse_arith_assign(struct parser*, union node*);
+ 
+ void* parse_error(struct parser* p, enum tok_flag toks);
++void parse_badsubst(struct parser* p);
++void parse_fail(struct parser* p, enum tok_flag toks);
+ /* list loop: while(parse_more(&p)) { parse_list(&p); parse_end(&p); } */
+ int parse_more(struct parser* p); /* 0 at end of input */
+ int parse_end(struct parser* p);  /* 0: the list ended in a syntax error, reported */
+diff --git a/src/parse/parse_badsubst.c b/src/parse/parse_badsubst.c
+new file mode 100644
+index 00000000..37283dae
+--- /dev/null
++++ b/src/parse/parse_badsubst.c
+@@ -0,0 +1,17 @@
++#include "../fd.h"
++#include "../fdtable.h"
++#include "../parse.h"
++#include "../sh.h"
++
++/* "${" followed by an operator the shell does not have
++ * ----------------------------------------------------------------------- */
++void
++parse_badsubst(struct parser* p) {
++  if(parse_aborted)
++    return;
++
++  p->failed = 1;
++  sh_msg("bad substitution");
++  buffer_putnlflush(fd_err->w);
++  parse_fail(p, 0);
++}
+diff --git a/src/parse/parse_error.c b/src/parse/parse_error.c
+index a26debec..9d14457c 100644
+--- a/src/parse/parse_error.c
++++ b/src/parse/parse_error.c
+@@ -4,7 +4,6 @@
+ #include "../sh.h"
+ #include "../source.h"
+ #include "../tree.h"
+-#include <stdlib.h>
+ 
+ /* parse error message
+  * ----------------------------------------------------------------------- */
+@@ -23,22 +22,7 @@ parse_error(struct parser* p, enum tok_flag toks) {
+     }
+ 
+     buffer_putnlflush(fd_err->w);
+-
+-    /* POSIX: a non-interactive shell exits on a syntax error.
+-     *   sh_interactive      the session decides, not the source type
+-     *   parse_exit_hook     may return: the parser then unwinds with NULL
+-     *                       (unset in shformat/shparse: exit(1)) */
+-    if(!sh_interactive) {
+-      if(!parse_exit_hook)
+-        exit(1);
+-
+-      parse_errtok = p->tok;
+-      parse_errexp = toks;
+-      parse_errline = source->position.line;
+-      parse_errcol = source->position.column;
+-      parse_exit_hook(1);
+-      parse_aborted = 1;
+-    }
++    parse_fail(p, toks);
+   }
+ 
+   return NULL;
+diff --git a/src/parse/parse_fail.c b/src/parse/parse_fail.c
+new file mode 100644
+index 00000000..cb3cf3f9
+--- /dev/null
++++ b/src/parse/parse_fail.c
+@@ -0,0 +1,26 @@
++#include "../parse.h"
++#include "../sh.h"
++#include "../source.h"
++#include <stdlib.h>
++
++/* a syntax error whose message is printed: give up
++ *
++ * POSIX: a non-interactive shell exits on a syntax error.
++ *   sh_interactive      the session decides, not the source type
++ *   parse_exit_hook     may return: the parser then unwinds with NULL
++ *                       (unset in shformat/shparse: exit(1))
++ * ----------------------------------------------------------------------- */
++void
++parse_fail(struct parser* p, enum tok_flag toks) {
++  if(!sh_interactive) {
++    if(!parse_exit_hook)
++      exit(1);
++
++    parse_errtok = p->tok;
++    parse_errexp = toks;
++    parse_errline = source->position.line;
++    parse_errcol = source->position.column;
++    parse_exit_hook(1);
++    parse_aborted = 1;
++  }
++}
+diff --git a/src/parse/parse_param.c b/src/parse/parse_param.c
+index afda2ecc..9cd60f57 100644
+--- a/src/parse/parse_param.c
++++ b/src/parse/parse_param.c
+@@ -167,14 +167,17 @@ parse_param(struct parser* p) {
+         param->flag |= S_ALTERNAT;
+         parse_skip(p);
+         break;
+-#if WITH_PARAM_RANGE
+       default:
++#if WITH_PARAM_RANGE
+         if(param->flag & S_NULL) {
+           param->flag &= ~S_NULL;
+           param->flag |= S_RANGE;
++          break;
+         }
+-        break;
+ #endif
++        /* "${x//a/b}", "${x^^}", "${!x}", "${a[0]}" */
++        parse_badsubst(p);
++        return -1;
+     }
+   }
+ 

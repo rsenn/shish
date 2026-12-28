@@ -7838,4 +7838,11 @@ assert_equal "15 16 31 255" "$(echo $((0x0F)) $((0x0F+1)) $((0X1F)) $((0x00ff)))
 assert_equal "165" "$(v=165; echo $((((v & 0x33) << 2) | ((v & 0xCC) >> 2))))" "a \")\" after a hex constant is read"
 assert_equal "8 0 23 23" "$(v=17; echo $((010)) $((00)) $((0x$v)) $((0x0$v)))" "octal, zero and a glued 0x\$v"
 
+## fixes/562: an unknown ${ } operator is a bad substitution, not "-".
+X562_SELF=$(readlink "/proc/$$/exe" 2>/dev/null)
+for src in 'echo ${x//b/-}' 'echo ${x/b/-}' 'echo ${x^^}' 'echo ${!x}' 'echo ${a[0]}' 'echo "${x y}"'; do
+  assert_match "$("$X562_SELF" -c "$src" 2>&1; echo "rc=$?")" '*bad substitution*rc=[1-9]*' "$src is rejected"
+done
+assert_equal "abc ab 3 0" "$(x=abc; set --; echo ${x:-d} ${x%c} ${#x} ${#})" "the known operators still work"
+
 summary
