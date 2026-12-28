@@ -56,7 +56,7 @@ root, a network policy. What shish changes is how much *else* is inside
 that boundary:
 
 ```sh
-CC=musl-gcc cmake -S . -B build/x86_64-linux-musl -DENABLE_SHARED=OFF -DLINK_STATIC=ON -DENABLE_ALL_BUILTINS=ON
+CC=musl-gcc cmake -S . -B build/x86_64-linux-musl -DENABLE_SHARED=OFF -DLINK_STATIC=ON -DBUILTINS=all
 ```
 
 gives you a sandbox whose entire userland can be one file, with `PATH=`

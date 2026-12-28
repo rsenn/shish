@@ -218,9 +218,9 @@ to `cmake`):
 - `BUILD_BINARY_AST=OFF` — gate for `tree_serialize`/`tree_deserialize`/`tree_load`, `sh_binary()` (shish runs a binary AST), shformat reading one and `shparse -S/-D`; defines `BINARY_AST=1`.
 - Builtins are individually toggleable. `cmake/Builtins.cmake` enumerates
   `MINIMAL_BUILTINS`, `DEFAULT_BUILTINS`, `EXTRA_BUILTINS`. `-DBUILTIN_<NAME>=ON/OFF`
-  sets one builtin and is permanent (it stays in the cache); `-DENABLE_ALL_BUILTINS=ON`
-  turns on every builtin that has no `BUILTIN_<NAME>` of its own, also permanent
-  (`=OFF` undoes it). The older `-DENABLE_<NAME>=ON/OFF` spelling is gone: it
+  sets one builtin and is permanent (it stays in the cache); `-DBUILTINS="posix textutils"`
+  picks sets (`minimal posix coreutils textutils procps harness compress archiver all`), also
+  permanent (`-DBUILTINS=` undoes it). The older `-DENABLE_<NAME>=ON/OFF` spelling is gone: it
   collided with `cmake/LibArchive.cmake`'s own `ENABLE_CAT`/`ENABLE_TAR`/
   `ENABLE_CPIO`/`ENABLE_TEST`/`ENABLE_UNZIP` switches for its bundled tools
   (see `BUGS`). Use `-DBUILTIN_<NAME>` instead.

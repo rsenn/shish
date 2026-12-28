@@ -132,55 +132,53 @@ macro(configure_shish_builtins)
   unset(BUILTINS_ENABLED)
   unset(BUILTINS_DISABLED)
 
-  # Which builtins get built -- one switch per builtin, one for all:
+  # Which builtins get built:
   #
-  # -DBUILTIN_<NAME>=ON|OFF     that builtin; permanent (it stays in the cache)
-  # -DENABLE_ALL_BUILTINS=ON    every builtin that has no BUILTIN_<NAME> of its
-  # own; permanent, -DENABLE_ALL_BUILTINS=OFF undoes it neither DEFAULT_BUILTINS
-  # (dump: also in debug builds)
+  # -DBUILTIN_<NAME>=ON|OFF  that builtin
+  # -DBUILTINS=<words>       sets on top of the default one, separated by ";", "," or blanks:
+  #                            minimal, posix       replace the default set
+  #                            <group>              adds a group (BuiltinGroups.cmake)
+  #                            all                  every builtin
+  #
+  # Both are permanent (they stay in the cache), BUILTIN_<NAME> wins over BUILTINS.
   #
   # BUILTIN_<NAME> is AUTO until somebody sets it, which is what tells an answer
   # from a default -- the computed result is kept in a plain variable of the same
   # name and never written back to the cache, so a later configure (also the one
   # cmake starts by itself when a CMake file changes) reaches the same decision.
-  option(ENABLE_ALL_BUILTINS "Build every builtin (BUILTIN_<NAME>=OFF still wins)" OFF)
+  set(BUILTINS "" CACHE STRING "Builtin sets: minimal posix coreutils textutils procps harness compress archiver all")
 
-  # group templates (cmake/BuiltinGroups.cmake): additive with the default tiers and each other;
-  # ENABLE_ALL_BUILTINS covers them all
-  option(ENABLE_COREUTILS_BUILTINS "Build the coreutils builtins" OFF)
-  option(ENABLE_TEXTUTILS_BUILTINS "Build awk, grep and sed" OFF)
-  option(ENABLE_PROCPS_BUILTINS "Build the procps builtins" OFF)
-  option(ENABLE_HARNESS_BUILTINS "Build coreutils + textutils + procps" OFF)
-  option(ENABLE_COMPRESS_BUILTINS "Build compress and uncompress" OFF)
-  option(ENABLE_ARCHIVER_BUILTINS "Build tar" OFF)
+  # the ENABLE_<SET>_BUILTINS switches of an older build directory
+  foreach(SET ALL MINIMAL POSIX ${BUILTIN_GROUPS})
+    if(ENABLE_${SET}_BUILTINS)
+      string(TOLOWER ${SET} WORD)
+      message(WARNING "ENABLE_${SET}_BUILTINS is gone and ignored: use -DBUILTINS=${WORD}")
+    endif()
+    unset(ENABLE_${SET}_BUILTINS CACHE)
+    unset(ENABLE_${SET}_BUILTINS)
+  endforeach()
 
-  option(ENABLE_POSIX_BUILTINS "Build only the POSIX shell builtins (plus any group)" OFF)
-  option(ENABLE_MINIMAL_BUILTINS "Build only the POSIX shell builtins without a /bin program" OFF)
-
-  set(BASE "")
-  if(ENABLE_MINIMAL_BUILTINS)
-    set(BASE MINIMAL)
-  elseif(ENABLE_POSIX_BUILTINS)
-    set(BASE POSIX)
-  endif()
-
-  if(ENABLE_ALL_BUILTINS AND BASE)
-    message(WARNING "ENABLE_ALL_BUILTINS=ON overrides ENABLE_${BASE}_BUILTINS")
-  elseif(ENABLE_MINIMAL_BUILTINS AND ENABLE_POSIX_BUILTINS)
-    message(WARNING "ENABLE_MINIMAL_BUILTINS=ON overrides ENABLE_POSIX_BUILTINS")
-  endif()
-
+  set(BUILTINS_ALL OFF)
+  set(BUILTINS_BASE "")
   set(GROUP_BUILTINS "")
   set(GROUPS_ON "")
-  foreach(GROUP ${BUILTIN_GROUPS})
-    if(ENABLE_${GROUP}_BUILTINS)
-      list(APPEND GROUPS_ON ENABLE_${GROUP}_BUILTINS)
-      set_add(GROUP_BUILTINS ${BUILTIN_GROUP_${GROUP}})
+  string(REGEX REPLACE "[ \t,]+" ";" WORDS "${BUILTINS}")
+  foreach(WORD ${WORDS})
+    string(TOUPPER "${WORD}" SET)
+    if(SET STREQUAL "ALL")
+      set(BUILTINS_ALL ON)
+    elseif(SET STREQUAL "MINIMAL" OR (SET STREQUAL "POSIX" AND NOT BUILTINS_BASE))
+      set(BUILTINS_BASE ${SET})
+    elseif(DEFINED BUILTIN_GROUP_${SET})
+      list(APPEND GROUPS_ON ${WORD})
+      set_add(GROUP_BUILTINS ${BUILTIN_GROUP_${SET}})
+    elseif(NOT SET STREQUAL "POSIX")
+      message(FATAL_ERROR "BUILTINS: '${WORD}' is not a builtin set (BuiltinGroups.cmake)")
     endif()
   endforeach()
 
-  if(ENABLE_ALL_BUILTINS AND GROUPS_ON)
-    message(WARNING "ENABLE_ALL_BUILTINS=ON covers ${GROUPS_ON}; the group switches change nothing")
+  if(BUILTINS_ALL AND (BUILTINS_BASE OR GROUPS_ON))
+    message(WARNING "BUILTINS: \"all\" covers the other words in '${BUILTINS}'")
   endif()
 
   # Build directories from before this scheme cached the *computed* answer in
@@ -208,14 +206,14 @@ macro(configure_shish_builtins)
 
     if(NOT "${BUILTIN_${NAME}}" STREQUAL "AUTO")
       set(WANT_BUILTIN ${BUILTIN_${NAME}})
-    elseif(ENABLE_ALL_BUILTINS)
+    elseif(BUILTINS_ALL)
       set(WANT_BUILTIN ON)
     elseif(BUILTIN IN_LIST GROUP_BUILTINS)
       set(WANT_BUILTIN ON)
     elseif(BUILD_DEBUG AND "${BUILTIN}" STREQUAL "dump")
       set(WANT_BUILTIN ON)
-    elseif(BASE)
-      isin_var(WANT_BUILTIN ${BUILTIN} BUILTIN_BASE_${BASE})
+    elseif(BUILTINS_BASE)
+      isin_var(WANT_BUILTIN ${BUILTIN} BUILTIN_BASE_${BUILTINS_BASE})
     else()
       #isin_list(WANT_BUILTIN ${BUILTIN} ${DEFAULT_BUILTINS})
       isin_var(WANT_BUILTIN ${BUILTIN} DEFAULT_BUILTINS)

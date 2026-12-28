@@ -51,7 +51,7 @@ endmacro()
 # option_build_minimal
 #
 # Smallest dynamically linked binary: libc where it has the function, no compiler builtins (LTO: see above).
-# Which builtins are compiled in is chosen separately (ENABLE_MINIMAL_BUILTINS).
+# Which builtins are compiled in is chosen separately (BUILTINS=minimal).
 #
 macro(option_build_minimal)
   option(BUILD_MINIMAL "Optimize for size: use libc, no compiler builtins, LTO" OFF)

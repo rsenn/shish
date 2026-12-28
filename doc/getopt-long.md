@@ -6,7 +6,7 @@ Status: **implemented** (2026-10-14): phases 1-3 for every builtin whose option 
 Not done: `ls --sort=`, `cp/mv -t/-T`, `realpath --relative-base`, `mktemp --suffix/--tmpdir`, `cat`/`sed` extras that
 need a feature first (a long name is only added together with its feature), and the `-h` removal in `find`.
 
-Size (MinSizeRel, `size`, text): default builtins 313973 -> 316362 (+2.4 KB, +0.8%); `ENABLE_ALL_BUILTINS` + find 619340 ->
+Size (MinSizeRel, `size`, text): default builtins 313973 -> 316362 (+2.4 KB, +0.8%); `BUILTINS=all` + find 619340 ->
 642803 (+23.5 KB, +3.8%), which also carries `find -exec/-regex/-delete/...` and `date_parse`.
 
 Original plan text follows. Every number below was counted, not estimated, unless it says "estimate".

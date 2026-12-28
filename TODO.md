@@ -729,7 +729,7 @@ per-function exception (`byte_copy` over `memcpy`), not a per-libc switch.
 
 ### 15.5 Builtin set
 
-`-DENABLE_ALL_BUILTINS=ON` costs 26 KB over the default set
+`-DBUILTINS=all` costs 26 KB over the default set
 (215232 vs 189312 stripped). The `EXTRA_BUILTINS` group (`cat`, `chmod`,
 `ln`, `rm`, `mkdir`, `mktemp`, `uname`, ...) is what the container and
 agent-sandbox pitch is built on, so it is not obviously droppable -- but
@@ -1619,7 +1619,7 @@ be a filter, a category, and the source file it should share with its relatives:
   logname printenv`, about 250 lines), then `tac truncate mkfifo nice nohup cksum`, then the text filters (`expand
   unexpand fold comm base64 base32`), then `pathchk du df` (`du` on `lib/walk`), and `dd od pr join csplit stty`
   last. By the standard-container value, after the one-liners: `du df dd base64 mountpoint flock setsid`.
-- [ ] archives on libarchive (v3.7.7, already linked via `BUILTIN_LIBARCHIVE`/`ENABLE_ALL_BUILTINS`; the `compress`
+- [ ] archives on libarchive (v3.7.7, already linked via `BUILTIN_LIBARCHIVE`/`BUILTINS=all`; the `compress`
   and `uncompress` family switches reuse the same table). Entry-based builtins that are `filter_drain()` citizens through resumable steps (`tar` since T1/T2):
   `tar` (`archive_write_set_format_pax|u_star|gnutar|v7`), `cpio` (`newc|odc|binary`), `zip`, plus an autodetect
   `extract`/`list` reader (`archive_read_set_format(NULL)` over the vendored readers). Credible first set:

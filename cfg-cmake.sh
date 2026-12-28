@@ -936,7 +936,7 @@ cfg-wasm() {
 #              TYPE defaults to MinSizeRel here, not Debug
 #
 # Options      ENABLE_SHARED=OFF
-#              ENABLE_ALL_BUILTINS=ON
+#              BUILTINS=all
 #              BUILD_AST_HARNESS=ON
 #              BUILD_SHFORMAT=OFF
 #
@@ -981,7 +981,7 @@ cfg-wasi() {
   cfg \
     -DCMAKE_TOOLCHAIN_FILE="${WASI_SDK_PREFIX}/share/cmake/wasi-sdk-p1.cmake" \
     -DENABLE_SHARED=OFF \
-    -DENABLE_ALL_BUILTINS=ON \
+    -DBUILTINS=all \
     -DBUILD_AST_HARNESS=ON \
     -DBUILD_SHFORMAT=OFF \
     -DDO_CONFORMANCE_TESTS=OFF \
@@ -1021,7 +1021,7 @@ cfg-wasi-web() {
 #
 # Options      ENABLE_SHARED=OFF
 #              ENABLE_PIC=FALSE
-#              ENABLE_ALL_BUILTINS=ON
+#              BUILTINS=all
 #              BUILD_AST_HARNESS=ON
 #              BUILD_SHFORMAT=OFF
 #              DO_CONFORMANCE_TESTS=OFF
@@ -1043,7 +1043,7 @@ cfg-wasix() {
   cfg \
     -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/toolchain-wasix.cmake" \
     -DHAVE_MMAP_FUNC=1 -DHAVE_MUNMAP=1 \
-    -DENABLE_ALL_BUILTINS=ON -DBUILTIN_COMPRESS=ON -DBUILTIN_UNCOMPRESS=ON -DBUILTIN_DIGEST=ON \
+    -DBUILTINS=all -DBUILTIN_COMPRESS=ON -DBUILTIN_UNCOMPRESS=ON -DBUILTIN_DIGEST=ON \
     -DENABLE_SHARED=OFF \
     -DENABLE_PIC=FALSE \
     -DBUILD_AST_HARNESS=ON \

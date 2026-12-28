@@ -84,7 +84,7 @@ expression. `stat -c` supports the common GNU conversions (`%n %N %s %a %A %F %u
 ## Choosing
 
 ```sh
-cfg -DENABLE_ALL_BUILTINS=ON              # everything
+cfg -DBUILTINS=all                        # everything
 cfg -DBUILTIN_CAT=ON -DBUILTIN_MKDIR=ON   # just these two on top of the default set
 cfg -DBUILTIN_HISTORY=OFF                 # and this one off
 ```
@@ -95,6 +95,24 @@ out is linked in.
 
 With autotools, the same choice is
 `./configure --enable-builtins="cat mkdir rm"`.
+
+### Sets
+
+`-DBUILTINS=...` picks whole sets, separated by `;`, `,` or blanks:
+
+```sh
+cfg -DBUILTINS=harness
+cfg -DBUILTINS="posix textutils"
+```
+
+| word | effect |
+|---|---|
+| none | the default set |
+| `minimal`, `posix` | replaces the default set ([Base sets](#base-sets)) |
+| `coreutils textutils procps harness compress archiver` | adds that group ([Group templates](#group-templates)) |
+| `all` | every builtin |
+
+It stays in the cache until you set it again (`-DBUILTINS=` empties it). `BUILTIN_<NAME>` wins over it.
 
 ### Lists
 
@@ -118,36 +136,36 @@ A name in both is off. `compress` means the group (`compress uncompress`).
 
 These replace the default set, CMake only:
 
-| Switch | builtins |
+| `BUILTINS` | builtins |
 |---|---|
-| `ENABLE_POSIX_BUILTINS` | what the POSIX Shell Command Language calls built-in: `. : alias bg break cd command continue eval exec exit export false fc fg getopts hash jobs kill pwd read readonly return set shift times trap true type ulimit umask unalias unset wait` (and `source`) |
-| `ENABLE_MINIMAL_BUILTINS` | the same without `false kill pwd true`, which are also programs in `/bin` |
+| `posix` | what the POSIX Shell Command Language calls built-in: `. : alias bg break cd command continue eval exec exit export false fc fg getopts hash jobs kill pwd read readonly return set shift times trap true type ulimit umask unalias unset wait` (and `source`) |
+| `minimal` | the same without `false kill pwd true`, which are also programs in `/bin` |
 
 - `echo`, `printf`, `test` and `[` are utilities, not shell builtins, so neither set has them. Without them a
   script runs the `/bin` program; add one with `-DBUILTIN_ECHO=ON`.
 - `newgrp` is not implemented. `:` is built in every configuration.
-- Group switches and `BUILTIN_<NAME>` add to a base set; `ENABLE_ALL_BUILTINS` overrides it, and
-  `ENABLE_MINIMAL_BUILTINS` overrides `ENABLE_POSIX_BUILTINS`. Debug builds still have `dump`.
+- Groups and `BUILTIN_<NAME>` add to a base set; `all` overrides it, and `minimal` overrides
+  `posix`. Debug builds still have `dump`.
 - Either of the two also leaves the non-POSIX `${v:off:len}` and `${v/pat/rep}` out of the shell language.
 
 ### Group templates
 
 Package-shaped sets of the extra builtins (`cmake/BuiltinGroups.cmake`, mirrored in `configure.ac`):
 
-| CMake switch | configure switch | builtins |
+| `BUILTINS` | configure switch | builtins |
 |---|---|---|
-| `ENABLE_COREUTILS_BUILTINS` | `--enable-coreutils-builtins` | `basename cat chgrp chmod chown cp cut date dirname env find head hostname id link ln ls mkdir mkfifo mktemp mv nl paste readlink realpath rm rmdir seq sleep sort split stat tail tee timeout touch tr uname uniq unlink wc which xargs` |
-| `ENABLE_TEXTUTILS_BUILTINS` | `--enable-textutils-builtins` | `awk grep sed` |
-| `ENABLE_PROCPS_BUILTINS` | `--enable-procps-builtins` | `free pgrep pkill ps skill snice uptime vmstat` |
-| `ENABLE_HARNESS_BUILTINS` | `--enable-harness-builtins` | the three groups above |
-| `ENABLE_COMPRESS_BUILTINS` | `--enable-compress-builtins` | the `compress` and `uncompress` switches (gzip, bzip2, xz, zstd, ... front ends) |
-| `ENABLE_ARCHIVER_BUILTINS` | `--enable-archiver-builtins` | `tar` |
-| `ENABLE_ALL_BUILTINS` | `--enable-all-builtins` | every builtin |
+| `coreutils` | `--enable-coreutils-builtins` | `basename cat chgrp chmod chown cp cut date dirname env find head hostname id link ln ls mkdir mkfifo mktemp mv nl paste readlink realpath rm rmdir seq sleep sort split stat tail tee timeout touch tr uname uniq unlink wc which xargs` |
+| `textutils` | `--enable-textutils-builtins` | `awk grep sed` |
+| `procps` | `--enable-procps-builtins` | `free pgrep pkill ps skill snice uptime vmstat` |
+| `harness` | `--enable-harness-builtins` | the three groups above |
+| `compress` | `--enable-compress-builtins` | the `compress` and `uncompress` switches (gzip, bzip2, xz, zstd, ... front ends) |
+| `archiver` | `--enable-archiver-builtins` | `tar` |
+| `all` | `--enable-all-builtins` | every builtin |
 
 - Every group is off by default and adds to the minimal and default tiers; groups add to each other.
 - `harness` leaves out compression, archiver and the loose extras (`digest dirs pushd popd dump fetch`);
   compression and archiver are independent switches, not part of it.
-- `ENABLE_ALL_BUILTINS` wins over the group switches (CMake warns if both are given); an explicit
+- `all` wins over the groups (CMake warns if both are given); an explicit
   `-DBUILTIN_<NAME>=ON|OFF` wins over a group.
 - A source shared by several switches (`builtin_chown.c`, `builtin_rm.c`, `builtin_compress.c`,
   `id_name.c`, `text/dfa`, `text/awk`, `text/sed`) is compiled once, whichever switch asks for it.
@@ -181,7 +199,7 @@ A codec that is switched off is not built and its names are not in the table,
 which is what makes a small WebAssembly build possible (see [WebAssembly](wasm.md)):
 
 ```sh
-cfg -DENABLE_ALL_BUILTINS=ON -DLIBARCHIVE_ZSTD=OFF -DLIBARCHIVE_LZ4=OFF -DLIBARCHIVE_LZO=OFF
+cfg -DBUILTINS=all -DLIBARCHIVE_ZSTD=OFF -DLIBARCHIVE_LZ4=OFF -DLIBARCHIVE_LZO=OFF
 ```
 
 ## Regex backend: `text/dfa` or `regex.h`
@@ -212,7 +230,7 @@ for the differential test between the two.
 ## What a builtin costs
 
 Not much. A default dynamic build is 197 KB stripped (186 KB of text);
-the same build with `-DENABLE_ALL_BUILTINS=ON` is 392 KB (369 KB of
+the same build with `-DBUILTINS=all` is 392 KB (369 KB of
 text), about 195 KB for the whole extra set; `compress`/`uncompress` link
 libarchive. Static against glibc the default build is 1.2 MB, and with every
 builtin and the bundled libarchive (all codecs) 2.8 MB.

@@ -4034,7 +4034,7 @@ assert_equal "" "$X194B" "a trap set inside \$(...) must not stay installed in t
 ## already-built shish, so it cannot observe which builtins a different
 ## configure run would enable. Verified by configuring instead --
 ## -DCMAKE_BUILD_TYPE=Debug, -DBUILD_DEBUG=ON, -DENABLE_DUMP=ON and
-## -DENABLE_ALL_BUILTINS=ON each now produce "#define BUILTIN_DUMP 1"
+## -DBUILTINS=all each now produce "#define BUILTIN_DUMP 1"
 ## in <builddir>/src/builtin_config.h (all four produced 0 before), the
 ## default build is byte-identical, and "dump -t" prints the fd table
 ## in a build configured with -DDEBUG_FDTABLE=ON.
@@ -7505,7 +7505,7 @@ rm -rf "$_t"
 ## by building with cfg-mingw64, so there is nothing to assert here
 
 ## ":" without BUILTIN_TRUE, and libm without awk/expr: configure-time fixes, checked by building with
-## -DENABLE_MINIMAL_BUILTINS=ON (the switch itself is tested in tests/cmake-builtins.sh)
+## -DBUILTINS=minimal (the switch itself is tested in tests/cmake-builtins.sh)
 
 ## a fifo operand is opened once: a second open() loses what the writer sent to the first
 FF=${TMPDIR:-/tmp}/fixed-fifo.$$

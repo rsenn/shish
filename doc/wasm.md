@@ -18,7 +18,7 @@ cmake --build build/emscripten -j
 ```
 
 That produces `build/emscripten/shish.js` and `shish.wasm`. Add
-`-DENABLE_ALL_BUILTINS=ON` (see [Builtins](builtins.md)) to also get
+`-DBUILTINS=all` (see [Builtins](builtins.md)) to also get
 `cat`/`mkdir`/`grep`/`sed`/etc. as in-process builtins instead of just the
 minimal/default set — this is what the [playground](../play.html) itself
 is built with (`build/emscripten-all/`: 184 KB core + 63 KB of extra
@@ -212,7 +212,7 @@ wasmer run build/wasix/shish.wasm -- -c 'echo hi | cat; (echo sub) & wait'
   build static-only, gives libarchive its own configure branch (`-sRUN_WASM_OPT=no`, because the link-only
   probes declare a made-up prototype and `wasm-opt --asyncify` rejects that module) and force-includes
   `src/wasix/wasix_compat.h` (`setpriority`, `fchdir`, `mknod`; `utmp.h` for `uptime`) that wasix-libc lacks.
-- `compress`, `uncompress` and `digest` stay `AUTO` (off) under `-DENABLE_ALL_BUILTINS=ON`; `cfg-wasix`
+- `compress`, `uncompress` and `digest` stay `AUTO` (off) under `-DBUILTINS=all`; `cfg-wasix`
   turns them on with `-DBUILTIN_COMPRESS=ON -DBUILTIN_UNCOMPRESS=ON -DBUILTIN_DIGEST=ON` (`gzip`, `xz`,
   `md5sum`, ... are their command names).
 - Run through `wasmer` 7.5.0: pipelines, subshells, `&`/`wait` (child pid 2), `sha256sum`, `xz` and `gzip`

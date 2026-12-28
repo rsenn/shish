@@ -10,7 +10,7 @@ shish collapses that to one file.
 ## A shell layer that is one file
 
 ```sh
-CC=musl-gcc cmake -S . -B build/x86_64-linux-musl -DENABLE_SHARED=OFF -DLINK_STATIC=ON -DENABLE_ALL_BUILTINS=ON
+CC=musl-gcc cmake -S . -B build/x86_64-linux-musl -DENABLE_SHARED=OFF -DLINK_STATIC=ON -DBUILTINS=all
 cmake --build build/x86_64-linux-musl -j
 strip build/x86_64-linux-musl/shish
 ```

@@ -1,6 +1,6 @@
 # configures digest builtin (md5sum, sha1sum, ...): 
 # wraps th-blitz/Hash-Algorithms, cloned into third_party/ on first configure. 
-# Included when BUILTIN_DIGEST is ON (-DBUILTIN_DIGEST=ON, or -DENABLE_ALL_BUILTINS=ON).
+# Included when BUILTIN_DIGEST is ON (-DBUILTIN_DIGEST=ON, or -DBUILTINS=all).
 #
 # configure_digest_builtin
 #

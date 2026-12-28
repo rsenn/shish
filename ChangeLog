@@ -1,4 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * cmake: -DBUILTINS="posix textutils" replaces the ENABLE_*_BUILTINS switches.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * CMakeLists.txt: a POSIX-only build (ENABLE_POSIX_BUILTINS, ENABLE_MINIMAL_BUILTINS) has no ${v:off:len} and ${v/pat/rep}.
    * src/expand/expand_param_replace.c: renamed from expand_subst.c, the function too.
 

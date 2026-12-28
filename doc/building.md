@@ -143,7 +143,7 @@ CMake's defaults apply to CMake only: with `./configure` everything below is off
 | `BUILD_SHPARSE` | `--enable-shparse` |
 | `USE_EFENCE` | `--with-efence` |
 | `LIBARCHIVE_GZIP`, `_BZIP2`, `_LZ4`, `_LZMA`, `_ZSTD`, `_LZO` | `--without-zlib`, `-bzip2`, `-lz4`, `-lzma`, `-zstd`, `-lzo2` |
-| `ENABLE_POSIX_BUILTINS`, `ENABLE_MINIMAL_BUILTINS` | `--enable-posix-builtins`, `--enable-minimal-builtins` |
+| `BUILTINS=posix`, `BUILTINS=minimal` | `--enable-posix-builtins`, `--enable-minimal-builtins` |
 | `BUILTIN_<NAME>=ON` / `OFF` | `--enable-builtins=LIST` / `--with-disabled-builtins=LIST` |
 
 No autotools counterpart: the WebAssembly targets (`WASI_TTY`, `BUILD_SHUTIL_WASM`, `BUILD_HARNESS_REACTOR`), the test

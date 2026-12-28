@@ -1,12 +1,12 @@
-# Builtin group templates: ENABLE_<GROUP>_BUILTINS switches the x-tier builtins of a package on
+# Builtin group templates: -DBUILTINS=<group> switches the x-tier builtins of a package on
 # in one go (cmake/Builtins.cmake). Groups are additive with the minimal+default baseline and with
-# each other; -DBUILTIN_<NAME>=ON|OFF still wins over a group. ENABLE_ALL_BUILTINS wins over all groups.
+# each other; -DBUILTIN_<NAME>=ON|OFF still wins over a group. "all" wins over all groups.
 #
 #   COREUTILS    GNU coreutils programs, plus the find/xargs/which/hostname helpers and filters
 #   TEXTUTILS    awk grep sed
 #   PROCPS       procps-ng tools and skill/snice
 #   HARNESS      COREUTILS + TEXTUTILS + PROCPS + digest (a test-harness toolbox)
-#   COMPRESS     compress uncompress (digest is a checksum, not a compressor: HARNESS / ENABLE_ALL_BUILTINS)
+#   COMPRESS     compress uncompress (digest is a checksum, not a compressor: HARNESS / all)
 #   ARCHIVER     tar
 #
 # Shared sources (chgrp/chown, mkdir -> chmod, mv -> rm, skill/snice, stat/ps -> id_name, text/dfa,

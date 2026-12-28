@@ -262,7 +262,7 @@ m4_define([ALL_BUILTINS_NO_DIGEST],
 if test -z "${enabled_builtins}"; then
   enabled_builtins="m4_defn([DEFAULT_BUILTINS])"
 fi
-dnl base sets replace the default tiers, like ENABLE_POSIX_BUILTINS / ENABLE_MINIMAL_BUILTINS in CMake
+dnl base sets replace the default tiers, like BUILTINS=posix / minimal in CMake
 dnl (same lists as cmake/BuiltinGroups.cmake, tests/builtin-map.sh compares them)
 m4_define([BASE_POSIX], [alias break cd command continue eval exec exit export false fc getopts hash jobs kill pwd read readonly return set shift source times trap true type ulimit umask unset wait])
 m4_define([BASE_MINIMAL], [alias break cd command continue eval exec exit export fc getopts hash jobs read readonly return set shift source times trap type ulimit umask unset wait])

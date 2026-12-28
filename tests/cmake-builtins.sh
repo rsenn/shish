@@ -2,7 +2,7 @@ DIR=$(dirname "${0}")
 . "$DIR/common.sh"
 
 ## Which builtins the CMake build enables (cmake/Builtins.cmake): the
-## switches -DBUILTIN_<NAME>=ON|OFF and -DENABLE_ALL_BUILTINS=ON must be
+## switches -DBUILTIN_<NAME>=ON|OFF and -DBUILTINS=all must be
 ## permanent, i.e. survive a later configure of the same build directory
 ## (cmake starts one by itself whenever a CMake file changes).
 ## Configures a tiny project that includes the real Builtins.cmake and
@@ -40,20 +40,20 @@ state() {
 }
 
 ## everything, and it stays that way
-configure all -DENABLE_ALL_BUILTINS=ON
+configure all -DBUILTINS=all
 assert_equal "1 1 1" "$(state all CAT) $(state all RM) $(state all UNAME)" \
-  "-DENABLE_ALL_BUILTINS=ON enables the extra builtins"
+  "-DBUILTINS=all enables the extra builtins"
 configure all
 assert_equal "1 1 1" "$(state all CAT) $(state all RM) $(state all UNAME)" \
-  "a later configure without the flag keeps ENABLE_ALL_BUILTINS"
-configure all -DENABLE_ALL_BUILTINS=OFF
+  "a later configure without the flag keeps BUILTINS=all"
+configure all -DBUILTINS=
 assert_equal "0 0 0" "$(state all CAT) $(state all RM) $(state all UNAME)" \
-  "-DENABLE_ALL_BUILTINS=OFF turns it off again"
+  "-DBUILTINS= turns it off again"
 
-## an explicit BUILTIN_<NAME> wins over ENABLE_ALL_BUILTINS, and stays
-configure mix -DENABLE_ALL_BUILTINS=ON -DBUILTIN_CAT=OFF
+## an explicit BUILTIN_<NAME> wins over BUILTINS=all, and stays
+configure mix -DBUILTINS=all -DBUILTIN_CAT=OFF
 assert_equal "0 1" "$(state mix CAT) $(state mix LS)" \
-  "-DBUILTIN_CAT=OFF beats -DENABLE_ALL_BUILTINS=ON"
+  "-DBUILTIN_CAT=OFF beats -DBUILTINS=all"
 configure mix
 assert_equal "0 1" "$(state mix CAT) $(state mix LS)" \
   "both choices survive a later configure"
@@ -73,8 +73,8 @@ assert_equal "0" "$(state one LS)" "-DBUILTIN_LS=OFF turns it off again"
 configure def
 assert_equal "1 0" "$(state def PRINTF) $(state def CAT)" \
   "with no flags: the default builtins, not the extra ones"
-configure def -DENABLE_ALL_BUILTINS=ON
-configure def -DENABLE_ALL_BUILTINS=OFF
+configure def -DBUILTINS=all
+configure def -DBUILTINS=
 assert_equal "0" "$(state def CAT)" \
   "extras are off again after ALL was switched on and off"
 
@@ -86,31 +86,33 @@ assert_equal "0" "$(state legacy CAT)" \
   "a BUILTIN_<NAME> cached by the old scheme is dropped once"
 
 ## group templates (cmake/BuiltinGroups.cmake): additive, ALL wins, harness = three groups
-configure grp -DENABLE_TEXTUTILS_BUILTINS=ON
+configure grp -DBUILTINS=textutils
 assert_equal "1 1 0 0" "$(state grp SED) $(state grp AWK) $(state grp CAT) $(state grp PS)" \
-  "-DENABLE_TEXTUTILS_BUILTINS=ON enables awk/grep/sed and nothing else"
-configure grp -DENABLE_PROCPS_BUILTINS=ON
+  "-DBUILTINS=textutils enables awk/grep/sed and nothing else"
+configure grp -DBUILTINS='textutils;procps'
 assert_equal "1 1 1" "$(state grp SED) $(state grp PS) $(state grp SKILL)" \
-  "group switches are additive and permanent"
-configure har -DENABLE_HARNESS_BUILTINS=ON
+  "groups are additive"
+configure grp
+assert_equal "1 1" "$(state grp SED) $(state grp PS)" "BUILTINS survives a later configure"
+configure har -DBUILTINS=harness
 assert_equal "1 1 1 0 0 1 0 0" "$(state har CAT) $(state har SED) $(state har PS) $(state har TAR) $(state har COMPRESS) $(state har DIGEST) $(state har PUSHD) $(state har FETCH)" \
-  "-DENABLE_HARNESS_BUILTINS=ON is coreutils+textutils+procps+digest and leaves out tar, compress, pushd, fetch"
-configure cmp -DENABLE_COMPRESS_BUILTINS=ON -DENABLE_ARCHIVER_BUILTINS=ON
+  "-DBUILTINS=harness is coreutils+textutils+procps+digest and leaves out tar, compress, pushd, fetch"
+configure cmp -DBUILTINS='compress archiver'
 assert_equal "1 1 1 0" "$(state cmp COMPRESS) $(state cmp UNCOMPRESS) $(state cmp TAR) $(state cmp CAT)" \
   "compression and archiver are independent of harness"
-configure grpall -DENABLE_ALL_BUILTINS=ON -DENABLE_TEXTUTILS_BUILTINS=ON
-assert_equal "1 1" "$(state grpall DIGEST) $(state grpall CAT)" "ENABLE_ALL_BUILTINS wins over a group switch"
-configure grpoff -DENABLE_COREUTILS_BUILTINS=ON -DBUILTIN_CAT=OFF
+configure grpall -DBUILTINS=all,textutils
+assert_equal "1 1" "$(state grpall DIGEST) $(state grpall CAT)" ""all" wins over a group"
+configure grpoff -DBUILTINS=coreutils -DBUILTIN_CAT=OFF
 assert_equal "0 1" "$(state grpoff CAT) $(state grpoff LS)" "-DBUILTIN_CAT=OFF beats a group switch"
 
 ## base sets replace the default tiers
-configure px -DENABLE_POSIX_BUILTINS=ON
+configure px -DBUILTINS=posix
 assert_equal "1 1 1 0 0 0" "$(state px CD) $(state px KILL) $(state px TRUE) $(state px ECHO) $(state px PRINTF) $(state px HISTORY)" \
-  "-DENABLE_POSIX_BUILTINS=ON enables the POSIX shell builtins only"
-configure mi -DENABLE_MINIMAL_BUILTINS=ON
+  "-DBUILTINS=posix enables the POSIX shell builtins only"
+configure mi -DBUILTINS=minimal
 assert_equal "1 0 0 0 0" "$(state mi CD) $(state mi KILL) $(state mi PWD) $(state mi TRUE) $(state mi ECHO)" \
-  "-DENABLE_MINIMAL_BUILTINS=ON leaves out the builtins that are a program in /bin"
-configure mi -DBUILTIN_ECHO=ON -DENABLE_TEXTUTILS_BUILTINS=ON
+  "-DBUILTINS=minimal leaves out the builtins that are a program in /bin"
+configure mi -DBUILTIN_ECHO=ON -DBUILTINS=minimal,textutils
 assert_equal "1 1 0" "$(state mi ECHO) $(state mi SED) $(state mi KILL)" \
   "BUILTIN_<NAME> and groups add to a base set"
 
@@ -132,6 +134,13 @@ assert_equal "0 1 1 0 0" "$(state pm CAT) $(state pm SED) $(state pm CD) $(state
   "+group enables and -name or -group disables, left to right"
 configure pm -DENABLE_BUILTINS=-textutils,+awk
 assert_equal "1 0" "$(state pm AWK) $(state pm SED)" "a later entry wins"
+
+## a word that names no set is an error, an old switch is warned about and dropped
+configure badset -DBUILTINS=nosuch
+assert_equal 1 "$(grep -c 'is not a builtin set' badset.log)" "an unknown BUILTINS word is an error"
+configure old -DENABLE_TEXTUTILS_BUILTINS:BOOL=ON
+assert_equal "0 1 0" "$(state old SED) $(grep -c 'is gone and ignored' old.log) $(grep -c '^ENABLE_TEXTUTILS_BUILTINS:' old/CMakeCache.txt)" \
+  "a cached ENABLE_<SET>_BUILTINS warns once and leaves the cache"
 
 cd / && rm -rf "$TESTDIR"
 
