@@ -6253,8 +6253,11 @@ PX=$("$SHISH_SELF" -c 'set -- a b c; echo ${#@} ${#*}; set --; echo "${@:-none}"
 assert_equal "3 3|none none n xx" "$(echo "$PX" | tr '\n' '|' | sed 's/|$//')" "\${#@} is the parameter count and \${@:-word} uses the word when there are no parameters"
 
 # ${v:offset[:length]} without a length, with a negative offset or length, and over $@ / $*
-PX=$("$SHISH_SELF" -c 'x=abcdef; echo "${x:2}|${x: -2}|${x:1:-1}|${x:(-3):2}"; set -- a b c; echo "${@:2}|${*:1:2}|${@: -1}"')
-assert_equal "cdef|ef|bcde|de/b c|a b|c" "$(echo "$PX" | tr '\n' '/' | sed 's|/$||')" "substring expansion handles missing length, negative offset/length and positional parameters"
+# skipped when built with ENABLE_PARAM_RANGE=OFF
+if (eval 'v=a; : ${v:0:1}') 2>/dev/null; then
+  PX=$("$SHISH_SELF" -c 'x=abcdef; echo "${x:2}|${x: -2}|${x:1:-1}|${x:(-3):2}"; set -- a b c; echo "${@:2}|${*:1:2}|${@: -1}"')
+  assert_equal "cdef|ef|bcde|de/b c|a b|c" "$(echo "$PX" | tr '\n' '/' | sed 's|/$||')" "substring expansion handles missing length, negative offset/length and positional parameters"
+fi
 
 # find: -maxdepth, -iname, && short-circuits actions, an unknown predicate is an error (not a hang)
 FD=$(mktemp -d); mkdir "$FD/sub"; : > "$FD/A.txt"; : > "$FD/sub/b.txt"
@@ -7847,7 +7850,10 @@ assert_equal "abc ab 3 0" "$(x=abc; set --; echo ${x:-d} ${x%c} ${#x} ${#})" "th
 
 ## fixes/563: ${v/pat/rep} and friends replace instead of being rejected
 ## (the full matrix is tests/param-replace.sh).
-assert_equal "a-c a-c-" "$(x=abc; y=abcb; echo ${x/b/-} ${y//b/-})" "\${v/p/r} and \${v//p/r}"
+# skipped when built with ENABLE_PARAM_REPLACE=OFF
+if (eval 'v=a; : ${v/a/b}') 2>/dev/null; then
+  eval 'assert_equal "a-c a-c-" "$(x=abc; y=abcb; echo ${x/b/-} ${y//b/-})" "\${v/p/r} and \${v//p/r}"'
+fi
 
 ## fixes/564: cosmocc has no mkfifo() (lib/unix.h). No assertion: it only
 ## differs in that build, check with cfg-cosmo and "mkfifo f && test -p f".

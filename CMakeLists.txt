@@ -91,10 +91,7 @@ include(cmake/Builtins.cmake)
 
 configure_shish_builtins()
 
-# a POSIX-only shell has no ${v:off:len} and no ${v/pat/rep}
-if(BUILTINS_BASE)
-  add_definitions(-DWITH_PARAM_RANGE=0 -DWITH_PARAM_REPLACE=0)
-endif()
+option_param_expansions()
 
 include(cmake/Digest.cmake)
 

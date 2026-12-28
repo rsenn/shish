@@ -146,7 +146,8 @@ These replace the default set, CMake only:
 - `newgrp` is not implemented. `:` is built in every configuration.
 - Groups and `BUILTIN_<NAME>` add to a base set; `all` overrides it, and `minimal` overrides
   `posix`. Debug builds still have `dump`.
-- Either of the two also leaves the non-POSIX `${v:off:len}` and `${v/pat/rep}` out of the shell language.
+- Either of the two also leaves the non-POSIX `${v:off:len}` and `${v/pat/rep}` out of the shell language, unless
+  `ENABLE_PARAM_RANGE` or `ENABLE_PARAM_REPLACE` is `ON` (see [Building](building.md)).
 
 ### Group templates
 

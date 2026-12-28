@@ -137,3 +137,31 @@ macro(option_posix_2024)
     add_definitions(-DWITH_POSIX_2024=0)
   endif()
 endmacro()
+
+#
+# option_param_expansions
+#
+# The non-POSIX ${v:off:len} and ${v/pat/rep}. AUTO: off with BUILTINS=posix or minimal, so it has
+# to come after configure_shish_builtins().
+#
+macro(option_param_expansions)
+  set(ENABLE_PARAM_RANGE "AUTO" CACHE STRING "\${v:off:len}: ON, OFF or AUTO (off for a POSIX-only shell)")
+  set(ENABLE_PARAM_REPLACE "AUTO" CACHE STRING "\${v/pat/rep}: ON, OFF or AUTO (off for a POSIX-only shell)")
+
+  foreach(NAME IN ITEMS RANGE REPLACE)
+    set_property(CACHE ENABLE_PARAM_${NAME} PROPERTY STRINGS AUTO ON OFF)
+
+    set(USE_PARAM_${NAME} ${ENABLE_PARAM_${NAME}})
+    if("${ENABLE_PARAM_${NAME}}" STREQUAL "AUTO")
+      if(BUILTINS_BASE)
+        set(USE_PARAM_${NAME} OFF)
+      else()
+        set(USE_PARAM_${NAME} ON)
+      endif()
+    endif()
+
+    if(NOT USE_PARAM_${NAME})
+      add_definitions(-DWITH_PARAM_${NAME}=0)
+    endif()
+  endforeach()
+endmacro()

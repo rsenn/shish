@@ -3,6 +3,11 @@
 
 . "$(dirname "$0")/common.sh"
 
+# built with ENABLE_PARAM_REPLACE=OFF; shish parses command by command, so nothing below is read
+if ! (eval 'v=a; : ${v/a/b}') 2>/dev/null; then
+  summary
+fi
+
 x='hello world foo'
 p=a/b/c
 s='a*b?c[d]'

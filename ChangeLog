@@ -1,4 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * cmake: ENABLE_PARAM_RANGE and ENABLE_PARAM_REPLACE (AUTO|ON|OFF) switch ${v:off:len} and ${v/pat/rep}.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * src/builtin/core/builtin_chmod.c: BUILTIN_MKFIFO without chmod and mkdir links.
 
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
