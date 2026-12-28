@@ -35,11 +35,22 @@ redir_parse(struct parser* p, int rf, int fd) {
     switch(c) {
       /* << is here-doc (3.7.4) */
       case '<':
-        rf |= R_HERE;
         stralloc_catb(&p->sa, &c, 1);
 
         if(source_next(&c) <= 0)
           return T_EOF;
+
+#if PARSE_EXTENDED
+        /* <<< is a here-string */
+        if(c == '<' && parse_extended) {
+          rf |= R_HERESTR;
+          stralloc_catc(&p->sa, c);
+          source_skip();
+          break;
+        }
+#endif
+
+        rf |= R_HERE;
 
         /* <<- means strip leading tabs and trailing whitespace */
         if(c == '-') {

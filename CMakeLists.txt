@@ -321,9 +321,11 @@ if(BUILD_SHPARSE)
   set_add(ALL_SOURCES ${SHPARSE_SOURCES})
 
   add_executable(shparse ${SHPARSE_SOURCES})
+  # its own PARSE_EXTENDED objects of these two, taken instead of libshell's
+  target_sources(shparse PRIVATE src/parse/parse_unquoted.c src/redir/redir_parse.c)
   target_link_libraries(shparse PRIVATE libshell ${LIBOWFAT_LIBRARY} ${MATH_LIBRARY} ${ELECTRICFENCE_LIBRARY})
 
-  target_compile_definitions(shparse PUBLIC SHPARSE=1)
+  target_compile_definitions(shparse PUBLIC SHPARSE=1 PARSE_EXTENDED=1)
 
   strip_minsize(shparse)
   install(TARGETS shparse DESTINATION bin)
@@ -445,6 +447,11 @@ if(NOT (BUILD_BINARY_AST AND BUILD_SHPARSE AND BUILD_SHFORMAT))
   list(FILTER TESTS EXCLUDE REGEX "binary-ast\\.sh")
 endif()
 
+# needs shparse
+if(NOT BUILD_SHPARSE)
+  list(FILTER TESTS EXCLUDE REGEX "shparse-ext\\.sh")
+endif()
+
 relative_paths(TESTS "${CMAKE_CURRENT_SOURCE_DIR}" ${TESTS})
 
 option(DO_TESTS "Perform tests" ON)
@@ -472,6 +479,11 @@ if(DO_TESTS)
   if(BUILD_BINARY_AST AND BUILD_SHPARSE AND BUILD_SHFORMAT)
     set_tests_properties(binary-ast.sh PROPERTIES ENVIRONMENT
       "SHISH_BIN=${SHISH_PATH};SHPARSE_BIN=$<TARGET_FILE:shparse>;SHFORMAT_BIN=$<TARGET_FILE:shformat>")
+  endif()
+
+  if(BUILD_SHPARSE)
+    set_tests_properties(shparse-ext.sh PROPERTIES ENVIRONMENT
+      "SHISH_BIN=${SHISH_PATH};SHPARSE_BIN=$<TARGET_FILE:shparse>")
   endif()
 
   file(GLOB LIB_TESTS tests/lib/*.c)

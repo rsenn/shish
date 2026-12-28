@@ -32,6 +32,9 @@
 
 #define R_NOW 0x100 /* immediately open */
 
+/* here-string "<<<word", parse_extended only */
+#define R_HERESTR 0x200
+
 extern struct nredir* redir_list;
 extern char redir_tempname[];
 

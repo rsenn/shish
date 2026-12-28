@@ -1,4 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * src/shparse.c, src/parse/parse_unquoted.c, src/redir/redir_parse.c: shparse parses <<<word, <(list) and >(list) into the JSON AST, behind PARSE_EXTENDED; shish does not.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * src/builtin/core/builtin_split.c: split -d (--numeric-suffixes).
    * src/builtin/extra/builtin_ps.c: ps --sort=[+|-]key[,...]; the command name no longer picks up stale bytes after /proc/PID/stat.
 

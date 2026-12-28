@@ -140,6 +140,21 @@ parse_unquoted(struct parser* p) {
 
       continue;
     }
+#if PARSE_EXTENDED
+    /* "<(list)" and ">(list)" are part of the word, not redirections */
+    else if(parse_extended && (c == '<' || c == '>') && !(p->flags & (P_DQSUBST | P_HERE)) && source_peeknc(1) == '(') {
+      unsigned psub = c == '<' ? S_PSIN : S_PSOUT;
+
+      parse_string(p, flags);
+      parse_skip(p);
+
+      if(parse_bquoted(p))
+        break;
+
+      p->node->nargcmd.flag |= psub;
+      continue;
+    }
+#endif
     /* check for redirections */
     else if((p->flags & P_NOREDIR) == 0 && (c == '<' || c == '>')) {
       int fd = (c == '<' ? 0 : 1);

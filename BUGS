@@ -76,3 +76,10 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 
 - fc-editor-with-arguments: `fc -e "cat -n" -1` says "cat -n: command not found", so vi mode "v" fails
   with EDITOR="vim -u NONE" (bash runs the editor string through the shell).
+
+- shast-prints-parse-extensions-wrong: tools/shast.js knows none of what shparse's JSON has for
+  <<<word, <(list) and >(list): `shparse -c 'cat <<<x; cat <(y)' | node tools/shast.js -` prints
+  "cat <x; cat $(y)".
+
+- autotools-shparse-no-extensions: only the CMake build defines PARSE_EXTENDED, so an
+  --enable-shparse autotools build rejects `shparse -c 'cat <<<x'`.

@@ -73,7 +73,10 @@ ast_usage(buffer* out) {
               "    -b                  keys without quotes\n"
               "    -s                  strings in single quotes\n"
               "    -x                  numbers in hexadecimal\n"
-              "    --help              show this text (anywhere before \"--\")\n");
+              "    --help              show this text (anywhere before \"--\")\n"
+              "\n"
+              "  Script to JSON also accepts <<<word (redirect flag 0x200), <(list) and\n"
+              "  >(list) (command_substitution flags 0x200000, 0x400000).\n");
   buffer_flush(out);
 }
 
@@ -87,6 +90,9 @@ const char* in_file = 0;
 stralloc out_file;
 
 int  sh_interactive = 0;
+#if PARSE_EXTENDED
+int parse_extended;
+#endif
 
 /* -C: the comments, placed into the command lists as the parser finishes them */
 static struct tree_comments comments;
@@ -412,6 +418,11 @@ main(int argc, char** argv, char** envp) {
     ast_usage(fd_err->w);
     return 1;
   }
+
+#if PARSE_EXTENDED
+  /* a binary AST is for running and reprinting, which know no extensions */
+  parse_extended = !save;
+#endif
 
   for(i = 0; i < indent_width; i++)
     stralloc_catc(&separator, ' ');

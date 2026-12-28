@@ -55,6 +55,9 @@ enum subst_type {
   /* an empty chunk that was written ("" after the empty chunk a closing quote already leaves behind):
      "$@" is no field without positional parameters, "$@""" is one empty field */
   S_QUOTEDEMPTY = 0x100000,
+  /* process substitution "<(...)" and ">(...)", parse_extended only */
+  S_PSIN = 0x200000,
+  S_PSOUT = 0x400000,
 };
 
 /* expansion modes: X_* bits, see wordlist.h */

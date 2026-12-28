@@ -281,6 +281,13 @@ extern struct token parse_tokens[];
  * carries no link-time dependency on the terminal/prompt subsystem. */
 extern void (*parse_prompt_hook)(void);
 
+/* also parse "<<<word", "<(list)" and ">(list)", which nothing executes.
+ * PARSE_EXTENDED is defined for shparse only, which sets the variable
+ * when it prints JSON */
+#if PARSE_EXTENDED
+extern int parse_extended;
+#endif
+
 /* called with every comment the lexer skips: its position and text, "#" to the
  * end of the line(s). Set by shparse -C, 0 otherwise */
 extern void (*parse_comment_hook)(const struct location*, const char*, size_t);
