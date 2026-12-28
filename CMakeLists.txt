@@ -322,8 +322,8 @@ if(BUILD_SHPARSE)
   set_add(ALL_SOURCES ${SHPARSE_SOURCES})
 
   add_executable(shparse ${SHPARSE_SOURCES})
-  # its own PARSE_EXTENDED objects of these two, taken instead of libshell's
-  target_sources(shparse PRIVATE src/parse/parse_unquoted.c src/redir/redir_parse.c)
+  # its own PARSE_EXTENDED objects of these, taken instead of libshell's
+  target_sources(shparse PRIVATE src/parse/parse_command.c src/parse/parse_unquoted.c src/redir/redir_parse.c)
   target_link_libraries(shparse PRIVATE libshell ${LIBOWFAT_LIBRARY} ${MATH_LIBRARY} ${ELECTRICFENCE_LIBRARY})
 
   target_compile_definitions(shparse PUBLIC SHPARSE=1 PARSE_EXTENDED=1)

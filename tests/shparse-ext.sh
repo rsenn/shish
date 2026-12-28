@@ -22,6 +22,18 @@ assert_nomatch "$(parse 'cat <<E
 <(c) <<<x
 E')" '*command_substitution*' "in a here-document, it is plain text"
 
+# "function name [()] body" is a function definition like "name() body"
+for src in 'function f { a; }' 'function f() { a; }' 'function f () ( a )' 'function a-b:c
+{ x; } >o' 'x | function f { a; }'; do
+  assert_match "$(parse "$src")" '*"kind":"function_definition"*' "$src defines a function"
+done
+assert_equal "$(parse 'f() { a; }')" "$(parse 'function f { a; }')" "and the same tree as f()"
+for src in 'function() { a; }' 'function () { a; }' 'echo function f' '"function" f'; do
+  assert_nomatch "$(parse "$src")" '*"name":"f"*' "$src does not define f"
+done
+"$SH" -c 'function f { :; }' >/dev/null 2>&1
+assert_greater "$?" 0 "shish rejects function f"
+
 # "name+=word" is an assignment, where an assignment may stand
 assert_match "$(parse 'x+=b')" '*"vars":?{"kind":"word",*"stra":"x+=b"*' "name+=word is an assignment"
 assert_match "$(parse 'a=1 x+="$y z" cmd')" '*"vars":*"stra":"x+="*"name":"y"*"args":*"stra":"cmd"*' "+= with a word, before a command"

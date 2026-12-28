@@ -1,4 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * src/parse/parse_command.c, src/shparse.c: shparse also parses "function name [()] body".
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * tools/shast.js: a shell script is a valid input, parsed with shparse.
 
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>

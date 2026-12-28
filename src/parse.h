@@ -281,7 +281,8 @@ extern struct token parse_tokens[];
  * carries no link-time dependency on the terminal/prompt subsystem. */
 extern void (*parse_prompt_hook)(void);
 
-/* also parse "<<<word", "<(list)" and ">(list)", which nothing executes.
+/* also parse "<<<word", "<(list)", ">(list)" and "function name", which shish
+ * does not accept.
  * PARSE_EXTENDED is defined for shparse only, which sets the variable
  * when it prints JSON */
 #if PARSE_EXTENDED

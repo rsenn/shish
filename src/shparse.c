@@ -76,7 +76,8 @@ ast_usage(buffer* out) {
               "    --help              show this text (anywhere before \"--\")\n"
               "\n"
               "  Script to JSON also accepts <<<word (redirect flag 0x200), <(list) and\n"
-              "  >(list) (command_substitution flags 0x200000, 0x400000).\n");
+              "  >(list) (command_substitution flags 0x200000, 0x400000), and\n"
+              "  \"function name [()] body\" (a function like any other).\n");
   buffer_flush(out);
 }
 

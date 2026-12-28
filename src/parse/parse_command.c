@@ -3,7 +3,10 @@
 #include "../tree.h"
 #include "../source.h"
 #include "../fd.h"
+#include "../expand.h"
 #include "../sh.h"
+#include "../../lib/byte.h"
+#include "../../lib/str.h"
 
 /* parse a compound- or a simple-command
  * (pipeline and lists are done outside this)
@@ -40,8 +43,24 @@ parse_command(struct parser* p, int tempflags) {
       break;
 
     /* handle simple commands */
-    case T_NAME:
+    case T_NAME: {
+      int function = 0;
+
       parse_skipspace(p);
+
+#if PARSE_EXTENDED
+      /* "function name [()] body": the name takes the keyword's place */
+      if(parse_extended && p->tree && p->tree->id == N_ARGSTR && !(p->tree->nargstr.flag & (S_TABLE | S_ESCAPED)) &&
+         str_equal(p->tree->nargstr.stra.s, "function") && source_peek(&c) > 0 && byte_chr(";&|<>()\n", 8, c) == 8) {
+        if(!(parse_gettok(p, P_DEFAULT) & (T_NAME | T_WORD)) || !p->tree || p->tree->id != N_ARGSTR) {
+          parse_error(p, T_NAME);
+          return NULL;
+        }
+
+        function = 1;
+        parse_skipspace(p);
+      }
+#endif
 
       if(source_peek(&c) > 0 && c == '(') {
         char ch[2];
@@ -56,17 +75,21 @@ parse_command(struct parser* p, int tempflags) {
             parse_skip(p);
 
           parse_skip(p);
-          p->pushback++;
-          parse_gettok(p, P_DEFAULT);
-
-          {
-            union node* word = p->tree;
-
-            p->tree = p->node = NULL;
-            return parse_function(p, word);
-          }
+          function = 1;
         }
       }
+
+      if(function) {
+        union node* word;
+
+        p->pushback++;
+        parse_gettok(p, P_DEFAULT);
+        word = p->tree;
+        p->tree = p->node = NULL;
+        return parse_function(p, word);
+      }
+    }
+      /* fall through */
 
     case T_WORD:
     case T_REDIR:
