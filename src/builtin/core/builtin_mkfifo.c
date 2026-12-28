@@ -8,6 +8,7 @@
 #include "../../../lib/scan.h"
 #include "../../../lib/str.h"
 #include "../../../lib/windoze.h"
+#include "../../../lib/unix.h"
 #include <unistd.h>
 #include <sys/stat.h>
 #include <sys/types.h>

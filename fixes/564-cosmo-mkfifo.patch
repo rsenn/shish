@@ -1,0 +1,31 @@
+diff --git a/lib/unix.h b/lib/unix.h
+index 22ae4216..34ba43e1 100644
+--- a/lib/unix.h
++++ b/lib/unix.h
+@@ -9,6 +9,14 @@
+ #include <unistd.h>
+ #endif
+ 
++/* cosmocc has no mkfifo(), and its mknod() refuses a FIFO: take the syscall */
++#ifdef __COSMOPOLITAN__
++#include <fcntl.h>
++#include <sys/stat.h>
++int sys_mknodat(int dirfd, const char* path, unsigned mode, unsigned long dev);
++#define mkfifo(path, mode) sys_mknodat(AT_FDCWD, (path), S_IFIFO | (mode), 0)
++#endif
++
+ extern const short __spm[13];
+ 
+ char is_junction(const char* LinkPath);
+diff --git a/src/builtin/core/builtin_mkfifo.c b/src/builtin/core/builtin_mkfifo.c
+index 7ff96da2..d155576e 100644
+--- a/src/builtin/core/builtin_mkfifo.c
++++ b/src/builtin/core/builtin_mkfifo.c
+@@ -8,6 +8,7 @@
+ #include "../../../lib/scan.h"
+ #include "../../../lib/str.h"
+ #include "../../../lib/windoze.h"
++#include "../../../lib/unix.h"
+ #include <unistd.h>
+ #include <sys/stat.h>
+ #include <sys/types.h>

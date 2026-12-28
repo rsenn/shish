@@ -1,4 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * lib/unix.h, src/builtin/core/builtin_mkfifo.c: cosmocc builds again, FIFOs are made with sys_mknodat().
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * src/expand/expand_subst.c, src/parse, src/tree/tree_cat.c, tools: ${v/pat/rep}, ${v//pat/rep}, ${v/#pat/rep}, ${v/%pat/rep}.
 
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>

@@ -9,6 +9,14 @@
 #include <unistd.h>
 #endif
 
+/* cosmocc has no mkfifo(), and its mknod() refuses a FIFO: take the syscall */
+#ifdef __COSMOPOLITAN__
+#include <fcntl.h>
+#include <sys/stat.h>
+int sys_mknodat(int dirfd, const char* path, unsigned mode, unsigned long dev);
+#define mkfifo(path, mode) sys_mknodat(AT_FDCWD, (path), S_IFIFO | (mode), 0)
+#endif
+
 extern const short __spm[13];
 
 char is_junction(const char* LinkPath);

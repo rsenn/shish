@@ -7849,4 +7849,7 @@ assert_equal "abc ab 3 0" "$(x=abc; set --; echo ${x:-d} ${x%c} ${#x} ${#})" "th
 ## (the full matrix is tests/param-replace.sh).
 assert_equal "a-c a-c-" "$(x=abc; y=abcb; echo ${x/b/-} ${y//b/-})" "\${v/p/r} and \${v//p/r}"
 
+## fixes/564: cosmocc has no mkfifo() (lib/unix.h). No assertion: it only
+## differs in that build, check with cfg-cosmo and "mkfifo f && test -p f".
+
 summary
