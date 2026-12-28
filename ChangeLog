@@ -1,4 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/shast/binary.js: no binary AST from a here-string or process substitution, shish would misread it.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * tools/shast/printer.js: print <<<word, <(list) and >(list) from the JSON of shparse.
 
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>

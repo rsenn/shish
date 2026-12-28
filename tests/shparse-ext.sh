@@ -40,6 +40,13 @@ if command -v node >/dev/null 2>&1; then
     assert_equal "$want" "$("$SHPARSE" -m -P -c "$printed")" "shast.js keeps the tree of $src"
   done
 
+  for src in 'cat <<<x' 'cat <(ls)' 'tee >(cat)'; do
+    for mode in -b '-b -I' -T; do
+      "$SHPARSE" -c "$src" | node "$SHAST" $mode >/dev/null 2>&1
+      assert_equal 1 "$?" "shast.js $mode rejects $src"
+    done
+  done
+
   src='cat <<<x
 tee >(cat) < <(ls)'
   assert_equal "$src" "$("$SHPARSE" -c "$src" | node "$SHAST" -)" "shast.js keeps the lines around a here-string"

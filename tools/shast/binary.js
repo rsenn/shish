@@ -237,6 +237,10 @@ function toBinary(roots, strip, inline) {
 
     if(!sch) throw new Error(`unknown node kind '${n.kind}'`);
 
+    /* <<<word, <(list), >(list): shish would run these as <word and $(list) */
+    if(parseInt(n.flag ?? 0) & (n.kind == 'redirect' ? 0x200 : n.kind == 'command_substitution' ? 0x600000 : 0))
+      throw new Error('a binary AST cannot hold a here-string or process substitution');
+
     const id = KINDS.indexOf(n.kind);
     const f = [], late = []; /* late: in-place lists, after all other fields */
     let flags = 0;
