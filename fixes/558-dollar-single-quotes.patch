@@ -1,0 +1,167 @@
+diff --git a/src/parse/parse_ansiquoted.c b/src/parse/parse_ansiquoted.c
+index c2123e19..7dbdc268 100644
+--- a/src/parse/parse_ansiquoted.c
++++ b/src/parse/parse_ansiquoted.c
+@@ -1,77 +1,109 @@
+ #include "../parse.h"
+-#include "../sh.h"
+ #include "../source.h"
+ #include "../tree.h"
+ #include "../../lib/scan.h"
+-#include "../../lib/alloc.h"
+-
+-/* $'...' (ANSI-C quoting): decode the same backslash escapes as
+- * `echo -e` (scan_unescape()) and splice the result in as literal,
+- * single-quoted text. parse_subst() only calls this outside of
+- * double quotes -- "$'...'" is plain literal text there, not this
+- * syntax (bash and ksh agree on this).
+- *
+- * \' is handled here rather than in scan_unescape(), since it must
+- * close the quote everywhere else but here, and `echo -e` has no
+- * such rule to share.
++
++/* append one literal byte to the word */
++static void
++parse_ansibyte(struct parser* p, char c) {
++  if(parse_isesc(c))
++    stralloc_catc(&p->sa, '\\');
++
++  stralloc_catc(&p->sa, c);
++}
++
++/* append the value of the next digits of the given base (8 or 16) to n */
++static unsigned
++parse_ansidigits(unsigned n, unsigned base, int max) {
++  char c;
++  unsigned d;
++
++  while(max-- > 0 && source_peek(&c) > 0 && (d = (unsigned char)scan_fromhex((unsigned char)c)) < base) {
++    n = n * base + d;
++    source_skip();
++  }
++
++  return n;
++}
++
++/* $'...' (POSIX 2.2.4): decode the escapes into literal, single-quoted text.
++ *   unknown escape   the backslash and the byte stay
++ *   NUL byte         drops the rest, up to the closing quote
++ *   end of input     leaves p->quot set: parse_word() reports the error
+  * ----------------------------------------------------------------------- */
+ int
+ parse_ansiquoted(struct parser* p) {
+-  stralloc raw;
+-  char* dec;
+-  size_t declen, i;
+-  char c;
++  int nul = 0;
++  char c, x;
++
++  p->quot = Q_SQUOTED;
+ 
+-  stralloc_init(&raw);
++  while(source_get(&c) > 0) {
++    unsigned ch = (unsigned char)c;
++    int keep = 0;
+ 
+-  for(;;) {
+-    if(source_get(&c) <= 0) {
+-      stralloc_free(&raw);
+-      return -1;
++    if(c == '\'') {
++      parse_string(p, 0);
++      p->quot = Q_UNQUOTED;
++      return 0;
+     }
+ 
+     if(c == '\\') {
+-      char nextc;
++      if(source_get(&c) <= 0)
++        break;
+ 
+-      if(source_get(&nextc) <= 0) {
+-        stralloc_free(&raw);
+-        return -1;
+-      }
++      ch = (unsigned char)c;
+ 
+-      if(nextc == '\'') {
+-        stralloc_catc(&raw, '\'');
+-      } else {
+-        stralloc_catc(&raw, c);
+-        stralloc_catc(&raw, nextc);
+-      }
++      switch(c) {
++        case '\'':
++        case '"':
++        case '\\': break;
++        case 'a': ch = '\a'; break;
++        case 'b': ch = '\b'; break;
++        case 'E':
++        case 'e': ch = 033; break;
++        case 'f': ch = '\f'; break;
++        case 'n': ch = '\n'; break;
++        case 'r': ch = '\r'; break;
++        case 't': ch = '\t'; break;
++        case 'v': ch = '\v'; break;
+ 
+-      continue;
+-    }
++        case 'c':
++          if((keep = source_peek(&x) <= 0 || x == '\''))
++            break;
+ 
+-    if(c == '\'')
+-      break;
++          source_skip();
+ 
+-    stralloc_catc(&raw, c);
+-  }
++          /* "\c\\" is FS */
++          if(x == '\\' && source_peek(&c) > 0 && c == '\\')
++            source_skip();
+ 
+-  stralloc_nul(&raw);
+-  dec = alloc(raw.len ? raw.len : 1);
+-  declen = scan_unescape(raw.s, raw.len, dec);
++          ch = x == '?' ? 0x7f : x & 0x1f;
++          break;
+ 
+-  parse_string(p, 0);
+-  p->quot = Q_SQUOTED;
++        case 'x':
++          if(!(keep = source_peek(&x) <= 0 || (unsigned char)scan_fromhex((unsigned char)x) >= 16))
++            ch = parse_ansidigits(0, 16, 2);
+ 
+-  for(i = 0; i < declen; i++) {
+-    if(parse_isesc(dec[i]))
+-      stralloc_catc(&p->sa, '\\');
++          break;
+ 
+-    stralloc_catc(&p->sa, dec[i]);
+-  }
++        default:
++          if(!(keep = c < '0' || c > '7'))
++            ch = parse_ansidigits(c - '0', 8, 2);
+ 
+-  parse_string(p, 0);
+-  p->quot = Q_UNQUOTED;
++          break;
++      }
++    }
++
++    nul |= !(unsigned char)ch;
++
++    if(!nul) {
++      if(keep)
++        parse_ansibyte(p, '\\');
++
++      parse_ansibyte(p, ch);
++    }
++  }
+ 
+-  alloc_free(dec);
+-  stralloc_free(&raw);
+-  return 0;
++  return -1;
+ }

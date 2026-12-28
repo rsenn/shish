@@ -7811,4 +7811,14 @@ if [ -r /proc/self/stat ] && [ "$("$SHISH_SELF" -c 'type ps')" = "ps is a shell 
   kill $P1 $P2 2>/dev/null
 fi
 
+## fixes/558: $'...' decodes \" \a \cX and \ddd, drops only its own rest after
+## a NUL, and is a syntax error when unterminated.
+if [ $'x' = x ]; then
+  X558_SELF=$(readlink "/proc/$$/exe" 2>/dev/null)
+  assert_equal "$(printf '"\007\001A')" $'\"\a\cA\101' "\$'...' decodes \\\" \\a \\cX \\ddd"
+  assert_equal "ac" "$(printf %s $'a\x00b'c)" "a NUL in \$'...' keeps what follows the quote"
+  "$X558_SELF" -c "echo \$'abc" >/dev/null 2>&1
+  assert_greater "$?" 0 "an unterminated \$' is a syntax error"
+fi
+
 summary

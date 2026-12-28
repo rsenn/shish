@@ -82,3 +82,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 - tree-cat-quote-in-squoted: shformat (and every tree_cat() printer) writes a
   quote from $'...' unescaped, so its output does not parse: shformat on
   "echo $'a\'b'" prints "echo 'a'b'".
+
+- echo-missing-a-and-c: echo -e prints \a and \c literally; POSIX (XSI) echo wants an alert byte,
+  and \c ends all output. Repro: shish -c "echo -e 'x\ay\cz'"

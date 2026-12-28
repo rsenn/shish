@@ -53,6 +53,7 @@ tools/trace2seq 80 - SHISH_TRACE log -> process tree
 tests/:
 tests/common.sh 100 - assert_* and summary
 tests/fixed.sh 7586 - regression cases
+tests/dollar-single-quotes.sh 157 - POSIX 2.2.4 $'...' conformance
 tests/run-tst.sh 65 - runs posix/ and yash/ files
 tests/builtin-matrix.sh 58 - each extra builtin alone
 tests/binary-ast.sh 295
