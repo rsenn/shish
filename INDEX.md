@@ -1,6 +1,13 @@
 # shish index (read this first; paths relative to repo root)
 Sub-indexes: src/INDEX.md (the shell), lib/INDEX.md (primitives), text/INDEX.md (regex, sed, awk), tools/INDEX.md (AST and trace tools), doc/INDEX.md, notes/INDEX.md, scripts/INDEX.md, web/INDEX.md, experiments/INDEX.md
 
+Jump targets (open directly, no search needed):
+- node types, `enum kind`, `union node`, tree_* prototypes: src/tree.h
+- parser: src/parse.h; evaluator: src/eval.h; word expansion: src/expand.h; redirection: src/redir.h
+- binary AST format: src/tree_ser.h; tree -> JSON: src/ast.h, src/ast/ast_node.c
+- main(): src/sh.c (shish), src/shparse.c, src/shformat.c
+- AST tools (JavaScript): tools/INDEX.md has exports, node fields and C counterparts
+
 Task -> files:
 - configure and build: CMakeLists.txt, cmake/*.cmake, cfg-cmake.sh (cfg-* helpers), CLAUDE.md "Build"
 - autotools: configure.ac, Makefile.in, build.mk.in, */Makefile.in, autogen.sh, cfg-autotools.sh

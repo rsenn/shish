@@ -3,6 +3,8 @@ The shell itself. One function per file: module/module_verb.c, one header per mo
 
 Programs: sh.c (shish), shformat.c (pretty-printer), shparse.c (script -> JSON / binary AST)
 
+Node types (`enum kind`, `struct n*`, `union node`, tree_* prototypes): tree.h (src/tree.h), functions in tree/
+
 Task -> files:
 - startup, main loop, shell state: sh.c, sh/sh_init.c, sh/sh_loop.c, sh/ (sh.h)
 - tokens and grammar: parse/ (parse.h), entry: parse/parse_program.c, parse/parse_list.c; list loop: parse/parse_more.c, parse/parse_end.c; tokens: parse/parse_gettok.c

@@ -1,13 +1,95 @@
-# tools/ index (read this first; paths relative to tools/)
-JavaScript and shell tools around the shell. The *.js libraries are ES modules without file or process I/O; shast.js is the command line.
+# tools/ index (paths relative to tools/)
+Everything about the files here; read this before opening any of them.
 
-Task -> files:
-- convert JSON <-> binary AST, print shell source: shast.js (manual: ../doc/man/shast.pod)
-- binary AST reader and writer (format: ../src/tree_ser.h): ast/binary.js
-- dump of a binary AST, frame by frame: shast-lib.js
-- JSON, JSON5, NDJSON text: ast/json.js
-- AST -> shell source: ast/printer.js
-- tree statistics: ast/stats.js
-- walk or rewrite a tree: ast/visitor.js
-- rewrite bash syntax to POSIX: transform/herestring.js (<<<), transform/procsubst.js (<() >()), transform/append.js (+=), transform/dollarquote.js ($'...')
-- SHISH_TRACE log -> process tree, event counts, Mermaid diagram: trace2seq (POSIX sh)
+The *.js files are ES modules for qjsm, node, bun and deno. Only shast.js does file and process I/O,
+the rest are pure functions on JSON values and Uint8Array (usable in a browser). trace2seq is POSIX sh.
+
+## Data flow
+
+    script --shparse--> JSON tree --toBinary--> binary AST --> shish FILE (runs it)
+                          ^    |  <--toJSON----
+          transform/*.js -+    +--print--> shell source
+
+shparse is the C program ../src/shparse.c (-DBUILD_SHPARSE=ON). shast.js finds it in $SHPARSE or PATH.
+
+## Files
+
+| file | lines | exports | what |
+|---|---|---|---|
+| shast.js | 400 | (command line) | options in main(), usage in HELP, script input via parseScript() |
+| ast/binary.js | 600 | toBinary toStream toJSON chunks isBinary KINDS SCHEMA MAGIC | binary AST reader and writer |
+| ast/json.js | 60 | parseText stringify | JSON, JSON5, NDJSON text |
+| ast/printer.js | 550 | print layout | JSON tree -> shell source; `hooks` colour or restyle the output |
+| ast/stats.js | 375 | stats format blobInfo | counts of nodes, commands, expansions, atoms |
+| ast/visitor.js | 22 | visit | bottom-up rewrite: `visit(tree, { kind: node => node })` |
+| shast-lib.js | 580 | dump | objdump-like listing of a binary AST (shast.js -d, -k) |
+| transform/herestring.js | 90 | herestringToHeredoc | `<<<w` -> here-document |
+| transform/procsubst.js | 127 | procsubstToFifo | `<(l)` `>(l)` -> named pipes |
+| transform/append.js | 45 | appendToAssign | `x+=w` -> `x=${x}w` |
+| transform/dollarquote.js | 53 | dollarQuoteToPrintf | control characters -> `"$(printf ...)"` |
+| trace2seq | 80 | (command line) | SHISH_TRACE log -> process tree, `-c EVENT` count, `-s` Mermaid |
+
+## Command line
+
+    shast.js [MODE] [OPTIONS] [FILE | -]     input: binary AST (magic), JSON ("[" or "{"), else a script
+
+| mode | output |
+|---|---|
+| -b, -T | binary AST, stream of one blob per command |
+| -j | JSON (default for binary input) |
+| -s | shell source (default otherwise); --heredoc --procsubst --append --dollar-quotes rewrite, --layout keeps positions |
+| -d, -k | dump; -f flags, --node-names[=column], --number-branches, --color, --no-color |
+| -t | trace of `shish -n` ($SHISH, needs ENABLE_TRACE) |
+| --stats, --stats=json | statistics, --top N |
+
+Output options: -P no positions, -I inline strings, -m minified, -w N indent, -o FILE.
+
+## JSON tree
+
+The top is an array of nodes. A node is `{ kind, ...fields }`; lists are arrays, `word` is a chain of parts.
+
+| kind | fields |
+|---|---|
+| simple_command | bgnd, vars, args, rdir |
+| pipeline | bgnd, cmds |
+| and, or, arithmetic binary and assignment operators | left, right |
+| not, time | cmds (time: posix) |
+| list, subshell, brace_group | cmds, rdir |
+| for_clause | varn, has_in, args, cmds, rdir, loc |
+| case_clause / case_item | word, list / pats, cmds |
+| if_clause | test, cmd0 (then), cmd1 (else or elif), rdir |
+| while_clause, until_clause | test, cmds, rdir |
+| function_definition | name, body, loc |
+| word, assignment | list |
+| redirect | flag (number), fdes, word, delim |
+| string | flag (hex string), stra, loc |
+| parameter_expansion | flag, name, word, numb, loc |
+| command_substitution / arithmetic_expansion | flag, list / tree |
+| number, paren_expr, conditional_expr, unary operators | num base / tree / cond ontrue onfalse / node |
+| comment | stra, loc (only with shparse -C) |
+
+- loc is "file:line:col"; range is [start, end] byte offsets (shparse -r both; -b needs it).
+- string flag: 0x1 double-quoted, 0x2 single-quoted; 0x8000 escaped, 0x10000 glob, 0x80000 here-document body.
+  All names: S_TABLE, S_SPECIAL, S_VAR, S_BITS in shast-lib.js; source ../src/expand.h.
+- redirect flag: 1 in, 2 out, 4 open, 8 dup, 16 here, 32 strip, 64 append, 128 clobber, 0x200 here-string
+  (../src/redir.h).
+- command_substitution flag 0x200000 is `<(`, 0x400000 is `>(`; -b rejects these, here-strings and `+=`.
+
+## C counterparts (change both sides together)
+
+| JS | C |
+|---|---|
+| ast/binary.js KINDS, NODE_NAMES (order) | enum kind in ../src/tree.h, ast_names[] in ../src/ast/ast_names.c |
+| ast/binary.js SCHEMA, F_* bits, MAGIC | ../src/tree_ser.h, ../src/tree/tree_serialize.c, tree_deserialize.c |
+| JSON field names | ../src/ast/ast_node.c (writer), ../src/ast.h |
+| ast/printer.js | ../src/tree/tree_cat.c |
+
+`shast.js -b` must stay byte-identical to `shparse -S`. Format: ../doc/binary-ast.md, manual: ../doc/man/shast.pod.
+
+## Verify
+
+    cmake --build build/x86_64-linux-gnu        # needs BUILD_BINARY_AST=ON BUILD_SHPARSE=ON
+    cd build/x86_64-linux-gnu && ctest -R 'binary-ast|shparse-ext|trace2seq'
+    echo 'echo "$x"' | SHPARSE=build/x86_64-linux-gnu/shparse qjsm tools/shast.js -d -
+
+A new .js file also goes into the INSTALL_TOOLS list in ../CMakeLists.txt.
