@@ -7821,4 +7821,8 @@ if [ $'x' = x ]; then
   assert_greater "$?" 0 "an unterminated \$' is a syntax error"
 fi
 
+## fixes/559: echo -e decodes \a, and \c ends all output.
+assert_equal "$(printf 'x\ay' | od -c)" "$(echo -e 'x\ay\cz' more | od -c)" "echo -e: \\a is alert, \\c stops the output"
+assert_equal "$(printf 'x ' | od -c)" "$(echo -e x '\c' y | od -c)" "echo -e: nothing follows \\c in a later argument"
+
 summary

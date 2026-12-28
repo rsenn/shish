@@ -1,0 +1,93 @@
+diff --git a/lib/scan.h b/lib/scan.h
+index 4f0a32c1..9e88646f 100644
+--- a/lib/scan.h
++++ b/lib/scan.h
+@@ -77,6 +77,6 @@ size_t scan_8longlongn(const char* src, size_t len, uint64* dest);
+ size_t scan_xchar(const char* src, unsigned char* dest);
+ 
+ /* decode backslash escapes, returns the length written to dst */
+-size_t scan_unescape(const char* src, size_t len, char* dst);
++size_t scan_unescape(const char* src, size_t len, char* dst, int* stop);
+ 
+ #endif
+diff --git a/lib/scan/scan_unescape.c b/lib/scan/scan_unescape.c
+index 2d502be7..ea11b44c 100644
+--- a/lib/scan/scan_unescape.c
++++ b/lib/scan/scan_unescape.c
+@@ -1,18 +1,19 @@
+ #include "../scan.h"
+ 
+-/* decode the backslash escapes of `echo` and $'...' from src[0..len) into
++/* decode the backslash escapes of `echo` from src[0..len) into
+  * dst. returns the decoded length, not the bytes consumed like other scan_*:
+  *
+- *   \n \r \t \v \b \f \e \\   single-char escapes
+- *   \0NNN                     octal
+- *   \xHH                      hex
+- *   anything else             '\' and the next byte stay as they are
++ *   \a \b \e \f \n \r \t \v \\   single-char escapes
++ *   \c                           sets *stop, the rest is ignored
++ *   \0NNN                        octal
++ *   \xHH                         hex
++ *   anything else                '\' and the next byte stay as they are
+  *
+  * dst holds len bytes, decoding never grows. src[len] must be readable, a
+  * trailing '\' looks one byte past len.
+  * ----------------------------------------------------------------------- */
+ size_t
+-scan_unescape(const char* src, size_t len, char* dst) {
++scan_unescape(const char* src, size_t len, char* dst, int* stop) {
+   size_t k = 0, j;
+ 
+   for(j = 0; j < len; j++) {
+@@ -22,6 +23,9 @@ scan_unescape(const char* src, size_t len, char* dst) {
+       size_t n = 1;
+ 
+       switch(src[j + 1]) {
++        case 'a': ch = '\a'; break;
++        case 'c': *stop = 1; return k;
++
+         case 'x':
+           if((n = scan_xchar(&src[j + 2], (unsigned char*)&ch)) > 0)
+             ++n;
+diff --git a/src/builtin/core/builtin_echo.c b/src/builtin/core/builtin_echo.c
+index 14ddb8c9..9ede60c9 100644
+--- a/src/builtin/core/builtin_echo.c
++++ b/src/builtin/core/builtin_echo.c
+@@ -27,7 +27,7 @@ const char help_echo[] =
+  * ----------------------------------------------------------------------- */
+ static void
+ echo_write(buffer* out, int argc, char* argv[]) {
+-  int i, nonl = 0, eval = 0, optind = 1;
++  int i, nonl = 0, eval = 0, stop = 0, optind = 1;
+ 
+   /* echo doesn't have real options in the getopt sense: any word
+      starting with "-" that isn't made up entirely of n/e/E letters
+@@ -56,23 +56,23 @@ echo_write(buffer* out, int argc, char* argv[]) {
+     }
+   }
+ 
+-  for(i = optind; i < argc; i++) {
++  for(i = optind; i < argc && !stop; i++) {
+     const char* arg = argv[i];
+     size_t len = str_len(arg);
+     char* s = eval ? alloc(len) : str_dup(arg);
+ 
+     if(eval)
+-      len = scan_unescape(arg, len, s);
++      len = scan_unescape(arg, len, s, &stop);
+ 
+     buffer_put(out, s, len);
+ 
+     alloc_free(s);
+ 
+-    if(i + 1 < argc)
++    if(i + 1 < argc && !stop)
+       buffer_putspace(out);
+   }
+ 
+-  if(!nonl)
++  if(!nonl && !stop)
+     buffer_putc(out, '\n');
+ }
+ 

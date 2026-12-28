@@ -27,7 +27,7 @@ const char help_echo[] =
  * ----------------------------------------------------------------------- */
 static void
 echo_write(buffer* out, int argc, char* argv[]) {
-  int i, nonl = 0, eval = 0, optind = 1;
+  int i, nonl = 0, eval = 0, stop = 0, optind = 1;
 
   /* echo doesn't have real options in the getopt sense: any word
      starting with "-" that isn't made up entirely of n/e/E letters
@@ -56,23 +56,23 @@ echo_write(buffer* out, int argc, char* argv[]) {
     }
   }
 
-  for(i = optind; i < argc; i++) {
+  for(i = optind; i < argc && !stop; i++) {
     const char* arg = argv[i];
     size_t len = str_len(arg);
     char* s = eval ? alloc(len) : str_dup(arg);
 
     if(eval)
-      len = scan_unescape(arg, len, s);
+      len = scan_unescape(arg, len, s, &stop);
 
     buffer_put(out, s, len);
 
     alloc_free(s);
 
-    if(i + 1 < argc)
+    if(i + 1 < argc && !stop)
       buffer_putspace(out);
   }
 
-  if(!nonl)
+  if(!nonl && !stop)
     buffer_putc(out, '\n');
 }
 

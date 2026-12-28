@@ -77,6 +77,6 @@ size_t scan_8longlongn(const char* src, size_t len, uint64* dest);
 size_t scan_xchar(const char* src, unsigned char* dest);
 
 /* decode backslash escapes, returns the length written to dst */
-size_t scan_unescape(const char* src, size_t len, char* dst);
+size_t scan_unescape(const char* src, size_t len, char* dst, int* stop);
 
 #endif
