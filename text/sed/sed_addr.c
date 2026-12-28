@@ -46,14 +46,14 @@ sed_addr_parse(const char** pp, const char* end, struct sed_addr* a, unsigned fl
     return SED_OK;
   }
 
-  if(*p == '~') { /* addr1,~N */
+  if(*p == '~' || *p == '+') { /* addr1,~N  addr1,+N */
     unsigned long v;
     size_t used = scan_ulong(p + 1, &v);
 
     if(!used)
       return SED_EADDR;
 
-    a->type = SA_MULT;
+    a->type = *p == '~' ? SA_MULT : SA_PLUS;
     a->step = v;
     *pp = p + 1 + used;
     return SED_OK;
@@ -205,9 +205,11 @@ sed_range_match(struct sed_cmd* c, struct sed_state* st) {
       } else if(c->a2.type == SA_LAST) {
         if(st->cur_is_last)
           c->in_range = 0;
-      } else if(c->a2.type == SA_MULT) {
+      } else if(c->a2.type == SA_MULT || c->a2.type == SA_PLUS) {
         if(!c->a2.step)
           c->in_range = 0;
+        else if(c->a2.type == SA_PLUS)
+          c->a2.line = st->lineno + c->a2.step;
         else
           c->a2.line = st->lineno - st->lineno % c->a2.step + c->a2.step; /* the next multiple */
       }
@@ -223,7 +225,7 @@ sed_range_match(struct sed_cmd* c, struct sed_state* st) {
       close = st->cur_is_last;
     else if(c->a2.type == SA_REGEX)
       close = sed_addr_match(&c->a2, st);
-    else if(c->a2.type == SA_MULT)
+    else if(c->a2.type == SA_MULT || c->a2.type == SA_PLUS)
       close = st->lineno >= c->a2.line;
 
     if(close)

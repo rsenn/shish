@@ -1,3 +1,6 @@
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * text/sed/sed_addr.c: the GNU addr1,+N range form, e.g. "sed '/re/,+1d'": the matching line and the next N.
+
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
    * src/eval/eval_pipeline.c: an EXIT trap set in the last stage of a pipeline runs once, when the stage ends.
 

@@ -358,6 +358,21 @@ assert_match "$X" '*no input files*status=[1-9]' "-i without a file operand fail
 X=$(printf 'a\n' | sed s/a/b/)
 assert_equal "b" "$X" "without -i stdin still works"
 
+X=$(printf 'a\nb\nc\nd\n' | sed '/b/,+1d' | tr '\n' ' ')
+assert_equal "a d " "$X" "/re/,+N covers the matching line and the next N"
+
+X=$(printf '1\n2\n3\n4\n5\n' | sed -n '2,+2p' | tr '\n' ' ')
+assert_equal "2 3 4 " "$X" "LINE,+N covers LINE and the next N"
+
+X=$(printf 'a\nb\nc\n' | sed -n '/b/,+0p' | tr '\n' ' ')
+assert_equal "b " "$X" "addr,+0 is the matching line only"
+
+X=$(printf 'x\na\nx\nb\nx\nc\n' | sed '/x/,+1d' | tr '\n' ' ')
+assert_equal "" "$X" "a +N range opens again on a later match"
+
+X=$(printf 'a\nb\n' | sed -n '/b/,+5p' | tr '\n' ' ')
+assert_equal "b " "$X" "a +N range may end with the input"
+
 X=$(sed --version; echo "status=$?")
 assert_match "$X" 'sed (shish) *
 status=0' "sed --version prints one line and exits 0"
