@@ -82,3 +82,15 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 - tree-cat-quote-in-squoted: shformat (and every tree_cat() printer) writes a
   quote from $'...' unescaped, so its output does not parse: shformat on
   "echo $'a\'b'" prints "echo 'a'b'".
+
+- cmdsub-external-bad-stdout: an external command in $( ) gets no usable stdout when the outer
+  command is a builtin ending a pipeline: echo a | echo $(/bin/cat) prints "/bin/cat: standard
+  output: Bad file descriptor" (dash: a). posix/cmdsub-p.tst:33 fails when cat is not built in.
+- async-external-stdin-dup: in an asynchronous list an external command's <&0 gets the shell's
+  stdin, not /dev/null: shish +m -c 'exec <file; /bin/cat <&0 & wait' prints the file (dash:
+  nothing). posix/async-p.tst:57 fails when cat is not built in.
+- cmdsub-external-sigint: without the sleep and cat builtins, Ctrl-C does not end
+  x=$(sleep 5) or echo $(cat) with status 130. Repro: tests/term-interrupt.sh, default build.
+- tests-need-all-builtins: ctest registers tests whose builtins the default configuration leaves
+  out (builtin-chmod/ls/realpath/rm/rmdir/sleep/touch/trap/wc/xargs.sh, forks.sh, the grep cases
+  of fixed.sh), so a fresh default build fails them.

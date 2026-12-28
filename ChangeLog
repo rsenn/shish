@@ -1,4 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+   * BUGS: external commands in $( ) and asynchronous lists, tests that need all builtins.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
    * lib/scan/scan_unescape.c, src/builtin/core/builtin_echo.c: echo -e decodes \a, and \c ends all output.
 
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
