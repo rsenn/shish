@@ -29,4 +29,20 @@ for src in 'cat <<<x' 'cat <(ls)' 'tee >(cat)'; do
   assert_equal 1 "$?" "shparse -S rejects $src"
 done
 
+# tools/shast.js prints the extensions back: the same text, and the same tree
+if command -v node >/dev/null 2>&1; then
+  SHAST="$DIR/../tools/shast.js"
+
+  for src in 'cat <<<x' '3<<<"$S" cat' 'cat <<<x; echo a' 'diff <(sort a) <(sort b)' 'tee >(cat)' 'cat < <(ls)' \
+    'ls > >(cat)' 'echo a<(b)' 'cat <( (ls) )'; do
+    want=$("$SHPARSE" -m -P -c "$src")
+    printed=$("$SHPARSE" -P -c "$src" | node "$SHAST" -)
+    assert_equal "$want" "$("$SHPARSE" -m -P -c "$printed")" "shast.js keeps the tree of $src"
+  done
+
+  src='cat <<<x
+tee >(cat) < <(ls)'
+  assert_equal "$src" "$("$SHPARSE" -c "$src" | node "$SHAST" -)" "shast.js keeps the lines around a here-string"
+fi
+
 summary

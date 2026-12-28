@@ -146,6 +146,8 @@ function print(tree, hooks = {}) {
       if(f & 0x40) op += '>';
       if(f & 8) op += '&';
       if(f & 0x10) op += f & 0x20 ? '<-' : '<';
+      /* "<<<word", a here-string */
+      if(f & 0x200) op += '<<';
 
       if(n.delim) {
         const delim = list(n.delim);
@@ -167,7 +169,10 @@ function print(tree, hooks = {}) {
 
       if(f & 0x80) op += '|';
 
-      return x(op) + word(list(n.word), depth);
+      const target = word(list(n.word), depth);
+
+      /* "< <(cmd)" and "> >(cmd)" need their blank */
+      return x(op) + (/^[<>]\(/.test(plain(target)) ? ' ' : '') + target;
     },
     parameter_expansion(n, depth) {
       const f = flagsOf(n), special = f & 0xf0, op = f & 0x0f00;
@@ -227,7 +232,10 @@ function print(tree, hooks = {}) {
 
       const x = t => token(t, 'expansion', n);
 
-      return bq ? x('`') + inner + x('`') : x(plain(inner).startsWith('(') ? '$( ' : '$(') + inner + x(')');
+      /* "<(list)" and ">(list)" are flagged command substitutions */
+      const sigil = flagsOf(n) & 0x200000 ? '<' : flagsOf(n) & 0x400000 ? '>' : '$';
+
+      return bq ? x('`') + inner + x('`') : x(sigil + (plain(inner).startsWith('(') ? '( ' : '(')) + inner + x(')');
     },
     arithmetic_expansion: (n, depth) => token('$((', 'expansion', n) + words(n.tree, depth, ', ') + token('))', 'expansion', n),
     number: n => token((n.base == 8 ? '0' : n.base == 16 ? '0x' : '') + n.num.toString(n.base == 8 || n.base == 16 ? n.base : 10), 'number', n),
@@ -381,7 +389,7 @@ function layout(hooks = {}) {
       if(waiting) pending.add(t);
       if(t.role == 'heredoc') return 0;
 
-      return waiting + (t.role == 'redirect' && /<<-?$/.test(t.text) ? 1 : 0);
+      return waiting + (t.role == 'redirect' && /(?<!<)<<-?$/.test(t.text) ? 1 : 0);
     }, 0);
 
     let text = '', line = 1, column = 1, indent = 0, last = [1, 0], done = 0;
