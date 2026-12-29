@@ -1,3 +1,6 @@
+
+/scratchpad/
+
 # result artifacts left behind by tests/run-tst.sh / tests/{posix,yash}/run-test.sh
 # (tmp.* work dirs are only left behind if a test is killed by SIGKILL, e.g.
 # ctest's TIMEOUT firing on a hung testee -- SIGKILL can't be trapped, so
