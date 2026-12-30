@@ -1,4 +1,13 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
+   * src/exec/exec_program.c: an external command does not run when its
+     redirection fails.
+   * src/fdtable/fdtable_exec.c: -1 only when a redirection does not open.
+   * src/shparse.c: a closed stdout is an error, not a segfault.
+   * src/ast/ast_node.c, tools/ast/binary.js, tools/ast/printer.js,
+     tools/shast-lib.js: ";&" in the JSON and the JS tools.
+   * tests/fixed.sh, tests/binary-ast.sh: tests for these.
+
+2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
    * src/parse.h, src/parse/parse_tokens.c, src/parse/parse_simpletok.c,
      src/tree.h, src/parse/parse_case.c: parse ";&" in case (POSIX.1-2024).
    * src/eval/eval_case.c: ";&" goes on with the next clause's list.

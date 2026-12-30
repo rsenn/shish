@@ -35,10 +35,6 @@ not a target. Do not add `+=`, not even as an opt-in flag, unless that changes.
 
 ---
 
-## Next: `;&` in `case` (POSIX.1-2024)
-
-1. [ ] JSON and JS tools: tasks 8 and 9 of `doc/case-fallthrough.md`; shell, printer and binary AST are done.
-
 ## Work queue (session 2026-12-09)
 
 Taken in this order; each ends with BUGS entry removed, `fixes/NN`, a `tests/fixed.sh` case, ChangeLog.

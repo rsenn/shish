@@ -60,7 +60,7 @@ A_VMOD A_VSHL A_VSHR A_VBITAND A_VBITXOR A_VBITOR`.split(/\s+/g)
 const N_ARG = KINDS.indexOf('word');
 
 /* flag bits of a node record (NODE_F_* in src/tree_ser.h) */
-const F_HAS_LOC = 1, F_HAS_NAME = 2, F_HAS_WORD = 4, F_WRAP = 8, F_HAS_VARN = 16, F_HAS_IN = 32, F_BGND = 64, F_POSIX = 128;
+const F_HAS_LOC = 1, F_HAS_NAME = 2, F_HAS_WORD = 4, F_WRAP = 8, F_HAS_VARN = 16, F_HAS_IN = 32, F_BGND = 64, F_POSIX = 128, F_FALLTHRU = 256;
 /* a record starts with kind + flags * KINDS_SPAN (TREE_SER_KIND_BITS) */
 const KINDS_SPAN = 64;
 
@@ -294,6 +294,7 @@ function toBinary(roots, strip, inline) {
     if(n.kind == 'time' && n.posix) flags |= F_POSIX;
     if(n.kind == 'for_clause' && n.has_in) flags |= F_HAS_IN;
     if(n.wrap) flags |= F_WRAP;
+    if(n.kind == 'case_item' && n.fallthru) flags |= F_FALLTHRU;
 
     for(const d of sch.f)
       switch(d.t) {
@@ -513,6 +514,7 @@ function toJSON(bytes, at) {
     if(id < N_ARG && (flags & F_BGND || BGND.has(kind))) n.bgnd = flags & F_BGND ? 1 : 0;
     if(flags & F_POSIX) n.posix = 1;
     if(flags & F_HAS_IN) n.has_in = 1;
+    if(flags & F_FALLTHRU) n.fallthru = 1;
 
     for(const d of sch.f) {
       const x = v[d.k ?? ''];

@@ -62,6 +62,9 @@ ast_node(struct ast* a, union node* n) {
       break;
 
     case N_CASENODE:
+      if(n->ncasenode.fallthru)
+        json_kuint(j, "fallthru", 1);
+
       ast_kids(a, "pats", n->ncasenode.pats);
       ast_kids(a, "cmds", n->ncasenode.cmds);
       break;

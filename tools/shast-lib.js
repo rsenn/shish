@@ -13,10 +13,10 @@ const SEXTANTS=[ 0x20, 0x1fb00, 0x1fb03, 0x1fb04, 0x1fb0f, 0x1fb10, 0x1fb13, 0x2
 
 /* ---- dump ------------------------------------------------------------- */
 
-const FLAG_NAMES = ['has_loc', 'has_name', 'has_word', 'wrap', 'has_varn', 'has_in', 'bgnd', 'posix'];
+const FLAG_NAMES = ['has_loc', 'has_name', 'has_word', 'wrap', 'has_varn', 'has_in', 'bgnd', 'posix', 'has_fallthru'];
 /* the same without opts.keys, as "name,loc" */
-const FLAG_SHORT = ['loc', 'name', 'word', 'wrap', 'varn', 'in', 'bgnd', 'posix'];
-const SHORT_ORDER = ['word', 'wrap', 'name', 'varn', 'loc', 'in', 'posix', 'bgnd'];
+const FLAG_SHORT = ['loc', 'name', 'word', 'wrap', 'varn', 'in', 'bgnd', 'posix', 'fallthru'];
+const SHORT_ORDER = ['word', 'wrap', 'name', 'varn', 'loc', 'in', 'posix', 'bgnd', 'fallthru'];
 
 /* the kind column of a record, as wide as the longest name */
 const KIND_WIDTH = Math.max(...KINDS.map(k => k.length));

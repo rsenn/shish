@@ -309,7 +309,10 @@ exec_program(char* path, char** argv, enum execflag flag) {
   if((flag & X_NOWAIT) && !job_monitor())
     sh_sigmode_async();
 
-  fdtable_exec();
+  /* a background command's redirections are opened here; a failed one stops it */
+  if(fdtable_exec() == -1)
+    exit(1);
+
   fdstack_flatten();
   trace_fdmap("exec.fds");
 

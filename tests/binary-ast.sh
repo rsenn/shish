@@ -124,6 +124,14 @@ assert_equal 1 "$?" "shformat rejects a corrupt blob"
 "$SHPARSE" -D "$W/s.sh" >/dev/null 2>&1
 assert_equal 1 "$?" "shparse -D rejects script text"
 
+## a closed stdout is an error, not a crash
+"$SHPARSE" -c x >&- 2>/dev/null
+assert_equal 1 "$?" "shparse with stdout closed"
+"$SHPARSE" --help >&- 2>/dev/null
+assert_equal 1 "$?" "shparse --help with stdout closed"
+"$SHPARSE" -S -o "$W/closed.ast" -c x >&-
+assert_equal 0 "$?" "shparse -o needs no stdout"
+
 ## tools/shast.js: the JSON of "shparse" back to the bytes of "shparse -S", needs a JS runtime
 JS=$(command -v node || command -v qjsm || command -v bun)
 
@@ -157,6 +165,23 @@ cat <<EOF
 here $x
 EOF
 __EOF__
+
+  ## ";&" through the JSON and the JS tools, when built with ENABLE_POSIX_2024
+  if (eval 'case a in a) ;& esac') 2>/dev/null; then
+    printf 'case a in a) echo 1 ;& b) echo 2\n;&\nc) echo 3;; esac\n' >"$W/ft.sh"
+    "$SHPARSE" -S -P -o "$W/ft.ast" "$W/ft.sh"
+    "$SHPARSE" -P -o "$W/ft.json" "$W/ft.sh"
+    assert_match "$(cat "$W/ft.json")" '*"fallthru": 1*' 'the JSON marks a ";&" clause'
+    "$JS" "$SHAST" -b -o "$W/ft2.ast" "$W/ft.json"
+    cmp -s "$W/ft.ast" "$W/ft2.ast"
+    assert_equal 0 "$?" 'shast.js -b writes ";&" as shparse -S does'
+    assert_equal "$(cat "$W/ft.json")" "$("$SHPARSE" -D -P "$W/ft2.ast")" "and it reads back"
+    "$JS" "$SHAST" -j "$W/ft.ast" | "$JS" "$SHAST" >"$W/ft3.sh"
+    assert_equal "$("$SHFORMAT" "$W/ft.sh")" "$("$SHFORMAT" "$W/ft3.sh")" 'shast.js -j and -s keep ";&"'
+    "$SHPARSE" "$W/ft.sh" | "$JS" "$SHAST" --layout >"$W/ft4.sh"
+    assert_equal "$(head -2 "$W/ft.sh")" "$(head -2 "$W/ft4.sh")" 'shast.js --layout keeps ";&" in place'
+    assert_match "$("$JS" "$SHAST" -d -f "$W/ft.ast")" '*fallthru*' "shast.js -d shows the flag"
+  fi
 
   "$SHPARSE" -S -P -o "$W/q.ast" "$W/q.sh"
   "$SHPARSE" -P -o "$W/q.json" "$W/q.sh"

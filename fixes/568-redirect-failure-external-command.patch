@@ -1,0 +1,53 @@
+diff --git a/src/exec/exec_program.c b/src/exec/exec_program.c
+index a4db9951..08cc6acf 100644
+--- a/src/exec/exec_program.c
++++ b/src/exec/exec_program.c
+@@ -309,7 +309,10 @@ exec_program(char* path, char** argv, enum execflag flag) {
+   if((flag & X_NOWAIT) && !job_monitor())
+     sh_sigmode_async();
+ 
+-  fdtable_exec();
++  /* a background command's redirections are opened here; a failed one stops it */
++  if(fdtable_exec() == -1)
++    exit(1);
++
+   fdstack_flatten();
+   trace_fdmap("exec.fds");
+ 
+diff --git a/src/fdtable/fdtable_exec.c b/src/fdtable/fdtable_exec.c
+index e4bfcf99..ebe0629f 100644
+--- a/src/fdtable/fdtable_exec.c
++++ b/src/fdtable/fdtable_exec.c
+@@ -40,9 +40,11 @@ fdtable_exec(void) {
+       return -1;
+   }
+ 
++  /* -1 means a redirection did not open; an entry that does not resolve (a FREE
++     one) is not that */
+   fdtable_foreach(i) {
+     if(fdtable_resolve(fdtable[i], FDTABLE_FORCE) == FDTABLE_ERROR)
+-      return -1;
++      break;
+   }
+ 
+   return 0;
+diff --git a/tests/fixed.sh b/tests/fixed.sh
+index 5676d001..92884110 100755
+--- a/tests/fixed.sh
++++ b/tests/fixed.sh
+@@ -7892,4 +7892,15 @@ if (eval 'case a in a) ;& esac') 2>/dev/null; then
+   assert_equal "1 2" "$(echo $("$_sh" -c "case a in a) /bin/echo 1 ;& b) /bin/echo 2 ;; esac"))" "as the last command of -c"
+ fi
+ 
++## fixes/568: an external command does not run when its redirection fails
++_d=fixed568.$$
++mkdir "$_d"
++/bin/sh -c ': >'"$_d"'/ran' >"$_d/no/f" 2>/dev/null
++assert_equal 1 $? "an external command with a bad redirection"
++assert_equal "" "$(ls "$_d")" "it does not run"
++/bin/echo x >"$_d/no/f" 2>/dev/null &
++wait $!
++assert_equal 1 $? "nor in the background"
++rm -rf "$_d"
++
+ summary

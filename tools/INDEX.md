@@ -56,7 +56,7 @@ The top is an array of nodes. A node is `{ kind, ...fields }`; lists are arrays,
 | not, time | cmds (time: posix) |
 | list, subshell, brace_group | cmds, rdir |
 | for_clause | varn, has_in, args, cmds, rdir, loc |
-| case_clause / case_item | word, list / pats, cmds |
+| case_clause / case_item | word, list / pats, cmds, fallthru |
 | if_clause | test, cmd0 (then), cmd1 (else or elif), rdir |
 | while_clause, until_clause | test, cmds, rdir |
 | function_definition | name, body, loc |

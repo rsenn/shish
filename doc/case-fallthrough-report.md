@@ -11,6 +11,7 @@ Plan: `doc/case-fallthrough.md`. Sources: `git log 59833684..HEAD`, `git status`
 - 104db8b3, 75f613e6, eb1a9443: token, lexer, tree bit, parser.
 - fixes/567: lexer consumes the `&`, evaluator, printer, binary AST, tests.
 
-## Open
+## JSON and JS tools
 
-Plan tasks 8 and 9: `shparse` JSON and `tools/shast.js`.
+Plan tasks 8 and 9: `shparse` writes `"fallthru"`, and `tools/shast.js` reads, prints, dumps and
+encodes it. Tests: `tests/binary-ast.sh`. All plan tasks are done.

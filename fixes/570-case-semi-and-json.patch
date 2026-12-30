@@ -1,0 +1,157 @@
+diff --git a/src/ast/ast_node.c b/src/ast/ast_node.c
+index 84a841fa..dbfba413 100644
+--- a/src/ast/ast_node.c
++++ b/src/ast/ast_node.c
+@@ -62,6 +62,9 @@ ast_node(struct ast* a, union node* n) {
+       break;
+ 
+     case N_CASENODE:
++      if(n->ncasenode.fallthru)
++        json_kuint(j, "fallthru", 1);
++
+       ast_kids(a, "pats", n->ncasenode.pats);
+       ast_kids(a, "cmds", n->ncasenode.cmds);
+       break;
+diff --git a/tests/binary-ast.sh b/tests/binary-ast.sh
+index dd7012b8..164cca5d 100644
+--- a/tests/binary-ast.sh
++++ b/tests/binary-ast.sh
+@@ -124,6 +124,14 @@ assert_equal 1 "$?" "shformat rejects a corrupt blob"
+ "$SHPARSE" -D "$W/s.sh" >/dev/null 2>&1
+ assert_equal 1 "$?" "shparse -D rejects script text"
+ 
++## a closed stdout is an error, not a crash
++"$SHPARSE" -c x >&- 2>/dev/null
++assert_equal 1 "$?" "shparse with stdout closed"
++"$SHPARSE" --help >&- 2>/dev/null
++assert_equal 1 "$?" "shparse --help with stdout closed"
++"$SHPARSE" -S -o "$W/closed.ast" -c x >&-
++assert_equal 0 "$?" "shparse -o needs no stdout"
++
+ ## tools/shast.js: the JSON of "shparse" back to the bytes of "shparse -S", needs a JS runtime
+ JS=$(command -v node || command -v qjsm || command -v bun)
+ 
+@@ -158,6 +166,23 @@ here $x
+ EOF
+ __EOF__
+ 
++  ## ";&" through the JSON and the JS tools, when built with ENABLE_POSIX_2024
++  if (eval 'case a in a) ;& esac') 2>/dev/null; then
++    printf 'case a in a) echo 1 ;& b) echo 2\n;&\nc) echo 3;; esac\n' >"$W/ft.sh"
++    "$SHPARSE" -S -P -o "$W/ft.ast" "$W/ft.sh"
++    "$SHPARSE" -P -o "$W/ft.json" "$W/ft.sh"
++    assert_match "$(cat "$W/ft.json")" '*"fallthru": 1*' 'the JSON marks a ";&" clause'
++    "$JS" "$SHAST" -b -o "$W/ft2.ast" "$W/ft.json"
++    cmp -s "$W/ft.ast" "$W/ft2.ast"
++    assert_equal 0 "$?" 'shast.js -b writes ";&" as shparse -S does'
++    assert_equal "$(cat "$W/ft.json")" "$("$SHPARSE" -D -P "$W/ft2.ast")" "and it reads back"
++    "$JS" "$SHAST" -j "$W/ft.ast" | "$JS" "$SHAST" >"$W/ft3.sh"
++    assert_equal "$("$SHFORMAT" "$W/ft.sh")" "$("$SHFORMAT" "$W/ft3.sh")" 'shast.js -j and -s keep ";&"'
++    "$SHPARSE" "$W/ft.sh" | "$JS" "$SHAST" --layout >"$W/ft4.sh"
++    assert_equal "$(head -2 "$W/ft.sh")" "$(head -2 "$W/ft4.sh")" 'shast.js --layout keeps ";&" in place'
++    assert_match "$("$JS" "$SHAST" -d -f "$W/ft.ast")" '*fallthru*' "shast.js -d shows the flag"
++  fi
++
+   "$SHPARSE" -S -P -o "$W/q.ast" "$W/q.sh"
+   "$SHPARSE" -P -o "$W/q.json" "$W/q.sh"
+   "$JS" "$SHAST" -b -o "$W/q2.ast" "$W/q.json"
+diff --git a/tools/INDEX.md b/tools/INDEX.md
+index 2878a54b..e376dfab 100644
+--- a/tools/INDEX.md
++++ b/tools/INDEX.md
+@@ -56,7 +56,7 @@ The top is an array of nodes. A node is `{ kind, ...fields }`; lists are arrays,
+ | not, time | cmds (time: posix) |
+ | list, subshell, brace_group | cmds, rdir |
+ | for_clause | varn, has_in, args, cmds, rdir, loc |
+-| case_clause / case_item | word, list / pats, cmds |
++| case_clause / case_item | word, list / pats, cmds, fallthru |
+ | if_clause | test, cmd0 (then), cmd1 (else or elif), rdir |
+ | while_clause, until_clause | test, cmds, rdir |
+ | function_definition | name, body, loc |
+diff --git a/tools/ast/binary.js b/tools/ast/binary.js
+index 83c31fec..089baee3 100644
+--- a/tools/ast/binary.js
++++ b/tools/ast/binary.js
+@@ -60,7 +60,7 @@ A_VMOD A_VSHL A_VSHR A_VBITAND A_VBITXOR A_VBITOR`.split(/\s+/g)
+ const N_ARG = KINDS.indexOf('word');
+ 
+ /* flag bits of a node record (NODE_F_* in src/tree_ser.h) */
+-const F_HAS_LOC = 1, F_HAS_NAME = 2, F_HAS_WORD = 4, F_WRAP = 8, F_HAS_VARN = 16, F_HAS_IN = 32, F_BGND = 64, F_POSIX = 128;
++const F_HAS_LOC = 1, F_HAS_NAME = 2, F_HAS_WORD = 4, F_WRAP = 8, F_HAS_VARN = 16, F_HAS_IN = 32, F_BGND = 64, F_POSIX = 128, F_FALLTHRU = 256;
+ /* a record starts with kind + flags * KINDS_SPAN (TREE_SER_KIND_BITS) */
+ const KINDS_SPAN = 64;
+ 
+@@ -294,6 +294,7 @@ function toBinary(roots, strip, inline) {
+     if(n.kind == 'time' && n.posix) flags |= F_POSIX;
+     if(n.kind == 'for_clause' && n.has_in) flags |= F_HAS_IN;
+     if(n.wrap) flags |= F_WRAP;
++    if(n.kind == 'case_item' && n.fallthru) flags |= F_FALLTHRU;
+ 
+     for(const d of sch.f)
+       switch(d.t) {
+@@ -513,6 +514,7 @@ function toJSON(bytes, at) {
+     if(id < N_ARG && (flags & F_BGND || BGND.has(kind))) n.bgnd = flags & F_BGND ? 1 : 0;
+     if(flags & F_POSIX) n.posix = 1;
+     if(flags & F_HAS_IN) n.has_in = 1;
++    if(flags & F_FALLTHRU) n.fallthru = 1;
+ 
+     for(const d of sch.f) {
+       const x = v[d.k ?? ''];
+diff --git a/tools/ast/printer.js b/tools/ast/printer.js
+index 9386d7e1..763bdce9 100644
+--- a/tools/ast/printer.js
++++ b/tools/ast/printer.js
+@@ -290,7 +290,7 @@ function print(tree, hooks = {}) {
+     case_item(n, depth) {
+       const cmds = statements(n.cmds);
+ 
+-      return words(n.pats, depth, operator('|', n)) + operator(')', n) + (cmds.length ? line(depth + 1) + block(cmds, depth + 1) : '') + line(depth + 1) + operator(';;', n);
++      return words(n.pats, depth, operator('|', n)) + operator(')', n) + (cmds.length ? line(depth + 1) + block(cmds, depth + 1) : '') + line(depth + 1) + operator(n.fallthru ? ';&' : ';;', n);
+     },
+   };
+ 
+@@ -354,7 +354,7 @@ function layout(hooks = {}) {
+     if(!prev) return '';
+     if(next.role == 'comment') return ' ';
+     if((opens(prev) && prev.text.endsWith('(')) || (next.role == 'operator' && next.text == ')')) return '';
+-    if(opens(prev) || (next.role == 'operator' && /^(;;|\))$/.test(next.text))) return ' ';
++    if(opens(prev) || (next.role == 'operator' && /^(;;|;&|\))$/.test(next.text))) return ' ';
+     if(prev.node?.kind == 'case_item' && prev.text == ')') return ' ';
+     if(prev.node?.kind == 'case_clause' && prev.text == 'in') return ' ';
+ 
+@@ -403,7 +403,7 @@ function layout(hooks = {}) {
+         const from = syntax(t, END) || syntax(t, MIDDLE) ? open[open.length - 1] : null;
+ 
+         if(starts && !t.placed && from) t.gap = t.gap.replace(/[ \t]*$/, ' '.repeat(from.indent));
+-        if(starts && !t.placed && t.text == ';;') t.gap = t.gap.replace(/[ \t]*$/, ' '.repeat(indent));
++        if(starts && !t.placed && /^;[;&]$/.test(t.text)) t.gap = t.gap.replace(/[ \t]*$/, ' '.repeat(indent));
+ 
+         const rows = (t.gap + t.text).split('\n');
+ 
+@@ -437,7 +437,7 @@ function layout(hooks = {}) {
+           if(syntax(t, START) || (t.role == 'keyword' && t.text == 'in')) return 4;
+           if(prev && opens(prev)) return 0;
+ 
+-          return i == all.length - 1 ? 3 : syntax(t, END) || t.text == ';;' ? 2 : 1;
++          return i == all.length - 1 ? 3 : syntax(t, END) || /^;[;&]$/.test(t.text) ? 2 : 1;
+         };
+         const breakable = segment.filter(t => t.breaks && !pending.has(t));
+ 
+diff --git a/tools/shast-lib.js b/tools/shast-lib.js
+index 83335d42..5aaf23c4 100644
+--- a/tools/shast-lib.js
++++ b/tools/shast-lib.js
+@@ -13,10 +13,10 @@ const SEXTANTS=[ 0x20, 0x1fb00, 0x1fb03, 0x1fb04, 0x1fb0f, 0x1fb10, 0x1fb13, 0x2
+ 
+ /* ---- dump ------------------------------------------------------------- */
+ 
+-const FLAG_NAMES = ['has_loc', 'has_name', 'has_word', 'wrap', 'has_varn', 'has_in', 'bgnd', 'posix'];
++const FLAG_NAMES = ['has_loc', 'has_name', 'has_word', 'wrap', 'has_varn', 'has_in', 'bgnd', 'posix', 'has_fallthru'];
+ /* the same without opts.keys, as "name,loc" */
+-const FLAG_SHORT = ['loc', 'name', 'word', 'wrap', 'varn', 'in', 'bgnd', 'posix'];
+-const SHORT_ORDER = ['word', 'wrap', 'name', 'varn', 'loc', 'in', 'posix', 'bgnd'];
++const FLAG_SHORT = ['loc', 'name', 'word', 'wrap', 'varn', 'in', 'bgnd', 'posix', 'fallthru'];
++const SHORT_ORDER = ['word', 'wrap', 'name', 'varn', 'loc', 'in', 'posix', 'bgnd', 'fallthru'];
+ 
+ /* the kind column of a record, as wide as the longest name */
+ const KIND_WIDTH = Math.max(...KINDS.map(k => k.length));

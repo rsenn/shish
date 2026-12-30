@@ -7892,4 +7892,15 @@ if (eval 'case a in a) ;& esac') 2>/dev/null; then
   assert_equal "1 2" "$(echo $("$_sh" -c "case a in a) /bin/echo 1 ;& b) /bin/echo 2 ;; esac"))" "as the last command of -c"
 fi
 
+## fixes/568: an external command does not run when its redirection fails
+_d=fixed568.$$
+mkdir "$_d"
+/bin/sh -c ': >'"$_d"'/ran' >"$_d/no/f" 2>/dev/null
+assert_equal 1 $? "an external command with a bad redirection"
+assert_equal "" "$(ls "$_d")" "it does not run"
+/bin/echo x >"$_d/no/f" 2>/dev/null &
+wait $!
+assert_equal 1 $? "nor in the background"
+rm -rf "$_d"
+
 summary

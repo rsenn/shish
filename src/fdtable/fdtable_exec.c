@@ -40,9 +40,11 @@ fdtable_exec(void) {
       return -1;
   }
 
+  /* -1 means a redirection did not open; an entry that does not resolve (a FREE
+     one) is not that */
   fdtable_foreach(i) {
     if(fdtable_resolve(fdtable[i], FDTABLE_FORCE) == FDTABLE_ERROR)
-      return -1;
+      break;
   }
 
   return 0;

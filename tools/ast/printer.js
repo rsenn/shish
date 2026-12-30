@@ -290,7 +290,7 @@ function print(tree, hooks = {}) {
     case_item(n, depth) {
       const cmds = statements(n.cmds);
 
-      return words(n.pats, depth, operator('|', n)) + operator(')', n) + (cmds.length ? line(depth + 1) + block(cmds, depth + 1) : '') + line(depth + 1) + operator(';;', n);
+      return words(n.pats, depth, operator('|', n)) + operator(')', n) + (cmds.length ? line(depth + 1) + block(cmds, depth + 1) : '') + line(depth + 1) + operator(n.fallthru ? ';&' : ';;', n);
     },
   };
 
@@ -354,7 +354,7 @@ function layout(hooks = {}) {
     if(!prev) return '';
     if(next.role == 'comment') return ' ';
     if((opens(prev) && prev.text.endsWith('(')) || (next.role == 'operator' && next.text == ')')) return '';
-    if(opens(prev) || (next.role == 'operator' && /^(;;|\))$/.test(next.text))) return ' ';
+    if(opens(prev) || (next.role == 'operator' && /^(;;|;&|\))$/.test(next.text))) return ' ';
     if(prev.node?.kind == 'case_item' && prev.text == ')') return ' ';
     if(prev.node?.kind == 'case_clause' && prev.text == 'in') return ' ';
 
@@ -403,7 +403,7 @@ function layout(hooks = {}) {
         const from = syntax(t, END) || syntax(t, MIDDLE) ? open[open.length - 1] : null;
 
         if(starts && !t.placed && from) t.gap = t.gap.replace(/[ \t]*$/, ' '.repeat(from.indent));
-        if(starts && !t.placed && t.text == ';;') t.gap = t.gap.replace(/[ \t]*$/, ' '.repeat(indent));
+        if(starts && !t.placed && /^;[;&]$/.test(t.text)) t.gap = t.gap.replace(/[ \t]*$/, ' '.repeat(indent));
 
         const rows = (t.gap + t.text).split('\n');
 
@@ -437,7 +437,7 @@ function layout(hooks = {}) {
           if(syntax(t, START) || (t.role == 'keyword' && t.text == 'in')) return 4;
           if(prev && opens(prev)) return 0;
 
-          return i == all.length - 1 ? 3 : syntax(t, END) || t.text == ';;' ? 2 : 1;
+          return i == all.length - 1 ? 3 : syntax(t, END) || /^;[;&]$/.test(t.text) ? 2 : 1;
         };
         const breakable = segment.filter(t => t.breaks && !pending.has(t));
 

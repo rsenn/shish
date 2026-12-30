@@ -349,7 +349,7 @@ main(int argc, char** argv, char** envp) {
 
   /* wherever it is, and before any -o has touched its file */
   for(v = 1; v < argc && str_diff(argv[v], "--"); v++)
-    if(!str_diff(argv[v], "--help")) {
+    if(fd_out && !str_diff(argv[v], "--help")) {
       ast_usage(fd_out->w);
       return 0;
     }
@@ -414,6 +414,16 @@ main(int argc, char** argv, char** envp) {
         break;
       default: ast_usage(fd_err->w); return 1;
     }
+
+  /* stdout closed and no -o: there is nowhere to write */
+  if(!fd_out) {
+    if(fd_err) {
+      buffer_puts(fd_err->w, "shparse: standard output is closed\n");
+      buffer_flush(fd_err->w);
+    }
+
+    return 1;
+  }
 
   if((save && load) || (load && cmds)) {
     ast_usage(fd_err->w);

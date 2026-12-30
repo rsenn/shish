@@ -1,6 +1,6 @@
 # `;&` in `case` (POSIX.1-2024)
 
-Status: tasks 1-7, 10 and 11 done; 8 and 9 (JSON, JS tools) open (`BUGS: case-fallthrough-json-tools`).
+Status: done.
 
 A clause ending in `;&` goes on with the next clause's list, without testing its patterns:
 
