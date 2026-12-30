@@ -1,4 +1,7 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
+   * doc/case-fallthrough.md, TODO.md: plan for ";&" in case.
+
+2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
    * doc/syntax.md: supported, front-end only, optional and missing shell syntax.
    * BUGS: case has no ;&.
 

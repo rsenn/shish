@@ -35,6 +35,10 @@ not a target. Do not add `+=`, not even as an opt-in flag, unless that changes.
 
 ---
 
+## Next: `;&` in `case` (POSIX.1-2024)
+
+1. [ ] Planned, not started: `doc/case-fallthrough.md` (`BUGS: case-fallthrough-unsupported`).
+
 ## Work queue (session 2026-12-09)
 
 Taken in this order; each ends with BUGS entry removed, `fixes/NN`, a `tests/fixed.sh` case, ChangeLog.
