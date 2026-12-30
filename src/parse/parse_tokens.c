@@ -9,6 +9,7 @@ struct token parse_tokens[] = {
     {0, "NL"},  /* T_NL      - newline */
     {0, ";"},   /* T_SEMI    - semicolon */
     {1, ";;"},  /* T_ENDCASE - end of case */
+    {1, ";&"},  /* T_SEMI_AND - case fallthrough */
     {0, "&"},   /* T_BACKGND - background operator */
     {0, "&&"},  /* T_AND     - boolean AND */
     {0, "|"},   /* T_PIPE    - pipe operator */

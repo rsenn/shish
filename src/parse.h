@@ -154,7 +154,8 @@ enum tok_id {
 
   TI_NL,    /* newline */
   TI_SEMI,  /* semicolon */
-  TI_ECASE, /* end of case (double-semicolon) */
+  TI_ECASE,    /* end of case (double-semicolon) */
+  TI_SEMI_AND, /* semicolon-ampersand (unconditional case fallthrough) */
   TI_BGND,  /* background operator (&) */
   TI_AND,   /* boolean AND (&&) */
   TI_PIPE,  /* pipe operator (|) */
@@ -195,6 +196,7 @@ enum tok_flag {
   T_NL = (1 << TI_NL),
   T_SEMI = (1 << TI_SEMI),
   T_ECASE = (1 << TI_ECASE),
+  T_SEMI_AND = (1 << TI_SEMI_AND),
   T_BGND = (1 << TI_BGND),
   T_AND = (1 << TI_AND),
   T_PIPE = (1 << TI_PIPE),
@@ -221,7 +223,7 @@ enum tok_flag {
   T_UNTIL = (1 << TI_UNTIL),
   T_WHILE = (1 << TI_WHILE),
   T_BEGIN = (1 << TI_BEGIN),
-  T_END = (1 << TI_END),
+  T_END = (int)(1u << TI_END),
   T_NONE = -1
 };
 
