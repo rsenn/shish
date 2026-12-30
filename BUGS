@@ -112,3 +112,5 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 - tests-need-all-builtins: ctest registers tests whose builtins the default configuration leaves
   out (builtin-chmod/ls/realpath/rm/rmdir/sleep/touch/trap/wc/xargs.sh, forks.sh, the grep cases
   of fixed.sh), so a fresh default build fails them.
+- case-fallthrough-unsupported: `case a in a) echo 1 ;& b) echo 2 ;; esac` is a syntax error; POSIX.1-2024
+  has `;&` (bash: "1", "2").

@@ -3,6 +3,7 @@ User documentation, design documents and plans. Plans carry their own "Status:" 
 
 User documentation:
 - building.md - toolchains, options, cross-compilation
+- syntax.md - shell syntax: supported, front end only, options, gaps
 - builtins.md - what is built in, how to choose
 - conformance.md - test suites and scores
 - containers.md, agents.md - shish as a container or AI agent shell

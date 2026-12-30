@@ -52,6 +52,7 @@ static linking, and picking which builtins get compiled in.
 | [Containers](doc/containers.md) | a shell layer that is one file |
 | [Agent sandboxes](doc/agents.md) | shish as an AI harness's `/bin/sh` |
 | [WebAssembly](doc/wasm.md) | emscripten and WASI builds |
+| [Syntax](doc/syntax.md) | supported shell syntax, options and gaps |
 | [Conformance](doc/conformance.md) | test suites and current scores |
 | [Debug output](doc/debug-output.md) | `TRACE()` and `SHISH_TRACE`: following the evaluator |
 | [Interrupts](doc/interrupt.md) | Ctrl-C and `AbortSignal`: stopping a running builtin, `interrupt_poll()` |
