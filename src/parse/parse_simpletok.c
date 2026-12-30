@@ -1,6 +1,7 @@
 #include "../parse.h"
 #include "../source.h"
 #include "../tree.h"
+#include "../features.h"
 
 unsigned int parse_lineno;
 
@@ -119,6 +120,16 @@ parse_simpletok(struct parser* p) {
       /* check for a semicolon, and then check for ;; */
       case ';':
         tok = T_SEMI;
+
+#if WITH_POSIX_2024
+        /* ;& is a command separator followed by a background marker */
+        if(source_peeknc(1) == '&') {
+          advance = 0;
+          source_skip();
+          tok = T_SEMI_AND;
+          break;
+        }
+#endif
 
         /* check if the next char is the same */
       checkdouble: {
