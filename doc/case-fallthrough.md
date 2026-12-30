@@ -41,8 +41,8 @@ In order. Every task leaves a tree that compiles. Line numbers are those of 2026
 
 ### 1. Token: `src/parse.h`, `src/parse/parse_tokens.c`
 
-- [ ] `src/parse.h:157` `enum tok_id`: after `TI_ECASE` add `TI_SEMIAND, /* case fall-through (;&) */`.
-- [ ] `src/parse.h:193` `enum tok_flag`: after `T_ECASE` add `T_SEMI_AND = (1 << TI_SEMIAND),`.
+- [ ] `src/parse.h:157` `enum tok_id`: after `TI_ECASE` add `TI_SEMI_AND, /* case fall-through (;&) */`.
+- [ ] `src/parse.h:193` `enum tok_flag`: after `T_ECASE` add `T_SEMI_AND = (1 << TI_SEMI_AND),`.
 - [ ] Same enum, the last member: **this is now bit 31**, and `1 << 31` overflows `int`:
   ```c
   T_END = (int)(1u << TI_END), /* bit 31: the enum is full */
