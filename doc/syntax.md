@@ -72,6 +72,8 @@ but there is no `!` history expansion.
 
 ## 4. Gaps
 
+Behaviour that differs from the standard, by edition, is in [posix-gaps.md](posix-gaps.md).
+
 ### POSIX
 
 | Construct | Today | Status |

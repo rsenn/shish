@@ -53,6 +53,7 @@ static linking, and picking which builtins get compiled in.
 | [Agent sandboxes](doc/agents.md) | shish as an AI harness's `/bin/sh` |
 | [WebAssembly](doc/wasm.md) | emscripten and WASI builds |
 | [Syntax](doc/syntax.md) | supported shell syntax, options and gaps |
+| [POSIX gaps](doc/posix-gaps.md) | differences from POSIX.1-2008, 2017 and 2024 |
 | [Conformance](doc/conformance.md) | test suites and current scores |
 | [Debug output](doc/debug-output.md) | `TRACE()` and `SHISH_TRACE`: following the evaluator |
 | [Interrupts](doc/interrupt.md) | Ctrl-C and `AbortSignal`: stopping a running builtin, `interrupt_poll()` |

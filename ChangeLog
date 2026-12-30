@@ -1,4 +1,7 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
+   * doc/posix-gaps.md, doc/syntax.md, README.md: shell language gaps to
+     POSIX.1-2008, 2017 and 2024.
+   * BUGS: the gaps found, with a repro each.
    * src/sh.c, src/shformat.c, src/shparse.c: a standard fd closed at
      startup gets the table entry ">&-" makes, not a segfault.
    * src/eval/eval_simple_command.c: a foreground command's redirections
