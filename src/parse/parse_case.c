@@ -1,5 +1,13 @@
 #include "../parse.h"
 #include "../tree.h"
+#include "../features.h"
+
+/* clause terminators: ";;" or (POSIX.1-2024) ";&" (fall through) */
+#if WITH_POSIX_2024
+#define T_CLAUSE_END (T_ESAC | T_ECASE | T_SEMI_AND)
+#else
+#define T_CLAUSE_END (T_ESAC | T_ECASE)
+#endif
 
 /* 3.9.4.3 - parse case statement
  *
@@ -89,11 +97,16 @@ parse_case(struct parser* p) {
       return NULL;
 
     /* parse the compound list */
-    (*cptr)->ncasenode.cmds = parse_compound_list(p, T_ESAC | T_ECASE);
+    (*cptr)->ncasenode.cmds = parse_compound_list(p, T_CLAUSE_END);
 
-    /* expect esac or ;; */
-    if(!parse_expect(p, P_DEFAULT, T_ESAC | T_ECASE, node))
+    /* expect esac or ;; (or ;& under POSIX.1-2024) */
+    if(!parse_expect(p, P_DEFAULT, T_CLAUSE_END, node))
       return NULL;
+
+#if WITH_POSIX_2024
+    /* ;& ends the clause and makes it fall through into the next one */
+    (*cptr)->ncasenode.fallthru = !!(p->tok & T_SEMI_AND);
+#endif
 
     if(p->tok & T_ESAC)
       break;

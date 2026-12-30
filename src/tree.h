@@ -172,6 +172,7 @@ struct ncase {
 struct ncasenode {
   enum kind id;
   unsigned dummy : 1;
+  unsigned fallthru : 1;
   union node* next;
   union node* pats;
   union node* cmds;
