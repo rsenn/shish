@@ -1,4 +1,9 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
+   * src/sh.c, src/shformat.c, src/shparse.c: a standard fd closed at
+     startup gets the table entry ">&-" makes, not a segfault.
+   * src/eval/eval_simple_command.c: a foreground command's redirections
+     are opened in order, a shadowed or unused one that fails is an error.
+   * tests/fixed.sh: tests for these.
    * src/exec/exec_program.c: an external command does not run when its
      redirection fails.
    * src/fdtable/fdtable_exec.c: -1 only when a redirection does not open.

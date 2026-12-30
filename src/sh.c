@@ -193,6 +193,9 @@ main(int argc, char** argv) {
     } else {
       if(e < fd_expected)
         fd_expected = e;
+
+      /* fd_in, fd_out and fd_err are used unchecked: give it the entry ">&-" makes */
+      fd_null(fd_push_allocb(e, e == STDIN_FILENO ? FD_READ : FD_WRITE));
     }
   }
 

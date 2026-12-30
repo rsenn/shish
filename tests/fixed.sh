@@ -7903,4 +7903,32 @@ wait $!
 assert_equal 1 $? "nor in the background"
 rm -rf "$_d"
 
+## fixes/571: a standard fd closed at startup is not a crash
+_sh=$(readlink /proc/$$/exe 2>/dev/null)
+[ -x "$_sh" ] || _sh=shish
+"$_sh" -c 'for' 2>&- </dev/null
+assert_equal 1 $? "a syntax error with stderr closed"
+"$_sh" -c 'nosuch' 2>&- </dev/null
+assert_equal 127 $? "command not found with stderr closed"
+"$_sh" -c 'echo x' >&- 2>/dev/null </dev/null
+assert_equal 1 $? "echo with stdout closed"
+assert_equal 1 "$("$_sh" -c 'read a; echo $?' <&- 2>/dev/null)" "read with stdin closed"
+_d=fixed571.$$
+mkdir "$_d"
+"$_sh" -c 'exec 3>'"$_d"'/f; nosuch; echo ok >&3' 2>&- </dev/null
+assert_equal ok "$(cat "$_d/f")" "no diagnostic lands in a file opened later"
+
+## fixes/572: every redirection of a command is opened, in order
+"$_sh" -c '/bin/true >'"$_d"'/no/g >/dev/null' 2>/dev/null
+assert_equal 1 $? "a shadowed redirection that fails"
+"$_sh" -c 'true 3>'"$_d"'/no/g' 2>/dev/null
+assert_equal 1 $? "an unused redirection that fails"
+"$_sh" -c '>'"$_d"'/no/g >'"$_d"'/late echo x' 2>/dev/null
+assert_equal "1 " "$? $(ls "$_d" | grep late)" "none opens after a failed one"
+mkfifo "$_d/p"
+echo bg >"$_d/p" &
+assert_equal bg "$(cat "$_d/p")" "a background redirection does not block the shell"
+wait
+rm -rf "$_d"
+
 summary

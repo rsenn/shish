@@ -112,8 +112,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 - tests-need-all-builtins: ctest registers tests whose builtins the default configuration leaves
   out (builtin-chmod/ls/realpath/rm/rmdir/sleep/touch/trap/wc/xargs.sh, forks.sh, the grep cases
   of fixed.sh), so a fresh default build fails them.
-- redirect-opened-late: a simple command's redirections are opened when it runs, so a shadowed
-  or unused one is never checked: `shish -c '/bin/true >/no/g >/dev/null; echo $?'` and
-  `shish -c 'true 3>/no/g; echo $?'` print 0 (bash: 1).
-- closed-stderr-segv: a diagnostic with stderr closed segfaults: `shish -c 'for' 2>&-`,
-  `shformat nofile 2>&-`, `shparse nofile 2>&-`.
+- redirect-opened-late: a background command's shadowed or unused redirection is never checked:
+  `shish -c '/bin/true >/no/g >/dev/null & wait $!; echo $?'` and
+  `shish -c 'true 3>/no/g & wait $!; echo $?'` print 0 (bash: 1).

@@ -332,6 +332,10 @@ main(int argc, char** argv, char** envp) {
     } else {
       if(e < fd_expected)
         fd_expected = e;
+
+      /* diagnostics go to fd_err unchecked: give it the entry "2>&-" makes */
+      if(e == STDERR_FILENO)
+        fd_null(fd_push_allocb(e, FD_WRITE));
     }
   }
 
