@@ -105,7 +105,7 @@ several commands is a `list` record with flag `wrap`, which the reader removes.
 | 8 | `brace_group` | ref rdir, list |
 | 9 | `for_clause` | ref rdir, ref args, [string varn], [location], list body |
 | 10 | `case_clause` | ref rdir, branch word, list of `case_item` |
-| 11 | `case_item` | list patterns, list commands |
+| 11 | `case_item` | list patterns, list commands; flag 256: ends in `;&` |
 | 12 | `if_clause` | ref rdir, uint 2 or 3, branch test, branch then, with 3: branch else |
 | 13 | `while_clause` | ref rdir, branch test, list body |
 | 14 | `until_clause` | ref rdir, branch test, list body |

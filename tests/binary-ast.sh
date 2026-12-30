@@ -326,5 +326,14 @@ printf 'echo a `echo bb` c\n' >"$W/bq.sh"
 LOCS=$("$SHPARSE" -r loc "$W/bq.sh" | grep -o 'bq.sh:[0-9]*:[0-9]*' | tr '\n' ' ')
 assert_equal "bq.sh:1:1 bq.sh:1:6 bq.sh:1:9 bq.sh:1:14 bq.sh:1:18 " "$LOCS" "the words inside backquotes are at their script columns"
 
+# ";&" survives the binary AST and the printer
+if (eval 'case a in a) ;& esac') 2>/dev/null; then
+  printf 'case a in a) echo 1 ;& b) echo 2 ;; esac\n' >"$W/f.sh"
+  "$SHPARSE" -S "$W/f.sh" >"$W/f.ast"
+  assert_equal "$(printf '1\n2')" "$("$SH" "$W/f.ast")" ";& runs from a binary AST"
+  "$SHFORMAT" "$W/f.sh" >"$W/f.fmt"
+  assert_equal "$(printf '1\n2')" "$("$SH" "$W/f.fmt")" "shformat keeps ;&"
+fi
+
 rm -rf "$W"
 summary

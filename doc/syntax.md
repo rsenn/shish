@@ -59,6 +59,7 @@ shish posix.sh
 | Syntax | CMake option | Default | Run time |
 |---|---|---|---|
 | `$'...'` (POSIX.1-2024) | `ENABLE_POSIX_2024` | `ON` | |
+| `;&` in `case` (POSIX.1-2024) | `ENABLE_POSIX_2024` | `ON` | |
 | `${v:off:len}` | `ENABLE_PARAM_RANGE` | `AUTO`: off with `BUILTINS=posix` or `minimal` | |
 | `${v/pat/rep}`, `//`, `/#`, `/%` | `ENABLE_PARAM_REPLACE` | `AUTO`, same rule | |
 | alias substitution | `BUILTIN_ALIAS` (nothing to substitute without it) | `AUTO` | |
@@ -75,7 +76,6 @@ but there is no `!` history expansion.
 
 | Construct | Today | Status |
 |---|---|---|
-| `;&` in `case` (POSIX.1-2024) | syntax error | `BUGS: case-fallthrough-unsupported` |
 | `$((...))` that is really `$( (...) ...)` | syntax error | `BUGS: arith-or-subshell-no-fallback` |
 | `<`, `>` at the start of a `${}` word | read as a redirection | `BUGS: lt-gt-in-param-word` |
 | `$(...)` parsed when expanded (aliases) | parsed with the enclosing command | `BUGS: alias-substitution-in-command-substitution` |
@@ -97,7 +97,7 @@ result. Those are the dangerous ones. The priority is a proposal.
 | `<<<word` | syntax error (`shparse` only) | high |
 | `name+=word` | silent: command not found | shelved, see [append-assign.md](append-assign.md) |
 | `<(list)`, `>(list)` | syntax error (`shparse` only) | medium (`BUGS: process-substitution-unsupported`) |
-| `;;&` in `case` | syntax error | medium, with `;&` |
+| `;;&` in `case` | syntax error | medium |
 | `\|&` | syntax error | medium, small |
 | `{1..9}`, `{a..z}` | silent: stays literal | medium, small |
 | `,` and `base#digits` in arithmetic | syntax error | medium (`BUGS: arith-comma-operator-missing`) |

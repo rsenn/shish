@@ -7867,4 +7867,29 @@ if test "$(type awk 2>/dev/null)" = "awk is a shell builtin"; then
   assert_equal "2 1" "$(printf 'a\tb\n' | awk -F '\t' '{print NF, length(FS)}')" "awk -F '\t' is a tab"
 fi
 
+## fixes/567: ";&" in case goes on with the next list (POSIX.1-2024).
+# skipped when built with ENABLE_POSIX_2024=OFF
+if (eval 'case a in a) ;& esac') 2>/dev/null; then
+  eval '
+  assert_equal "1 2" "$(echo $(case a in a) echo 1 ;& b) echo 2 ;; c) echo 3 ;; esac))" ";& runs the next list"
+  assert_equal "1 2 3" "$(echo $(case a in a) echo 1 ;& b) echo 2 ;& c) echo 3 ;; esac))" ";& chains"
+  assert_equal "2" "$(case b in a) echo 1 ;& b) echo 2 ;; esac)" "a clause reached by its pattern"
+  assert_equal "1" "$(case a in a) echo 1 ;& esac)" ";& before esac"
+  assert_equal "1 2" "$(echo $(case a in a) echo 1 ;& b$(echo x >&2)) echo 2 ;; esac 2>&1))" "no pattern of the next clause is expanded"
+  case a in a) false ;& esac; assert_equal 1 $? "status of the last list"
+  case a in a) false ;& b) ;; esac; assert_equal 0 $? "an empty last list gives 0"
+  assert_equal 1 "$(case a in a) false ;& b) echo $? ;; esac)" "\$? in the next list"
+  f() { case a in a) return 3 ;& b) echo no ;; esac; }
+  assert_equal ":3" "$(f; echo ":$?")" "return does not fall through"
+  assert_equal "" "$(set -e; case a in a) false ;& b) echo no ;; esac)" "set -e does not fall through"
+  assert_equal "1 2" "$(echo $(for i in 1; do case a in a) echo 1 ;& b) echo 2; break ;; esac; done))" "break in a later list"
+  f() { case a in a) echo 1 ;& b) echo 2 ;; esac; }
+  assert_equal "1 2" "$(echo $(f))" "a function body keeps ;&"
+  assert_equal "1 2" "$(echo $(echo | case a in a) echo 1 ;& b) /bin/echo 2 ;; esac))" "in a pipeline stage"
+  '
+  _sh=$(readlink /proc/$$/exe 2>/dev/null)
+  [ -x "$_sh" ] || _sh=shish
+  assert_equal "1 2" "$(echo $("$_sh" -c "case a in a) /bin/echo 1 ;& b) /bin/echo 2 ;; esac"))" "as the last command of -c"
+fi
+
 summary

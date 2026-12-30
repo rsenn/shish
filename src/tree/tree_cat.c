@@ -371,7 +371,8 @@ again:
       if(node->ncasenode.cmds)
         tree_catlist_n(node->ncasenode.cmds, sa, sep == NULL ? "\n" : sep, depth + 1);
 
-      stralloc_cats(sa, sep == NULL ? " ;;" : ";;");
+      stralloc_cats(sa, sep == NULL ? " " : "");
+      stralloc_cats(sa, node->ncasenode.fallthru ? ";&" : ";;");
       break;
     }
 

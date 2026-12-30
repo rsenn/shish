@@ -128,10 +128,10 @@ endmacro()
 #
 # option_posix_2024
 #
-# What POSIX.1-2024 added to the shell language: $'...'.
+# What POSIX.1-2024 added to the shell language: $'...' and ";&" in case.
 #
 macro(option_posix_2024)
-  option(ENABLE_POSIX_2024 "POSIX.1-2024 features of the shell language: $'...'" ON)
+  option(ENABLE_POSIX_2024 "POSIX.1-2024 features of the shell language: $'...', ;& in case" ON)
 
   if(NOT ENABLE_POSIX_2024)
     add_definitions(-DWITH_POSIX_2024=0)

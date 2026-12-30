@@ -122,10 +122,9 @@ parse_simpletok(struct parser* p) {
         tok = T_SEMI;
 
 #if WITH_POSIX_2024
-        /* ;& is a command separator followed by a background marker */
+        /* ";&": case fall-through */
         if(source_peeknc(1) == '&') {
-          advance = 0;
-          source_skip();
+          source_skip(); /* ';', the common exit below takes '&' */
           tok = T_SEMI_AND;
           break;
         }

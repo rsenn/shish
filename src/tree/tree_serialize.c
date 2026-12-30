@@ -254,7 +254,11 @@ record(serialization* ser, const union node* n, int id) {
     case N_CASE:
       CHILD(n->ncase.rdir);
       break;
-    case N_CASENODE: break;
+    case N_CASENODE:
+      if(n->ncasenode.fallthru)
+        flags |= FLAG_FALLTHRU;
+
+      break;
     case N_IF: CHILD(n->nif.rdir); break;
     case N_WHILE:
     case N_UNTIL: CHILD(n->nloop.rdir); break;

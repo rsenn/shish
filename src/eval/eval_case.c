@@ -5,6 +5,32 @@
 #include "../../lib/stralloc.h"
 #include "../tree.h"
 #include "../fdtable.h"
+#include "../features.h"
+#include "../sh.h"
+
+/* runs the matched clause's list, and those it falls through to */
+static int
+eval_case_body(struct eval* e, union node* node) {
+#if WITH_POSIX_2024
+  /* only the last list may be a tail command */
+  int ex = e->flags & E_EXIT;
+
+  e->flags &= ~E_EXIT;
+
+  for(; node->ncasenode.fallthru && node->next; node = node->next) {
+    sh->exitcode = eval_tree(e, node->ncasenode.cmds, E_LIST);
+
+    if(EVAL_UNWINDING())
+      return sh->exitcode;
+
+    TRACE(TRACE_EVAL, "case.fallthru", trace_int("status", sh->exitcode));
+  }
+
+  e->flags |= ex;
+#endif
+
+  return eval_tree(e, node->ncasenode.cmds, E_LIST);
+}
 
 /* evaluate case conditional construct (3.9.4.3)
  * ----------------------------------------------------------------------- */
@@ -88,7 +114,7 @@ eval_case(struct eval* e, struct ncase* ncase) {
         TRACE(TRACE_EVAL, "case.match", trace_str("word", word.s), trace_str("pattern", pattern.s));
         stralloc_free(&pattern);
         stralloc_free(&word);
-        return eval_tree(e, node->ncasenode.cmds, E_LIST);
+        return eval_case_body(e, node);
       }
 
       stralloc_zero(&pattern);

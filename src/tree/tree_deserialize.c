@@ -1,5 +1,6 @@
 #include "../tree.h"
 #include "../tree_ser.h"
+#include "../features.h"
 #include "../../lib/alloc.h"
 #include "../../lib/arena.h"
 #include "../../lib/buffer.h"
@@ -330,6 +331,15 @@ read_node(serialization* ser) {
       break;
     }
     case N_CASENODE:
+#if WITH_POSIX_2024
+      n->ncasenode.fallthru = !!(flags & FLAG_FALLTHRU);
+#else
+      if(flags & FLAG_FALLTHRU) {
+        ser->err = TREE_SER_ERR_KIND;
+        return NULL;
+      }
+#endif
+
       n->ncasenode.pats = read_list(ser);
       in_place = &n->ncasenode.cmds;
       break;

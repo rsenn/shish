@@ -19,6 +19,7 @@ enum {
   FLAG_IN = 1u << 5,
   FLAG_BGND = 1u << 6,
   FLAG_POSIX = 1u << 7,
+  FLAG_FALLTHRU = 1u << 8, /* case_item ending in ;& */
 };
 
 /* the first number of a comment, a record of a command list: that of a

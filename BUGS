@@ -112,5 +112,8 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 - tests-need-all-builtins: ctest registers tests whose builtins the default configuration leaves
   out (builtin-chmod/ls/realpath/rm/rmdir/sleep/touch/trap/wc/xargs.sh, forks.sh, the grep cases
   of fixed.sh), so a fresh default build fails them.
-- case-fallthrough-unsupported: `case a in a) echo 1 ;& b) echo 2 ;; esac` is a syntax error; POSIX.1-2024
-  has `;&` (bash: "1", "2").
+- case-fallthrough-json-tools: `shparse` JSON and `tools/shast.js` ignore `;&`: `shparse -c 'case a in a) x;& esac'`
+  has no "fallthru", so a reprint from JSON writes `;;` (doc/case-fallthrough.md tasks 8 and 9).
+- failed-redirect-runs-command: `shish -c '/bin/ls >/no/g; echo $?'` reports the error, then runs ls anyway;
+  `/bin/true >/no/g` gives status 0 (bash: 1, not run).
+- shparse-closed-stdout-segv: `shparse -S /dev/null >&-` segfaults.

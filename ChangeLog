@@ -1,4 +1,12 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
+   * src/parse.h, src/parse/parse_tokens.c, src/parse/parse_simpletok.c,
+     src/tree.h, src/parse/parse_case.c: parse ";&" in case (POSIX.1-2024).
+   * src/eval/eval_case.c: ";&" goes on with the next clause's list.
+   * src/tree/tree_cat.c, src/tree_ser.h, src/tree/tree_serialize.c,
+     src/tree/tree_deserialize.c: print and serialize ";&".
+   * tests/fixed.sh, tests/binary-ast.sh: tests for ";&".
+
+2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
    * doc/case-fallthrough-report.md: status of the `;&` task.
    * doc/INDEX.md: link the report next to the plan.
 

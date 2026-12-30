@@ -1,0 +1,308 @@
+diff --git a/cmake/Options.cmake b/cmake/Options.cmake
+index b60fd196..4484be33 100644
+--- a/cmake/Options.cmake
++++ b/cmake/Options.cmake
+@@ -128,10 +128,10 @@ endmacro()
+ #
+ # option_posix_2024
+ #
+-# What POSIX.1-2024 added to the shell language: $'...'.
++# What POSIX.1-2024 added to the shell language: $'...' and ";&" in case.
+ #
+ macro(option_posix_2024)
+-  option(ENABLE_POSIX_2024 "POSIX.1-2024 features of the shell language: $'...'" ON)
++  option(ENABLE_POSIX_2024 "POSIX.1-2024 features of the shell language: $'...', ;& in case" ON)
+ 
+   if(NOT ENABLE_POSIX_2024)
+     add_definitions(-DWITH_POSIX_2024=0)
+diff --git a/src/eval/eval_case.c b/src/eval/eval_case.c
+index d22c3f95..c7db715d 100644
+--- a/src/eval/eval_case.c
++++ b/src/eval/eval_case.c
+@@ -5,6 +5,32 @@
+ #include "../../lib/stralloc.h"
+ #include "../tree.h"
+ #include "../fdtable.h"
++#include "../features.h"
++#include "../sh.h"
++
++/* runs the matched clause's list, and those it falls through to */
++static int
++eval_case_body(struct eval* e, union node* node) {
++#if WITH_POSIX_2024
++  /* only the last list may be a tail command */
++  int ex = e->flags & E_EXIT;
++
++  e->flags &= ~E_EXIT;
++
++  for(; node->ncasenode.fallthru && node->next; node = node->next) {
++    sh->exitcode = eval_tree(e, node->ncasenode.cmds, E_LIST);
++
++    if(EVAL_UNWINDING())
++      return sh->exitcode;
++
++    TRACE(TRACE_EVAL, "case.fallthru", trace_int("status", sh->exitcode));
++  }
++
++  e->flags |= ex;
++#endif
++
++  return eval_tree(e, node->ncasenode.cmds, E_LIST);
++}
+ 
+ /* evaluate case conditional construct (3.9.4.3)
+  * ----------------------------------------------------------------------- */
+@@ -88,7 +114,7 @@ eval_case(struct eval* e, struct ncase* ncase) {
+         TRACE(TRACE_EVAL, "case.match", trace_str("word", word.s), trace_str("pattern", pattern.s));
+         stralloc_free(&pattern);
+         stralloc_free(&word);
+-        return eval_tree(e, node->ncasenode.cmds, E_LIST);
++        return eval_case_body(e, node);
+       }
+ 
+       stralloc_zero(&pattern);
+diff --git a/src/parse.h b/src/parse.h
+index 57fe41ff..9a7f906b 100644
+--- a/src/parse.h
++++ b/src/parse.h
+@@ -154,7 +154,8 @@ enum tok_id {
+ 
+   TI_NL,    /* newline */
+   TI_SEMI,  /* semicolon */
+-  TI_ECASE, /* end of case (double-semicolon) */
++  TI_ECASE,    /* end of case (double-semicolon) */
++  TI_SEMI_AND, /* semicolon-ampersand (unconditional case fallthrough) */
+   TI_BGND,  /* background operator (&) */
+   TI_AND,   /* boolean AND (&&) */
+   TI_PIPE,  /* pipe operator (|) */
+@@ -195,6 +196,7 @@ enum tok_flag {
+   T_NL = (1 << TI_NL),
+   T_SEMI = (1 << TI_SEMI),
+   T_ECASE = (1 << TI_ECASE),
++  T_SEMI_AND = (1 << TI_SEMI_AND),
+   T_BGND = (1 << TI_BGND),
+   T_AND = (1 << TI_AND),
+   T_PIPE = (1 << TI_PIPE),
+@@ -221,7 +223,7 @@ enum tok_flag {
+   T_UNTIL = (1 << TI_UNTIL),
+   T_WHILE = (1 << TI_WHILE),
+   T_BEGIN = (1 << TI_BEGIN),
+-  T_END = (1 << TI_END),
++  T_END = (int)(1u << TI_END),
+   T_NONE = -1
+ };
+ 
+diff --git a/src/parse/parse_case.c b/src/parse/parse_case.c
+index cdce499f..de3a4c77 100644
+--- a/src/parse/parse_case.c
++++ b/src/parse/parse_case.c
+@@ -1,5 +1,13 @@
+ #include "../parse.h"
+ #include "../tree.h"
++#include "../features.h"
++
++/* clause terminators: ";;" or (POSIX.1-2024) ";&" (fall through) */
++#if WITH_POSIX_2024
++#define T_CLAUSE_END (T_ESAC | T_ECASE | T_SEMI_AND)
++#else
++#define T_CLAUSE_END (T_ESAC | T_ECASE)
++#endif
+ 
+ /* 3.9.4.3 - parse case statement
+  *
+@@ -89,12 +97,17 @@ parse_case(struct parser* p) {
+       return NULL;
+ 
+     /* parse the compound list */
+-    (*cptr)->ncasenode.cmds = parse_compound_list(p, T_ESAC | T_ECASE);
++    (*cptr)->ncasenode.cmds = parse_compound_list(p, T_CLAUSE_END);
+ 
+-    /* expect esac or ;; */
+-    if(!parse_expect(p, P_DEFAULT, T_ESAC | T_ECASE, node))
++    /* expect esac or ;; (or ;& under POSIX.1-2024) */
++    if(!parse_expect(p, P_DEFAULT, T_CLAUSE_END, node))
+       return NULL;
+ 
++#if WITH_POSIX_2024
++    /* ;& ends the clause and makes it fall through into the next one */
++    (*cptr)->ncasenode.fallthru = !!(p->tok & T_SEMI_AND);
++#endif
++
+     if(p->tok & T_ESAC)
+       break;
+ 
+diff --git a/src/parse/parse_simpletok.c b/src/parse/parse_simpletok.c
+index ec6379fc..37467f2c 100644
+--- a/src/parse/parse_simpletok.c
++++ b/src/parse/parse_simpletok.c
+@@ -1,6 +1,7 @@
+ #include "../parse.h"
+ #include "../source.h"
+ #include "../tree.h"
++#include "../features.h"
+ 
+ unsigned int parse_lineno;
+ 
+@@ -120,6 +121,15 @@ parse_simpletok(struct parser* p) {
+       case ';':
+         tok = T_SEMI;
+ 
++#if WITH_POSIX_2024
++        /* ";&": case fall-through */
++        if(source_peeknc(1) == '&') {
++          source_skip(); /* ';', the common exit below takes '&' */
++          tok = T_SEMI_AND;
++          break;
++        }
++#endif
++
+         /* check if the next char is the same */
+       checkdouble: {
+         char c2;
+diff --git a/src/parse/parse_tokens.c b/src/parse/parse_tokens.c
+index a2bd00f2..54bfce88 100644
+--- a/src/parse/parse_tokens.c
++++ b/src/parse/parse_tokens.c
+@@ -9,6 +9,7 @@ struct token parse_tokens[] = {
+     {0, "NL"},  /* T_NL      - newline */
+     {0, ";"},   /* T_SEMI    - semicolon */
+     {1, ";;"},  /* T_ENDCASE - end of case */
++    {1, ";&"},  /* T_SEMI_AND - case fallthrough */
+     {0, "&"},   /* T_BACKGND - background operator */
+     {0, "&&"},  /* T_AND     - boolean AND */
+     {0, "|"},   /* T_PIPE    - pipe operator */
+diff --git a/src/tree.h b/src/tree.h
+index e3156488..df5cf42b 100644
+--- a/src/tree.h
++++ b/src/tree.h
+@@ -172,6 +172,7 @@ struct ncase {
+ struct ncasenode {
+   enum kind id;
+   unsigned dummy : 1;
++  unsigned fallthru : 1;
+   union node* next;
+   union node* pats;
+   union node* cmds;
+diff --git a/src/tree/tree_cat.c b/src/tree/tree_cat.c
+index d8f4103d..8027551e 100644
+--- a/src/tree/tree_cat.c
++++ b/src/tree/tree_cat.c
+@@ -371,7 +371,8 @@ again:
+       if(node->ncasenode.cmds)
+         tree_catlist_n(node->ncasenode.cmds, sa, sep == NULL ? "\n" : sep, depth + 1);
+ 
+-      stralloc_cats(sa, sep == NULL ? " ;;" : ";;");
++      stralloc_cats(sa, sep == NULL ? " " : "");
++      stralloc_cats(sa, node->ncasenode.fallthru ? ";&" : ";;");
+       break;
+     }
+ 
+diff --git a/src/tree/tree_deserialize.c b/src/tree/tree_deserialize.c
+index 5168a356..e957ac19 100644
+--- a/src/tree/tree_deserialize.c
++++ b/src/tree/tree_deserialize.c
+@@ -1,5 +1,6 @@
+ #include "../tree.h"
+ #include "../tree_ser.h"
++#include "../features.h"
+ #include "../../lib/alloc.h"
+ #include "../../lib/arena.h"
+ #include "../../lib/buffer.h"
+@@ -330,6 +331,15 @@ read_node(serialization* ser) {
+       break;
+     }
+     case N_CASENODE:
++#if WITH_POSIX_2024
++      n->ncasenode.fallthru = !!(flags & FLAG_FALLTHRU);
++#else
++      if(flags & FLAG_FALLTHRU) {
++        ser->err = TREE_SER_ERR_KIND;
++        return NULL;
++      }
++#endif
++
+       n->ncasenode.pats = read_list(ser);
+       in_place = &n->ncasenode.cmds;
+       break;
+diff --git a/src/tree/tree_serialize.c b/src/tree/tree_serialize.c
+index 55618e50..e8d0c0a2 100644
+--- a/src/tree/tree_serialize.c
++++ b/src/tree/tree_serialize.c
+@@ -254,7 +254,11 @@ record(serialization* ser, const union node* n, int id) {
+     case N_CASE:
+       CHILD(n->ncase.rdir);
+       break;
+-    case N_CASENODE: break;
++    case N_CASENODE:
++      if(n->ncasenode.fallthru)
++        flags |= FLAG_FALLTHRU;
++
++      break;
+     case N_IF: CHILD(n->nif.rdir); break;
+     case N_WHILE:
+     case N_UNTIL: CHILD(n->nloop.rdir); break;
+diff --git a/src/tree_ser.h b/src/tree_ser.h
+index 4a046d32..3db9bce3 100644
+--- a/src/tree_ser.h
++++ b/src/tree_ser.h
+@@ -19,6 +19,7 @@ enum {
+   FLAG_IN = 1u << 5,
+   FLAG_BGND = 1u << 6,
+   FLAG_POSIX = 1u << 7,
++  FLAG_FALLTHRU = 1u << 8, /* case_item ending in ;& */
+ };
+ 
+ /* the first number of a comment, a record of a command list: that of a
+diff --git a/tests/binary-ast.sh b/tests/binary-ast.sh
+index 70bdd68a..dd7012b8 100644
+--- a/tests/binary-ast.sh
++++ b/tests/binary-ast.sh
+@@ -326,5 +326,14 @@ printf 'echo a `echo bb` c\n' >"$W/bq.sh"
+ LOCS=$("$SHPARSE" -r loc "$W/bq.sh" | grep -o 'bq.sh:[0-9]*:[0-9]*' | tr '\n' ' ')
+ assert_equal "bq.sh:1:1 bq.sh:1:6 bq.sh:1:9 bq.sh:1:14 bq.sh:1:18 " "$LOCS" "the words inside backquotes are at their script columns"
+ 
++# ";&" survives the binary AST and the printer
++if (eval 'case a in a) ;& esac') 2>/dev/null; then
++  printf 'case a in a) echo 1 ;& b) echo 2 ;; esac\n' >"$W/f.sh"
++  "$SHPARSE" -S "$W/f.sh" >"$W/f.ast"
++  assert_equal "$(printf '1\n2')" "$("$SH" "$W/f.ast")" ";& runs from a binary AST"
++  "$SHFORMAT" "$W/f.sh" >"$W/f.fmt"
++  assert_equal "$(printf '1\n2')" "$("$SH" "$W/f.fmt")" "shformat keeps ;&"
++fi
++
+ rm -rf "$W"
+ summary
+diff --git a/tests/fixed.sh b/tests/fixed.sh
+index bcf67f71..5676d001 100755
+--- a/tests/fixed.sh
++++ b/tests/fixed.sh
+@@ -7867,4 +7867,29 @@ if test "$(type awk 2>/dev/null)" = "awk is a shell builtin"; then
+   assert_equal "2 1" "$(printf 'a\tb\n' | awk -F '\t' '{print NF, length(FS)}')" "awk -F '\t' is a tab"
+ fi
+ 
++## fixes/567: ";&" in case goes on with the next list (POSIX.1-2024).
++# skipped when built with ENABLE_POSIX_2024=OFF
++if (eval 'case a in a) ;& esac') 2>/dev/null; then
++  eval '
++  assert_equal "1 2" "$(echo $(case a in a) echo 1 ;& b) echo 2 ;; c) echo 3 ;; esac))" ";& runs the next list"
++  assert_equal "1 2 3" "$(echo $(case a in a) echo 1 ;& b) echo 2 ;& c) echo 3 ;; esac))" ";& chains"
++  assert_equal "2" "$(case b in a) echo 1 ;& b) echo 2 ;; esac)" "a clause reached by its pattern"
++  assert_equal "1" "$(case a in a) echo 1 ;& esac)" ";& before esac"
++  assert_equal "1 2" "$(echo $(case a in a) echo 1 ;& b$(echo x >&2)) echo 2 ;; esac 2>&1))" "no pattern of the next clause is expanded"
++  case a in a) false ;& esac; assert_equal 1 $? "status of the last list"
++  case a in a) false ;& b) ;; esac; assert_equal 0 $? "an empty last list gives 0"
++  assert_equal 1 "$(case a in a) false ;& b) echo $? ;; esac)" "\$? in the next list"
++  f() { case a in a) return 3 ;& b) echo no ;; esac; }
++  assert_equal ":3" "$(f; echo ":$?")" "return does not fall through"
++  assert_equal "" "$(set -e; case a in a) false ;& b) echo no ;; esac)" "set -e does not fall through"
++  assert_equal "1 2" "$(echo $(for i in 1; do case a in a) echo 1 ;& b) echo 2; break ;; esac; done))" "break in a later list"
++  f() { case a in a) echo 1 ;& b) echo 2 ;; esac; }
++  assert_equal "1 2" "$(echo $(f))" "a function body keeps ;&"
++  assert_equal "1 2" "$(echo $(echo | case a in a) echo 1 ;& b) /bin/echo 2 ;; esac))" "in a pipeline stage"
++  '
++  _sh=$(readlink /proc/$$/exe 2>/dev/null)
++  [ -x "$_sh" ] || _sh=shish
++  assert_equal "1 2" "$(echo $("$_sh" -c "case a in a) /bin/echo 1 ;& b) /bin/echo 2 ;; esac"))" "as the last command of -c"
++fi
++
+ summary
