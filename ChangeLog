@@ -1,4 +1,10 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
+   * src/builtin/builtin_hash.c: hash and hash -l skip forgotten paths and
+     functions (hash-2024).
+   * BUGS: hash-2024 removed.
+   * tests: cases for it; fixes/577-hash-2024.patch: source change.
+
+2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
    * src/builtin/builtin_source.c: . and source accept a leading "--"
      (dot-double-dash).
    * BUGS: dot-double-dash removed.

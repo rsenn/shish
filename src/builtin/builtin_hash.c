@@ -22,6 +22,11 @@ hash_print_table(void) {
 
   for(i = 0; i < EXEC_HASHSIZE; i++) {
     for(h = exec_hashtbl[i]; h; h = h->next) {
+      if(h->cmd.id == H_FUNCTION)
+        continue;
+      if(h->cmd.id == H_PROGRAM && h->mask == -1)
+        continue;
+
       /* print hits right-aligned */
       n = fmt_ulong(num, h->hits);
       num[n] = '\0';
@@ -36,7 +41,6 @@ hash_print_table(void) {
         case H_EXEC:
         case H_SBUILTIN: buffer_putm_internal(fd_out->w, h->name, " (special builtin)", NULL); break;
         case H_BUILTIN: buffer_putm_internal(fd_out->w, h->name, " (builtin)", NULL); break;
-        case H_FUNCTION: buffer_putm_internal(fd_out->w, h->name, " (function)", NULL); break;
       }
 
       buffer_putnlflush(fd_out->w);
@@ -58,7 +62,7 @@ hash_print_reusable(void) {
 
   for(i = 0; i < EXEC_HASHSIZE; i++)
     for(h = exec_hashtbl[i]; h; h = h->next)
-      if(h->cmd.id == H_PROGRAM)
+      if(h->cmd.id == H_PROGRAM && h->mask != -1)
         buffer_putm_internal(fd_out->w, "hash -p ", h->cmd.path, " ", h->name, "\n", NULL);
 
   exec_map_each(hash_print_map, NULL);

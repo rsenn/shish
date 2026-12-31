@@ -49,7 +49,7 @@ Ordered by how likely a script is to hit them.
 | `trap -p` | done |
 | `export`, `readonly` as declaration utilities | done |
 | `command` as a declaration utility | done |
-| `hash` | partial: a `PATH` assignment leaves the old entries listed, and functions are listed (`hash-2024`) |
+| `hash` | done |
 | `printf` `%n$` numbered arguments | missing (`printf-numbered-args`) |
 | special built-ins accept `--` | done |
 

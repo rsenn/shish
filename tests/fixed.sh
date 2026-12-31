@@ -7960,4 +7960,13 @@ assert_equal "0" "$("$_sh" -c '. -- /dev/null a b; echo $#')" ". -- file args"
 assert_equal "0" "$("$_sh" -c 'source -- /dev/null; echo $?')" "source accepts --"
 assert_equal "" "$("$_sh" -c 'trap')" "trap without -p and without operands prints nothing"
 
+## fixes/577: hash lists only what is still valid
+_d=$PWD/fixed577.$$
+mkdir "$_d"
+printf '#!/bin/sh\n' >"$_d/zz"
+chmod +x "$_d/zz"
+assert_equal "1 0" "$("$_sh" -c 'PATH='$_d':/bin; zz; a=$(hash | grep -c zz); PATH=/bin; echo $a $(hash | grep -c zz)')" "hash forgets a path after PATH changes"
+assert_equal "0" "$("$_sh" -c 'f() { :; }; f; hash | grep -c "(function)"')" "hash does not list functions"
+rm -rf "$_d"
+
 summary
