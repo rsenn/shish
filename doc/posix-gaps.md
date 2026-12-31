@@ -25,7 +25,6 @@ Ordered by how likely a script is to hit them.
 | `echo "${y-\}}"` | `\}` | `}` | `param-word-escaped-brace` |
 | `${#x}`, `?` with a multibyte character in a UTF-8 locale | counts bytes | counts characters | `multibyte-chars` |
 | `$((a=2, a+1))` | syntax error | `3` | `arith-comma-operator-missing` |
-| `$((08))` | `8` | error | `arith-octal-bad-digit` |
 | `$((echo a) \| cat)` | syntax error | `a` | `arith-or-subshell-no-fallback` |
 | `${u:-<}`, `${u:->x}` | read as redirections | literal text | `lt-gt-in-param-word` |
 | aliases and `$(...)` | parsed with the enclosing command | parsed when run | `alias-substitution-in-command-substitution`, `input-not-read-line-wise` |

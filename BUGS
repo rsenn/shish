@@ -105,8 +105,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
   quote from $'...' unescaped, so its output does not parse: shformat on
   "echo $'a\'b'" prints "echo 'a'b'".
 
-- arith-octal-bad-digit: a digit that is not octal after a leading 0 is taken as decimal:
-  echo $((08)) prints 8 (bash, dash: error).
 - async-external-stdin-dup: in an asynchronous list an external command's <&0 gets the shell's
   stdin, not /dev/null: shish +m -c 'exec <file; /bin/cat <&0 & wait' prints the file (dash:
   nothing). posix/async-p.tst:57 fails when cat is not built in.

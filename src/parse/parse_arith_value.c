@@ -33,6 +33,7 @@ parse_arith_value(struct parser* p) {
     unsigned base = 10;
     size_t n = 0;
     int64 num = 0;
+    int bad = 0;
 
     do {
       x[n++] = c;
@@ -57,10 +58,22 @@ parse_arith_value(struct parser* p) {
       }
     } while(digit && n < FMT_LONG);
 
+    /* "08", "019": kept as a word, so expanding it fails as x=08 does */
+    if(x[0] == '0' && base != 16 && (base == 8 ? parse_isdigit(c) : n > 1)) {
+      bad = 1;
+
+      while(n < FMT_LONG && parse_isdigit(c)) {
+        x[n++] = c;
+
+        if(source_next(&c) <= 0)
+          break;
+      }
+    }
+
     x[n] = '\0';
 
     /* "0$v", "1$v2": a number glued to a substitution is one word, expanded before it is read */
-    if(c == '$' && n < FMT_LONG) {
+    if((c == '$' || bad) && n < FMT_LONG) {
       char c2;
 
       /* the word keeps the prefix: "0x$v" */

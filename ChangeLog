@@ -1,4 +1,10 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * an arithmetic constant or variable like 08 or 019 is an error
+     (arith-octal-bad-digit).
+   * BUGS: arith-octal-bad-digit removed.
+   * tests: cases for it; fixes/583-arith-octal-bad-digit.patch: source change.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * set -u makes a bare $! with no background job an error, and no longer
      rejects ${x-} (nounset-bang).
    * BUGS: nounset-bang removed.

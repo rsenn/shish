@@ -32,6 +32,7 @@ scan_number(const char* x, int64* n, unsigned* base) {
 
 /* read all of t[0..n) as one number, "-" or "+" first: 1 on success, 0 if anything is left or
  * there is no digit. "012" is octal and "0x1f" hex, as in a literal.
+ * "08", "09" are invalid (octal digits only 0-7).
  * ----------------------------------------------------------------------- */
 static int
 scan_whole(const char* t, size_t n, int64* r) {
@@ -41,8 +42,14 @@ scan_whole(const char* t, size_t n, int64* r) {
   t += skip;
   n -= skip;
 
-  if(n && *t == '0')
-    prefix = (n > 1 && (t[1] == 'x' || t[1] == 'X')) ? 2 : 1;
+  if(n && *t == '0') {
+    if(n > 1 && (t[1] == 'x' || t[1] == 'X'))
+      prefix = 2;
+    else if(n > 1 && (t[1] == '8' || t[1] == '9'))
+      return 0;
+    else
+      prefix = 1;
+  }
 
   k = scan_number(t, r, 0);
 

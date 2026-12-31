@@ -7995,5 +7995,12 @@ assert_equal 'export Q="1"' "$("$_sh" -c 'export Q=1; export -p | grep "^export 
 assert_equal '' "$("$_sh" -c 'set -u; echo $!; echo no' 2>/dev/null)" "fixes/582 P4"
 assert_equal x "$("$_sh" -c 'set -u; echo "${!-x}"' 2>/dev/null)" "fixes/582 P4"
 assert_equal y "$("$_sh" -c 'set -u; true & echo ${!:+y}' 2>/dev/null)" "fixes/582 P4"
+assert_equal . "$("$_sh" -c 'set -u; echo "${x-}${x:-}${1-}${!-}."' 2>/dev/null)" "fixes/582 P4 empty word"
+
+## fixes/583: 08 is not a valid number
+assert_equal '0 8 31 10' "$("$_sh" -c 'echo $((0)) $((010)) $((0x1f)) $((10))' 2>/dev/null)" "fixes/583 P5"
+assert_equal '' "$("$_sh" -c 'echo $((08)); echo no' 2>/dev/null)" "fixes/583 P5 literal"
+assert_equal '' "$("$_sh" -c 'echo $((018)); echo no' 2>/dev/null)" "fixes/583 P5 inner digit"
+assert_equal '' "$("$_sh" -c 'x=09; echo $((x)); echo no' 2>/dev/null)" "fixes/583 P5 variable"
 
 summary
