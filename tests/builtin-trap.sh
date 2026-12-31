@@ -46,15 +46,14 @@ OUTFILE=$(mktemp)
 assert_equal "iter-29" "$(cat "$OUTFILE")" "retrapping a signal 30 times (past sig_push()'s 16-deep stack) still works, and only the last trap fires"
 rm -f "$OUTFILE"
 
-## "trap - SIG" resets to the default disposition and removes it from
-## "trap -p"'s listing
+## "trap - SIG" resets to the default disposition and trap -p shows it
 OUTFILE=$(mktemp)
 (
   trap 'echo should-not-print' TERM
   trap - TERM
   trap -p TERM
 ) > "$OUTFILE"
-assert_equal "" "$(cat "$OUTFILE")" "trap - SIG resets to default and trap -p SIG then prints nothing for it"
+assert_equal "trap -- - TERM" "$(cat "$OUTFILE")" "trap - SIG resets to default and trap -p SIG shows the default action"
 rm -f "$OUTFILE"
 
 ## trap -p with no operand lists every currently-installed trap
@@ -92,7 +91,7 @@ assert_equal "trap-ran" "$X" "a subshell's own EXIT trap fires exactly once (not
 OUTFILE80=$(mktemp)
 ( trap 'echo inner-trap' EXIT )
 trap -p EXIT > "$OUTFILE80"
-assert_equal "" "$(cat "$OUTFILE80")" "an EXIT trap set inside a subshell must not leak into the parent shell's trap list"
+assert_equal "trap -- - EXIT" "$(cat "$OUTFILE80")" "an EXIT trap set inside a subshell must not leak into the parent shell's trap list"
 rm -f "$OUTFILE80"
 
 ## the parent's own EXIT trap must be unaffected by an unrelated one

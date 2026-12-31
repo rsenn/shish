@@ -46,7 +46,7 @@ Ordered by how likely a script is to hit them.
 | `test` `-nt`, `-ot`, `-ef`, `<`, `>` | done |
 | `cd -e`, error on `cd ''` | done |
 | `ulimit -H -S -a -c -d -n -s -t -v` | done |
-| `trap -p` | partial: prints nothing for a default action (`trap-p-defaults`) |
+| `trap -p` | done |
 | `export`, `readonly` as declaration utilities | done |
 | `command` as a declaration utility | done |
 | `hash` | partial: a `PATH` assignment leaves the old entries listed, and functions are listed (`hash-2024`) |

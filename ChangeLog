@@ -1,4 +1,12 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
+   * src/builtin/builtin_trap.c: trap -p prints conditions with the default
+     action (trap-p-defaults).
+   * BUGS: trap-p-defaults removed.
+   * doc/posix-gaps.md: trap -p marked done.
+   * tests/fixed.sh: tests for trap -p with default action.
+   * fixes/575-trap-p-defaults.patch: source change.
+
+2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
    * TODO.md: work queue for sed -u.
 
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>

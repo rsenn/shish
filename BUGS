@@ -125,8 +125,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 - multibyte-chars: `LC_ALL=C.UTF-8 shish -c 'x=é; echo ${#x}; case é in ?) echo y;; esac'` prints 2
   and nothing (bash: 1, y): lengths, patterns and `#`/`%` work on bytes.
 - nounset-bang: `shish -c 'set -u; echo $!; echo no'` prints an empty line and "no" (bash, dash: error).
-- trap-p-defaults: `shish -c 'trap -p INT'` prints nothing (POSIX.1-2024: "trap -- - INT"), and
-  `trap -p` omits every condition with the default action.
 - printf-numbered-args: `shish -c 'printf "%2\$s %1\$s\n" a b'` prints "%2$s %1$s" (POSIX.1-2024: b a).
 - hash-2024: `hash` still lists a program after PATH is assigned, and lists functions, e.g.
   `shish -c 'f() { :; }; f; hash'` prints "f (function)" (POSIX.1-2024: PATH clears the list,

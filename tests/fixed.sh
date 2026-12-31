@@ -7946,4 +7946,14 @@ assert_equal "c d" "$("$_sh" -c 'v="c d"; command command export y=$v; echo "$y"
 assert_equal "/h" "$("$_sh" -c 'HOME=/h; command export p=~; echo $p')" "command export tilde expands"
 assert_equal "y=a b" "$("$_sh" -c 'v="a  b"; command echo y=$v')" "command echo still field splits"
 
+## fixes/575: trap -p prints conditions with the default action
+assert_equal "trap -- - INT" "$("$_sh" -c 'trap -p INT')" "trap -p for unset signal shows default"
+PX=$("$_sh" -c 'trap "" INT; trap -p INT')
+assert_equal "trap -- '' INT" "$PX" "trap -p for ignored signal shows empty"
+PX=$("$_sh" -c 'trap "echo x" INT; trap -p INT')
+assert_equal "trap -- 'echo x' INT" "$PX" "trap -p for set signal shows body"
+PX=$("$_sh" -c 'trap -p | grep -c -e "^trap -- - TERM$"')
+assert_equal "1" "$PX" "trap -p without operands lists all (including default)"
+assert_equal "" "$("$_sh" -c 'trap')" "trap without -p and without operands prints nothing"
+
 summary

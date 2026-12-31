@@ -1,0 +1,79 @@
+diff --git a/src/builtin/builtin_trap.c b/src/builtin/builtin_trap.c
+index 9331e74e..2d2f1272 100644
+--- a/src/builtin/builtin_trap.c
++++ b/src/builtin/builtin_trap.c
+@@ -103,12 +103,22 @@ trap_ignores(int sig) {
+ }
+ 
+ static void
+-trap_print(trap* tr) {
+-  buffer_puts(fd_out->w, "trap -- '");
+-
+-  if(tr->tree)
+-    tree_print(tr->tree, fd_out->w);
+-  buffer_putm_internal(fd_out->w, "' ", trap_name(tr->sig), 0);
++trap_print(trap* tr, int sig) {
++  buffer_puts(fd_out->w, "trap -- ");
++
++  if(tr) {
++    if(tr->tree) {
++      buffer_putc(fd_out->w, '\'');
++      tree_print(tr->tree, fd_out->w);
++      buffer_putc(fd_out->w, '\'');
++    } else {
++      buffer_puts(fd_out->w, "''");
++    }
++  } else {
++    buffer_putc(fd_out->w, '-');
++  }
++  buffer_putc(fd_out->w, ' ');
++  buffer_puts(fd_out->w, trap_name(sig));
+   buffer_putnlflush(fd_out->w);
+ }
+ 
+@@ -980,9 +990,6 @@ builtin_trap(int argc, char* argv[]) {
+     }
+   }
+ 
+-  if(argc < 2)
+-    print = 1;
+-
+   if(list) {
+     const char* name;
+     unsigned char num, count = 0;
+@@ -1000,18 +1007,18 @@ builtin_trap(int argc, char* argv[]) {
+     return 0;
+   }
+ 
+-  if(print) {
++  if(print || shell_optind == argc) {
+     trap* tr;
++    const char* name;
++    unsigned char num;
+ 
+     if(shell_optind == argc) {
+-      const char* name;
+-      unsigned char num;
+-
+       for(num = TRAP_IO; (name = trap_name(num)); num++) {
+         if((tr = trap_find(num)))
+-          trap_print(tr);
++          trap_print(tr, num);
++        else if(print && num != SIGKILL && num != SIGSTOP)
++          trap_print(NULL, num);
+       }
+-
+       return 0;
+     }
+ 
+@@ -1022,7 +1029,9 @@ builtin_trap(int argc, char* argv[]) {
+       }
+ 
+       if((tr = trap_find(signum)))
+-        trap_print(tr);
++        trap_print(tr, signum);
++      else if(print && signum != SIGKILL && signum != SIGSTOP)
++        trap_print(NULL, signum);
+     }
+ 
+     return 0;
