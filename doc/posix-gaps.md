@@ -47,7 +47,7 @@ Ordered by how likely a script is to hit them.
 | `cd -e`, error on `cd ''` | done |
 | `ulimit -H -S -a -c -d -n -s -t -v` | done |
 | `trap -p` | partial: prints nothing for a default action (`trap-p-defaults`) |
-| `export`, `readonly` as declaration utilities | partial: no field splitting, but no tilde expansion (`declaration-tilde`) |
+| `export`, `readonly` as declaration utilities | done |
 | `command` as a declaration utility | missing: `command export y=$v` splits `$v` (`command-declaration-splits`) |
 | `hash` | partial: a `PATH` assignment leaves the old entries listed, and functions are listed (`hash-2024`) |
 | `printf` `%n$` numbered arguments | missing (`printf-numbered-args`) |

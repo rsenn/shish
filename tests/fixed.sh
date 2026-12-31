@@ -7931,4 +7931,12 @@ assert_equal bg "$(cat "$_d/p")" "a background redirection does not block the sh
 wait
 rm -rf "$_d"
 
+## fixes/573: tilde expansion in export/readonly/local assignments
+assert_equal "/h a:/h" "$("$_sh" -c 'HOME=/h; export p=~ q=a:~; echo $p $q')" "export tilde expands after = and :"
+assert_equal "/h" "$("$_sh" -c 'HOME=/h; readonly r=~; echo $r')" "readonly tilde expands"
+assert_equal "~ ~" "$("$_sh" -c 'HOME=/h; export p="~" q=\~; echo "$p $q"')" "quoted/escaped tilde stays literal"
+assert_equal "/h" "$("$_sh" -c 'HOME=/h; f() { export p=~; }; f; f; echo $p')" "export in function body, repeated call"
+assert_equal "p=~" "$("$_sh" -c 'HOME=/h; echo p=~')" "no expansion without declaration utility"
+assert_equal "/h" "$("$_sh" -c 'HOME=/h; local l=~; echo $l')" "local tilde expands"
+
 summary

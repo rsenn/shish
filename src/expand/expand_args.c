@@ -80,6 +80,24 @@ expand_is_assignment(union node* word) {
   return 0;
 }
 
+/* 1 if any assignment word after a declaration utility needs tilde expansion */
+static int
+expand_tilde_decl_needed(union node* args) {
+  union node* arg;
+
+  for(arg = args; arg; arg = arg->next)
+    if(expand_is_declaration(arg))
+      break;
+
+  if(!arg)
+    return 0;
+
+  for(arg = arg->next; arg; arg = arg->next)
+    if(expand_is_assignment(arg) && expand_tilde_assign_needed(arg))
+      return 1;
+
+  return 0;
+}
 /* expand all arguments of an argument list into wl, one word after the other
  * returns the number of fields the words added
  * ----------------------------------------------------------------------- */
@@ -98,6 +116,9 @@ expand_args(union node* args, wordlist* wl, int flags) {
     if(expand_brace_needed(arg) || expand_tilde_needed(arg))
       break;
 
+  if(!arg)
+    arg = expand_tilde_decl_needed(args) ? args : NULL;
+
   owned = arg ? expand_brace_args(tree_copy(args)) : args;
   copied = arg != NULL;
 
@@ -110,8 +131,12 @@ expand_args(union node* args, wordlist* wl, int flags) {
     if(arg != owned && expand_is_declaration(owned) && expand_is_assignment(arg))
       wflags |= X_NOSPLIT;
 
-    if(copied)
-      expand_tilde_word(arg);
+    if(copied) {
+      if(expand_tilde_needed(arg))
+        expand_tilde_word(arg);
+      else if(arg != owned && expand_is_declaration(owned) && expand_is_assignment(arg))
+        expand_tilde_assign(arg);
+    }
 
     expand_arg(arg->narg.list, wl, wflags);
     ret += wordlist_close(wl);

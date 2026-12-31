@@ -1,4 +1,11 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
+   * src/expand/expand_args.c: tilde expansion after "=" and unquoted ":"
+     in export/readonly/local assignments (declaration-tilde).
+   * BUGS: declaration-tilde removed.
+   * doc/posix-gaps.md: export/readonly as declaration utilities marked done.
+   * tests/fixed.sh: tests for tilde expansion in declaration assignments.
+   * fixes/573-tilde-declaration-assignments.patch: source change.
+2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
    * TODO.md: work queue for the POSIX.1-2024 gaps.
    * BUGS, doc/posix-gaps.md: hash-2024.
 
