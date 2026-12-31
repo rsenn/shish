@@ -22,7 +22,6 @@ Ordered by how likely a script is to hit them.
 
 | Gap | shish | Expected | `BUGS` |
 |---|---|---|---|
-| `wait` without operands, after a job failed | that job's status | 0 | `wait-all-returns-job-status` |
 | `echo "${y-\}}"` | `\}` | `}` | `param-word-escaped-brace` |
 | `readonly -p` | `Q="1"` | `readonly Q="1"` | `readonly-p-format` |
 | `${#x}`, `?` with a multibyte character in a UTF-8 locale | counts bytes | counts characters | `multibyte-chars` |

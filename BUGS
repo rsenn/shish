@@ -115,7 +115,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 - redirect-opened-late: a background command's shadowed or unused redirection is never checked:
   `shish -c '/bin/true >/no/g >/dev/null & wait $!; echo $?'` and
   `shish -c 'true 3>/no/g & wait $!; echo $?'` print 0 (bash: 1).
-- wait-all-returns-job-status: `shish -c '(exit 3) & wait; echo $?'` prints 3 (POSIX: 0).
 - param-word-escaped-brace: `shish -c 'echo "${y-\}}" ${y-\}}'` prints "\} \}" (bash, dash: "} }").
 - readonly-p-format: `shish -c 'readonly Q=1; readonly -p'` prints `Q="1"` without "readonly ",
   so the output does not restore the attribute.

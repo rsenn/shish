@@ -22,15 +22,7 @@ builtin_wait(int argc, char* argv[]) {
   size_t i, njobs;
   int ret = 0;
 
-  /* no operands: wait for every job the shell currently knows about.
-     job_wait() frees a job once it's fully reaped (see job_wait.c),
-     which advances the global job_list -- so re-reading job_list each
-     iteration instead of snapshotting it up front is what actually
-     drains the whole list. Exit status is that of the last job waited
-     for, 0 if there were none (matches bash; POSIX says "wait" with
-     no operands always returns 0, but every other shell's wait
-     already reports the last waited-for job's status elsewhere in
-     this builtin, so do the same here for consistency). */
+  /* no operands: wait for every job; POSIX says return 0. */
   if(argc == 1) {
     struct job* j;
 
@@ -44,11 +36,9 @@ builtin_wait(int argc, char* argv[]) {
 
       if(job_wait_sig)
         return 128 + job_wait_sig; /* a trap ran: POSIX 2.9.3.1 */
-
-      ret = WAIT_STATUS(status);
     }
 
-    return ret;
+    return 0;
   }
 
   njobs = argc - 1;

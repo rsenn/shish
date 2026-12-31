@@ -1,4 +1,10 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
+   * src/builtin/builtin_wait.c: wait without operands returns 0
+     (wait-all-returns-job-status).
+   * BUGS: wait-all-returns-job-status removed.
+   * tests: cases for it; fixes/580-wait-all-returns-job-status.patch: source change.
+
+2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
    * src/eval/eval_simple_command.c: assignments of a command are expanded
      and set one at a time (assignment-prefix-order).
    * BUGS: assignment-prefix-order removed.

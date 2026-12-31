@@ -293,9 +293,9 @@ rm -f "$JOBSFILE"
 ## $!") broke out of its inner scan loop on a match but never told the
 ## outer one, so it kept walking past every real match.
 X=$(sh -c 'exit 42' 2>/dev/null &
-wait
+wait $!
 echo $?)
-assert_equal "42" "$X" "wait with no operands must report the exit status of the backgrounded job it waited for"
+assert_equal "42" "$X" "wait \$! must report the exit status of that background job"
 
 true &
 BGPID=$!
@@ -7981,6 +7981,10 @@ assert_equal "b=1" "$("$_sh" -c 'a=1 b=$a env | grep ^b=')" "assignment seen by 
 assert_equal "11" "$("$_sh" -c 'f() { echo $a$b; }; a=1 b=$a f')" "assignment seen by function call"
 assert_equal "x ." "$("$_sh" -c 'a=x; a=1 b=$a true; echo "$a $b."')" "assignment does not persist after command"
 assert_equal "2" "$("$_sh" -c 'a=1; a=2 b=$a; echo $b')" "assignment sees updated value from same command"
+## fixes/580: wait without operands returns 0
+assert_equal 0 "$("$_sh" -c '(exit 3) & wait; echo $?' 2>/dev/null)" "fixes/580 P2"
+assert_equal 3 "$("$_sh" -c '(exit 3) & p=$!; wait $p; echo $?' 2>/dev/null)" "fixes/580 P2"
+assert_equal 0 "$("$_sh" -c 'wait; echo $?' 2>/dev/null)" "fixes/580 P2"
 assert_equal "a b" "$("$_sh" -c 'printf "%s %s\n" a b')" "printf regular args still work"
 
 summary
