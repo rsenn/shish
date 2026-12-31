@@ -1,3 +1,9 @@
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * set -u makes a bare $! with no background job an error, and no longer
+     rejects ${x-} (nounset-bang).
+   * BUGS: nounset-bang removed.
+   * tests: cases for it; fixes/582-nounset-bang.patch: source change.
+
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
    * src/var/var_print.c: readonly -p prints "readonly NAME=value"
      (readonly-p-format).

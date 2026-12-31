@@ -7991,4 +7991,9 @@ assert_equal "a b" "$("$_sh" -c 'printf "%s %s\n" a b')" "printf regular args st
 assert_equal 'readonly Q="1"' "$("$_sh" -c 'readonly Q=1; readonly -p' 2>/dev/null)" "fixes/581 P3"
 assert_equal 'export Q="1"' "$("$_sh" -c 'export Q=1; export -p | grep "^export Q="' 2>/dev/null)" "fixes/581 P3"
 
+## fixes/582: set -u: unset $! is an error
+assert_equal '' "$("$_sh" -c 'set -u; echo $!; echo no' 2>/dev/null)" "fixes/582 P4"
+assert_equal x "$("$_sh" -c 'set -u; echo "${!-x}"' 2>/dev/null)" "fixes/582 P4"
+assert_equal y "$("$_sh" -c 'set -u; true & echo ${!:+y}' 2>/dev/null)" "fixes/582 P4"
+
 summary

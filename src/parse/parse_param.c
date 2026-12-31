@@ -168,6 +168,7 @@ parse_param(struct parser* p) {
     switch(c) {
       case '-':
         param->flag |= S_DEFAULT;
+        param->flag |= S_DASH;
         parse_skip(p);
         break;
       case '=':

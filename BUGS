@@ -9,6 +9,9 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 - reprint-drops-brace-escape: `printf '%s\n' 'echo ${x:-\}}' | shformat` prints `${x:-}}`, which means something
   else: tree_cat() writes the escaped `}` bare.
 
+- reprint-drops-empty-operator: `printf '%s\n' 'echo ${x-} ${x:-}' | shformat` prints `echo $x $x`: tree_cat()
+  drops an operator with an empty word, and under `set -u` the printed script then fails.
+
 - star-operator-on-joined-value: `set -- "a a" b; echo "${*// /_}"` prints "a_a_b" (bash: "a_a b"): $* is joined
   first and the ${} operator then sees one string.
 
@@ -118,4 +121,3 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 - param-word-escaped-brace: `shish -c 'echo "${y-\}}" ${y-\}}'` prints "\} \}" (bash, dash: "} }").
 - multibyte-chars: `LC_ALL=C.UTF-8 shish -c 'x=é; echo ${#x}; case é in ?) echo y;; esac'` prints 2
   and nothing (bash: 1, y): lengths, patterns and `#`/`%` work on bytes.
-- nounset-bang: `shish -c 'set -u; echo $!; echo no'` prints an empty line and "no" (bash, dash: error).

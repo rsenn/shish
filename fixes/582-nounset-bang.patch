@@ -1,0 +1,55 @@
+diff --git a/src/expand.h b/src/expand.h
+index 61077358..681537f2 100644
+--- a/src/expand.h
++++ b/src/expand.h
+@@ -65,6 +65,8 @@ enum subst_type {
+   /* process substitution "<(...)" and ">(...)", parse_extended only */
+   S_PSIN = 0x200000,
+   S_PSOUT = 0x400000,
++  /* "-" operator written: tells "${x-}" from a bare "$x" (S_DEFAULT is 0) */
++  S_DASH = 0x800000,
+ };
+ 
+ /* expansion modes: X_* bits, see wordlist.h */
+diff --git a/src/expand/expand_param.c b/src/expand/expand_param.c
+index 8ead71b2..b115f9d7 100644
+--- a/src/expand/expand_param.c
++++ b/src/expand/expand_param.c
+@@ -284,6 +284,16 @@ expand_param(struct nargparam* param, wordlist* wl, int flags) {
+        dropped entirely by the S_DEFAULT case below */
+     stralloc_nul(&value);
+ 
++    /* nounset for a bare special parameter, e.g. $! with no background job */
++    if(sh->opts.unset && !is_set && (param->flag & (S_VAR | S_DASH | S_NULL | S_STRLEN)) == S_DEFAULT &&
++       !param->word) {
++      sh_msg(param->name);
++      buffer_putsflush(fd_err->w, ": unbound variable\n");
++      if(!sh_interactive)
++        sh_raise_exit(1);
++      expand_error = 1;
++      goto fail;
++    }
+     /* ${*:-w}, ${#:=w}: ':' also treats an empty value as unset */
+     if(is_set && !(value.len == 0 && (param->flag & S_NULL))) {
+       v = value.s;
+@@ -343,7 +353,7 @@ expand_param(struct nargparam* param, wordlist* wl, int flags) {
+          handled below once v is left NULL here. Only a bare
+          ${parameter}/$parameter and the trimming forms ${x#w} ${x%w}
+          are what nounset actually guards. */
+-    } else if(sh->opts.unset && (((param->flag & S_VAR) == S_DEFAULT && !param->word) ||
++    } else if(sh->opts.unset && (((param->flag & (S_VAR | S_DASH | S_NULL)) == S_DEFAULT && !param->word) ||
+                                  (param->flag & S_VAR) == S_RSSFX || (param->flag & S_VAR) == S_RLSFX ||
+                                  (param->flag & S_VAR) == S_RSPFX || (param->flag & S_VAR) == S_RLPFX
+ #if WITH_PARAM_REPLACE
+diff --git a/src/parse/parse_param.c b/src/parse/parse_param.c
+index bc125c2a..558c4b1b 100644
+--- a/src/parse/parse_param.c
++++ b/src/parse/parse_param.c
+@@ -168,6 +168,7 @@ parse_param(struct parser* p) {
+     switch(c) {
+       case '-':
+         param->flag |= S_DEFAULT;
++        param->flag |= S_DASH;
+         parse_skip(p);
+         break;
+       case '=':

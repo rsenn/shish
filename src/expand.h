@@ -65,6 +65,8 @@ enum subst_type {
   /* process substitution "<(...)" and ">(...)", parse_extended only */
   S_PSIN = 0x200000,
   S_PSOUT = 0x400000,
+  /* "-" operator written: tells "${x-}" from a bare "$x" (S_DEFAULT is 0) */
+  S_DASH = 0x800000,
 };
 
 /* expansion modes: X_* bits, see wordlist.h */

@@ -284,6 +284,16 @@ expand_param(struct nargparam* param, wordlist* wl, int flags) {
        dropped entirely by the S_DEFAULT case below */
     stralloc_nul(&value);
 
+    /* nounset for a bare special parameter, e.g. $! with no background job */
+    if(sh->opts.unset && !is_set && (param->flag & (S_VAR | S_DASH | S_NULL | S_STRLEN)) == S_DEFAULT &&
+       !param->word) {
+      sh_msg(param->name);
+      buffer_putsflush(fd_err->w, ": unbound variable\n");
+      if(!sh_interactive)
+        sh_raise_exit(1);
+      expand_error = 1;
+      goto fail;
+    }
     /* ${*:-w}, ${#:=w}: ':' also treats an empty value as unset */
     if(is_set && !(value.len == 0 && (param->flag & S_NULL))) {
       v = value.s;
@@ -343,7 +353,7 @@ expand_param(struct nargparam* param, wordlist* wl, int flags) {
          handled below once v is left NULL here. Only a bare
          ${parameter}/$parameter and the trimming forms ${x#w} ${x%w}
          are what nounset actually guards. */
-    } else if(sh->opts.unset && (((param->flag & S_VAR) == S_DEFAULT && !param->word) ||
+    } else if(sh->opts.unset && (((param->flag & (S_VAR | S_DASH | S_NULL)) == S_DEFAULT && !param->word) ||
                                  (param->flag & S_VAR) == S_RSSFX || (param->flag & S_VAR) == S_RLSFX ||
                                  (param->flag & S_VAR) == S_RSPFX || (param->flag & S_VAR) == S_RLPFX
 #if WITH_PARAM_REPLACE
