@@ -234,44 +234,28 @@ eval_simple_command(struct eval* e, struct ncmd* ncmd) {
      is just still holding the previous command's status" */
 
   if(ncmd->vars) {
-    char** assigns;
-    int nassign, k;
-
-    wordlist_init(&wla, &expand_arena, NULL);
-    expand_vars(ncmd->vars, &wla);
-    assigns = wordlist_argv(&wla, &nassign);
-
-    if(EVAL_UNWINDING())
-      goto end;
-
-    /* if we don't exit after the command, have a command and not a
-       special builtin the variable changes should be temporary --
-       pushed as a function-like scope (the "1") so that a *non-local*
-       var_create() elsewhere (a builtin like "read" writing its
-       target variable, or a called function doing a plain, non-
-       "local" assignment) walks straight past it to the real
-       enclosing scope instead of being silently captured and thrown
-       away by vartab_pop() below along with the prefix assignment
-       itself. Confirmed both ways were broken before: "IFS=x read
-       line" leaked IFS afterward (no scope was pushed for "read" at
-       all, since it used to be misclassified as H_SBUILTIN), and once
-       that got fixed, "FOO=bar f" for a function f that sets a plain
-       (non-local) global went from "leaks FOO, keeps its own global
-       write" to "keeps neither" -- var_create()'s walk-past-transient-
-       scope logic (already used to skip a *function call's* own
-       scope for exactly this reason) didn't know this prefix-
-       assignment scope was transient too, since it was pushed with
-       function=0. */
+    union node* var;
     int temp_scope = !tail && cmd.ptr && cmd.id != H_SBUILTIN && cmd.id != H_EXEC;
 
+    /* Push a function-like scope (the "1") so non-local var_create()
+       from a called builtin or function walks past this transient
+       scope to the real enclosing one, instead of being captured by
+       vartab_pop() below. Without this, "FOO=bar f" where f does a
+       plain global assignment would lose that global write. */
     if(temp_scope) {
       TRACE(TRACE_EVAL, "prefix_scope.enter");
       vartab_push(&vars, 1);
     }
 
-    for(k = 0; k < nassign; k++) {
-      /* the field is NUL-terminated in the arena: a stralloc view, capacity len + 1 */
-      stralloc sa = {assigns[k], str_len(assigns[k]), str_len(assigns[k]) + 1};
+    for(var = ncmd->vars; var; var = var->next) {
+      wordlist_init(&wla, &expand_arena, NULL);
+      expand_var(var, &wla);
+
+      if(EVAL_UNWINDING())
+        goto end;
+
+      char* assign = wordlist_argv(&wla, &(int){0})[0];
+      stralloc sa = {assign, str_len(assign), str_len(assign) + 1};
 
       if(e->flags & E_PRINT) {
         size_t offs = byte_chr(sa.s, sa.len, '=');
@@ -285,23 +269,18 @@ eval_simple_command(struct eval* e, struct ncmd* ncmd) {
         buffer_putnlflush(fd_err->w);
       }
 
-      /* when a temp scope was pushed above, V_LOCAL forces the
-         assignment into that exact scope, bypassing the same
-         walk-past-transient-scope logic used elsewhere -- the prefix
-         assignment itself must land here, not wherever an existing
-         same-named variable already lives, or it would permanently
-         overwrite that variable instead of shadowing it for just this
-         command's duration. Without a temp scope (a special builtin,
-         or E_EXIT), there's nothing to shadow into -- fall back to
-         ordinary assignment semantics, which already correctly finds
-         and updates whatever scope the variable actually lives in. */
+      /* V_LOCAL puts a prefix assignment into the temporary scope, so it shadows
+         a same-named variable instead of overwriting it */
       TRACE(TRACE_EVAL, "assign", trace_strn("var", sa.s, sa.len), trace_int("export", cmd.ptr != 0), trace_int("temp", temp_scope));
 
       if(!var_setsa(&sa, (cmd.ptr ? V_EXPORT : V_DEFAULT) | (temp_scope ? V_LOCAL : 0))) {
         status = 1;
         assign_error = 1;
+        wordlist_free(&wla);
         break;
       }
+
+      wordlist_free(&wla);
     }
 
     if(status)

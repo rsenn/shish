@@ -88,7 +88,7 @@ extern arena expand_arena;
 /* frontend: expand parse-tree words into a list of fields
  * ----------------------------------------------------------------------- */
 int expand_args(union node* args, wordlist* wl, int flags);
-int expand_vars(union node* vars, wordlist* wl);
+int expand_var(union node* var, wordlist* wl);
 
 /* frontend: expand one parse-tree word, unsplit, into a caller's stralloc
  * ----------------------------------------------------------------------- */

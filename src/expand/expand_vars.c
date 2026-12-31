@@ -2,41 +2,27 @@
 #include "../eval.h"
 #include "../tree.h"
 
-/* expand an assignment list: one "name=value" field per assignment, never split
- * returns the number of assignments
+/* expand a single assignment: one "name=value" field, never split
+ * never modifies the original tree (makes private copy for tilde)
  * ----------------------------------------------------------------------- */
 int
-expand_vars(union node* vars, wordlist* wl) {
-  union node *var, *owned;
-  int ret = 0, copied;
+expand_var(union node* var, wordlist* wl) {
+  union node* owned;
+  int copied = expand_tilde_assign_needed(var);
 
-  /* vars is the permanent parsed command tree, reused on every
-     execution -- expand_tilde_assign() rewrites text in place, so it
-     must only run on a private, disposable copy. */
-  for(var = vars; var; var = var->next)
-    if(expand_tilde_assign_needed(var))
-      break;
+  owned = copied ? tree_copy(var) : var;
 
-  copied = var != NULL;
-  owned = copied ? tree_copy(vars) : vars;
+  if(copied)
+    expand_tilde_assign(owned);
 
-  for(var = owned; var; var = var->next) {
-    if(copied)
-      expand_tilde_assign(var);
+  expand_arg(owned, wl, X_NOSPLIT);
 
-    expand_arg(var, wl, X_NOSPLIT);
-
-    /* an assignment is never pathname-expanded */
-    wl->state &= ~(X_GLOB | X_GLOBRES);
-    wordlist_close(wl);
-    ret++;
-
-    if(EVAL_UNWINDING())
-      break;
-  }
+  /* an assignment is never pathname-expanded */
+  wl->state &= ~(X_GLOB | X_GLOBRES);
+  wordlist_close(wl);
 
   if(copied && owned)
     tree_free(owned);
 
-  return ret;
+  return 1;
 }

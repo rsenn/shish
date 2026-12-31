@@ -7975,6 +7975,12 @@ assert_equal "x-x" "$("$_sh" -c 'printf "%1\$s-%1\$s\n" x')" "printf numbered ar
 assert_equal "b a
 d c" "$("$_sh" -c 'printf "%2\$s %1\$s\n" a b c d')" "printf numbered args repeat"
 assert_equal "00007|a  |" "$("$_sh" -c 'printf "%2\$05d|%1\$-3s|\n" a 7')" "printf numbered args with flags"
+## fixes/579: assignments of a command see the earlier ones
+assert_equal "1" "$("$_sh" -c 'a=1 b=$a; echo "$b"')" "assignment sees earlier assignment in same command"
+assert_equal "b=1" "$("$_sh" -c 'a=1 b=$a env | grep ^b=')" "assignment seen by env command"
+assert_equal "11" "$("$_sh" -c 'f() { echo $a$b; }; a=1 b=$a f')" "assignment seen by function call"
+assert_equal "x ." "$("$_sh" -c 'a=x; a=1 b=$a true; echo "$a $b."')" "assignment does not persist after command"
+assert_equal "2" "$("$_sh" -c 'a=1; a=2 b=$a; echo $b')" "assignment sees updated value from same command"
 assert_equal "a b" "$("$_sh" -c 'printf "%s %s\n" a b')" "printf regular args still work"
 
 summary

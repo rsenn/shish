@@ -1,4 +1,10 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
+   * src/eval/eval_simple_command.c: assignments of a command are expanded
+     and set one at a time (assignment-prefix-order).
+   * BUGS: assignment-prefix-order removed.
+   * tests: cases for it; fixes/579-assignment-prefix-order.patch: source change.
+
+2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
    * src/builtin/core/builtin_printf.c: numbered arguments %n$
      (printf-numbered-args).
    * BUGS: printf-numbered-args removed.
