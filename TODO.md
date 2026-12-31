@@ -68,6 +68,13 @@ Run after or before the 2008/2017 run, never at the same time (one checkout).
 6. [ ] E6 `BUGS: printf-numbered-args`: `%n$` in printf.
 7. [ ] Not in the run: `{name}>file`, optional in 2024.
 
+## Work queue (2026-12-31): sed -u
+
+Task file for a phalanx run: `handoff/sed-unbuffered/` (untracked). Sent when the 2024 run ends (approved).
+
+1. [ ] U1 sed builtin: -u/--unbuffered; output is flushed before a read that waits.
+2. [ ] Not in the run: less input read-ahead under -u (`sed 1q` consumes line 2).
+
 ## Work queue (session 2026-12-09)
 
 Taken in this order; each ends with BUGS entry removed, `fixes/NN`, a `tests/fixed.sh` case, ChangeLog.

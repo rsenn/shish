@@ -1,4 +1,7 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
+   * TODO.md: work queue for sed -u.
+
+2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
    * src/expand/expand_args.c: command [-p] export/readonly/local is a
      declaration utility (command-declaration-splits).
    * BUGS: command-declaration-splits removed.
