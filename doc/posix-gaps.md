@@ -23,7 +23,6 @@ Ordered by how likely a script is to hit them.
 | Gap | shish | Expected | `BUGS` |
 |---|---|---|---|
 | `echo "${y-\}}"` | `\}` | `}` | `param-word-escaped-brace` |
-| `readonly -p` | `Q="1"` | `readonly Q="1"` | `readonly-p-format` |
 | `${#x}`, `?` with a multibyte character in a UTF-8 locale | counts bytes | counts characters | `multibyte-chars` |
 | `set -u; echo $!` with no background job | empty, goes on | error | `nounset-bang` |
 | `$((a=2, a+1))` | syntax error | `3` | `arith-comma-operator-missing` |

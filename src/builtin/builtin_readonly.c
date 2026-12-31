@@ -16,7 +16,7 @@
  * ----------------------------------------------------------------------- */
 const char help_readonly[] = "    Mark variables so they cannot be changed or unset.\n"
                              "\n"
-                             "    -p              print every readonly variable as 'NAME=VALUE'\n"
+                             "    -p              print every readonly variable as 'readonly NAME=\"value\"'\n"
                              "    name            variable to make readonly\n"
                              "    name=value      assign then make the variable readonly\n";
 

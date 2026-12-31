@@ -1,0 +1,28 @@
+diff --git a/src/builtin/builtin_readonly.c b/src/builtin/builtin_readonly.c
+index a85bb03c..f766ac9c 100644
+--- a/src/builtin/builtin_readonly.c
++++ b/src/builtin/builtin_readonly.c
+@@ -16,7 +16,7 @@
+  * ----------------------------------------------------------------------- */
+ const char help_readonly[] = "    Mark variables so they cannot be changed or unset.\n"
+                              "\n"
+-                             "    -p              print every readonly variable as 'NAME=VALUE'\n"
++                             "    -p              print every readonly variable as 'readonly NAME=\"value\"'\n"
+                              "    name            variable to make readonly\n"
+                              "    name=value      assign then make the variable readonly\n";
+ 
+diff --git a/src/var/var_print.c b/src/var/var_print.c
+index 861f3828..6687126c 100644
+--- a/src/var/var_print.c
++++ b/src/var/var_print.c
+@@ -8,7 +8,9 @@
+  * ----------------------------------------------------------------------- */
+ void
+ var_print(struct var* var, int flags) {
+-  if(flags & V_EXPORT)
++  if(flags & V_READONLY)
++    buffer_puts(fd_out->w, "readonly ");
++  else if(flags & V_EXPORT)
+     buffer_puts(fd_out->w, "export ");
+ 
+   /* output variable name */

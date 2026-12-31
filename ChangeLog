@@ -1,4 +1,10 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
+   * src/var/var_print.c: readonly -p prints "readonly NAME=value"
+     (readonly-p-format).
+   * BUGS: readonly-p-format removed.
+   * tests: cases for it; fixes/581-readonly-p-format.patch: source change.
+
+2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
    * src/builtin/builtin_wait.c: wait without operands returns 0
      (wait-all-returns-job-status).
    * BUGS: wait-all-returns-job-status removed.

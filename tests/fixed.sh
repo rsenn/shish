@@ -7987,4 +7987,8 @@ assert_equal 3 "$("$_sh" -c '(exit 3) & p=$!; wait $p; echo $?' 2>/dev/null)" "f
 assert_equal 0 "$("$_sh" -c 'wait; echo $?' 2>/dev/null)" "fixes/580 P2"
 assert_equal "a b" "$("$_sh" -c 'printf "%s %s\n" a b')" "printf regular args still work"
 
+## fixes/581: readonly -p prints readonly
+assert_equal 'readonly Q="1"' "$("$_sh" -c 'readonly Q=1; readonly -p' 2>/dev/null)" "fixes/581 P3"
+assert_equal 'export Q="1"' "$("$_sh" -c 'export Q=1; export -p | grep "^export Q="' 2>/dev/null)" "fixes/581 P3"
+
 summary

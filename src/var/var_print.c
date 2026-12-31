@@ -8,7 +8,9 @@
  * ----------------------------------------------------------------------- */
 void
 var_print(struct var* var, int flags) {
-  if(flags & V_EXPORT)
+  if(flags & V_READONLY)
+    buffer_puts(fd_out->w, "readonly ");
+  else if(flags & V_EXPORT)
     buffer_puts(fd_out->w, "export ");
 
   /* output variable name */
