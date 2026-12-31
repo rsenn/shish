@@ -198,6 +198,7 @@ typedef struct {
   int left, zero, plus, space, alt;
   int width; /* -1 if unspecified */
   int prec;  /* -1 if unspecified */
+  int argnum; /* 1-based argument number, 0 if not numbered */
 } printf_spec;
 
 static const char*
@@ -224,6 +225,19 @@ printf_parse_spec(const char* f, printf_spec* sp, int argc, char* argv[], int* i
   sp->left = sp->zero = sp->plus = sp->space = sp->alt = 0;
   sp->width = -1;
   sp->prec = -1;
+  sp->argnum = 0;
+
+  /* step 1: before flags, check for numbered argument "%n$" */
+  if(*f >= '0' && *f <= '9') {
+    unsigned int n = 0;
+    const char* p = f;
+
+    p += scan_uint(p, &n);
+    if(n > 0 && *p == '$') {
+      sp->argnum = (int)n;
+      f = p + 1; /* skip digits and '$' */
+    }
+  }
 
   f = printf_parse_flags(f, sp);
 
@@ -335,9 +349,13 @@ builtin_printf(int argc, char* argv[]) {
   fmt = argv[first];
   idx = first + 1;
 
+  int base = 0;       /* accumulated offset for numbered arguments */
+  int highest_argnum = 0;
+
   do {
     const char* f = fmt;
     did_arg = 0;
+    int pass_highest = 0; /* highest argnum in this pass */
 
     while(*f && !stop) {
       f = printf_emit_literal(f, &stop);
@@ -359,6 +377,14 @@ builtin_printf(int argc, char* argv[]) {
         const char* spec_start = f;
         printf_spec sp;
         f = printf_parse_spec(f, &sp, argc, argv, &idx);
+
+        /* step 2: if this conversion uses a numbered argument, point idx at it */
+        int save_idx = idx;
+        if(sp.argnum > 0) {
+          idx = first + base + sp.argnum;
+          if(sp.argnum > pass_highest)
+            pass_highest = sp.argnum;
+        }
 
         switch(*f) {
           case 's': {
@@ -532,14 +558,20 @@ builtin_printf(int argc, char* argv[]) {
 
             break;
         }
+        /* step 2 (cont): if this conversion used a numbered argument, restore idx */
+        if(sp.argnum > 0)
+          idx = save_idx;
       }
 
       if(*f)
         f++;
     }
+    /* if numbered arguments were used in this pass, advance base by the highest argnum */
+    if(pass_highest > 0)
+      base += pass_highest;
     /* if there are still args left and the format used at least one
-       arg this round, repeat the format -- POSIX behavior */
-  } while(!stop && did_arg && idx < argc);
+       arg this round, repeat the format -- POSIX behavior. */
+  } while(!stop && did_arg && (base > 0 ? (first + 1 + base < argc) : (idx < argc)));
 
   buffer_flush(fd_out->w);
   return printf_status;

@@ -7969,4 +7969,12 @@ assert_equal "1 0" "$("$_sh" -c 'PATH='$_d':/bin; zz; a=$(hash | grep -c zz); PA
 assert_equal "0" "$("$_sh" -c 'f() { :; }; f; hash | grep -c "(function)"')" "hash does not list functions"
 rm -rf "$_d"
 
+## fixes/578: printf numbered arguments %n$
+assert_equal "b a" "$("$_sh" -c 'printf "%2\$s %1\$s\n" a b')" "printf numbered args basic"
+assert_equal "x-x" "$("$_sh" -c 'printf "%1\$s-%1\$s\n" x')" "printf numbered args reuse"
+assert_equal "b a
+d c" "$("$_sh" -c 'printf "%2\$s %1\$s\n" a b c d')" "printf numbered args repeat"
+assert_equal "00007|a  |" "$("$_sh" -c 'printf "%2\$05d|%1\$-3s|\n" a 7')" "printf numbered args with flags"
+assert_equal "a b" "$("$_sh" -c 'printf "%s %s\n" a b')" "printf regular args still work"
+
 summary

@@ -50,7 +50,7 @@ Ordered by how likely a script is to hit them.
 | `export`, `readonly` as declaration utilities | done |
 | `command` as a declaration utility | done |
 | `hash` | done |
-| `printf` `%n$` numbered arguments | missing (`printf-numbered-args`) |
+| `printf` `%n$` numbered arguments | done |
 | special built-ins accept `--` | done |
 
 `{name}>file` is optional in 2024 and missing.
