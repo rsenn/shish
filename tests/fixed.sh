@@ -7939,4 +7939,11 @@ assert_equal "/h" "$("$_sh" -c 'HOME=/h; f() { export p=~; }; f; f; echo $p')" "
 assert_equal "p=~" "$("$_sh" -c 'HOME=/h; echo p=~')" "no expansion without declaration utility"
 assert_equal "/h" "$("$_sh" -c 'HOME=/h; local l=~; echo $l')" "local tilde expands"
 
+## fixes/574: command export/readonly/local is a declaration utility
+assert_equal "c d" "$("$_sh" -c 'v="c d"; command export y=$v; echo "$y"')" "command export no field split"
+assert_equal "c d" "$("$_sh" -c 'v="c d"; command -p readonly y=$v; echo "$y"')" "command -p readonly no field split"
+assert_equal "c d" "$("$_sh" -c 'v="c d"; command command export y=$v; echo "$y"')" "command command export no field split"
+assert_equal "/h" "$("$_sh" -c 'HOME=/h; command export p=~; echo $p')" "command export tilde expands"
+assert_equal "y=a b" "$("$_sh" -c 'v="a  b"; command echo y=$v')" "command echo still field splits"
+
 summary

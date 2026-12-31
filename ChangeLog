@@ -1,4 +1,11 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
+   * src/expand/expand_args.c: command [-p] export/readonly/local is a
+     declaration utility (command-declaration-splits).
+   * BUGS: command-declaration-splits removed.
+   * doc/posix-gaps.md: command as declaration utility marked done.
+   * tests/fixed.sh: tests for command as declaration utility.
+   * fixes/574-command-declaration-utility.patch: source change.
+2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
    * src/expand/expand_args.c: tilde expansion after "=" and unquoted ":"
      in export/readonly/local assignments (declaration-tilde).
    * BUGS: declaration-tilde removed.

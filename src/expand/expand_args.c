@@ -56,13 +56,51 @@ expand_lead(union node* word, size_t* len) {
  * of a "name=value" argument is not field split ("export a=$x" with x="1 2" keeps "1 2")
  * ----------------------------------------------------------------------- */
 static int
-expand_is_declaration(union node* word) {
+expand_is_decl_word(union node* word) {
   size_t n;
   const char* s = expand_lead(word, &n);
 
   return s && word->narg.list->next == NULL &&
          ((n == 6 && !byte_diff(s, 6, "export")) || (n == 8 && !byte_diff(s, 8, "readonly")) ||
           (n == 5 && !byte_diff(s, 5, "local")));
+}
+
+/* is word "command" with its options? Returns 1 if the word is "command" and
+ * not a describing option (-v, -V). "command -p export" is a declaration utility. */
+static int
+expand_is_command(union node* word) {
+  size_t n;
+  const char* s = expand_lead(word, &n);
+  return s && n == 7 && !byte_diff(s, 7, "command") && word->narg.list->next == NULL;
+}
+
+/* is args a declaration utility? Handles: export, readonly, local, command [-p] export,
+ * command [-p] readonly, command [-p] local, and nested command. */
+static int
+expand_is_declaration(union node* args) {
+  union node* arg = args;
+  int seen_p = 0;
+
+  for(; arg; arg = arg->next) {
+    if(expand_is_decl_word(arg))
+      return 1;
+
+    if(expand_is_command(arg))
+      continue;
+
+    if(seen_p)
+      return 0;
+
+    size_t n;
+    const char* s = expand_lead(arg, &n);
+
+    if(s && n == 2 && s[0] == '-' && s[1] == 'p')
+      seen_p = 1;
+    else
+      return 0;
+  }
+
+  return 0;
 }
 
 /* does word start with an unquoted "name=" ? */
