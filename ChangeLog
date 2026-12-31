@@ -1,4 +1,8 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
+   * TODO.md: work queue for the POSIX.1-2024 gaps.
+   * BUGS, doc/posix-gaps.md: hash-2024.
+
+2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
    * TODO.md: work queue for the POSIX.1-2008/2017 gaps.
    * .gitignore: handoff/.
 

@@ -132,4 +132,7 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 - command-declaration-splits: `shish -c 'v="c d"; command export y=$v; echo "$y"'` prints c
   (POSIX.1-2024: "c d").
 - printf-numbered-args: `shish -c 'printf "%2\$s %1\$s\n" a b'` prints "%2$s %1$s" (POSIX.1-2024: b a).
+- hash-2024: `hash` still lists a program after PATH is assigned, and lists functions, e.g.
+  `shish -c 'f() { :; }; f; hash'` prints "f (function)" (POSIX.1-2024: PATH clears the list,
+  functions are not reported).
 - dot-double-dash: `shish -c '. -- /dev/null'` fails with "--: No such file or directory".

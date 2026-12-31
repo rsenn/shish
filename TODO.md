@@ -55,6 +55,19 @@ Each ends with BUGS entry removed, `fixes/NN`, a `tests/fixed.sh` case, ChangeLo
 13. [ ] Not in the run, needs a design decision: `$(...)` parsed when expanded (`BUGS:
     alias-substitution-in-command-substitution`, `input-not-read-line-wise`; item 2 of the 2026-12-09 queue).
 
+## Work queue (2026-12-31): POSIX.1-2024 gaps
+
+List and repros: `doc/posix-gaps.md`, `BUGS`. Task files for a phalanx run: `handoff/posix-2024/` (untracked).
+Run after or before the 2008/2017 run, never at the same time (one checkout).
+
+1. [ ] E1 `BUGS: declaration-tilde`: tilde expansion in export/readonly assignments.
+2. [ ] E2 `BUGS: command-declaration-splits`: `command export y=$v` does not split (needs E1).
+3. [ ] E3 `BUGS: trap-p-defaults`: trap -p prints conditions with the default action.
+4. [ ] E4 `BUGS: dot-double-dash`: `.` accepts `--`.
+5. [ ] E5 `BUGS: hash-2024`: PATH clears the list; functions are not listed.
+6. [ ] E6 `BUGS: printf-numbered-args`: `%n$` in printf.
+7. [ ] Not in the run: `{name}>file`, optional in 2024.
+
 ## Work queue (session 2026-12-09)
 
 Taken in this order; each ends with BUGS entry removed, `fixes/NN`, a `tests/fixed.sh` case, ChangeLog.
