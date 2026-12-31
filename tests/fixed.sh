@@ -7954,6 +7954,10 @@ PX=$("$_sh" -c 'trap "echo x" INT; trap -p INT')
 assert_equal "trap -- 'echo x' INT" "$PX" "trap -p for set signal shows body"
 PX=$("$_sh" -c 'trap -p | grep -c -e "^trap -- - TERM$"')
 assert_equal "1" "$PX" "trap -p without operands lists all (including default)"
+## fixes/576: . and source accept --
+assert_equal "0" "$("$_sh" -c '. -- /dev/null; echo $?')" ". accepts --"
+assert_equal "0" "$("$_sh" -c '. -- /dev/null a b; echo $#')" ". -- file args"
+assert_equal "0" "$("$_sh" -c 'source -- /dev/null; echo $?')" "source accepts --"
 assert_equal "" "$("$_sh" -c 'trap')" "trap without -p and without operands prints nothing"
 
 summary

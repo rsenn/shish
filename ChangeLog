@@ -1,4 +1,10 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
+   * src/builtin/builtin_source.c: . and source accept a leading "--"
+     (dot-double-dash).
+   * BUGS: dot-double-dash removed.
+   * tests: cases for it; fixes/576-dot-double-dash.patch: source change.
+
+2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
    * src/builtin/builtin_trap.c: trap -p prints conditions with the default
      action (trap-p-defaults).
    * BUGS: trap-p-defaults removed.

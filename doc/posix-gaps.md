@@ -51,7 +51,7 @@ Ordered by how likely a script is to hit them.
 | `command` as a declaration utility | done |
 | `hash` | partial: a `PATH` assignment leaves the old entries listed, and functions are listed (`hash-2024`) |
 | `printf` `%n$` numbered arguments | missing (`printf-numbered-args`) |
-| special built-ins accept `--` | `.` does not (`dot-double-dash`) |
+| special built-ins accept `--` | done |
 
 `{name}>file` is optional in 2024 and missing.
 

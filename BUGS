@@ -129,4 +129,3 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 - hash-2024: `hash` still lists a program after PATH is assigned, and lists functions, e.g.
   `shish -c 'f() { :; }; f; hash'` prints "f (function)" (POSIX.1-2024: PATH clears the list,
   functions are not reported).
-- dot-double-dash: `shish -c '. -- /dev/null'` fails with "--: No such file or directory".

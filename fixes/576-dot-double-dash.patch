@@ -1,0 +1,14 @@
+diff --git a/src/builtin/builtin_source.c b/src/builtin/builtin_source.c
+index 6c411a96..a5100ad5 100644
+--- a/src/builtin/builtin_source.c
++++ b/src/builtin/builtin_source.c
+@@ -83,6 +83,9 @@ builtin_source(int argc, char* argv[]) {
+   int ret;
+   int olda = 0, newargs = 0;
+ 
++  if(shell_getopt(argc, argv, "") > 0)
++    return builtin_invopt(argv);
++
+   if((fname = argv[shell_optind]) == NULL) {
+     builtin_errmsg(argv, "filename argument required", NULL);
+     return EXIT_ERROR;

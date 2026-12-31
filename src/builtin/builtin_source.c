@@ -83,6 +83,9 @@ builtin_source(int argc, char* argv[]) {
   int ret;
   int olda = 0, newargs = 0;
 
+  if(shell_getopt(argc, argv, "") > 0)
+    return builtin_invopt(argv);
+
   if((fname = argv[shell_optind]) == NULL) {
     builtin_errmsg(argv, "filename argument required", NULL);
     return EXIT_ERROR;
