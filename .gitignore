@@ -38,3 +38,4 @@ tests/yash/tmp.*/
 /config.h.in~
 /configure
 /configure~
+handoff/

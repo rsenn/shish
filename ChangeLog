@@ -1,3 +1,7 @@
+2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
+   * TODO.md: work queue for the POSIX.1-2008/2017 gaps.
+   * .gitignore: handoff/.
+
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
    * doc/posix-gaps.md, doc/syntax.md, README.md: shell language gaps to
      POSIX.1-2008, 2017 and 2024.
