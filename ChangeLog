@@ -1,4 +1,9 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/dryrun.js, dryrun/overlay.js: run under node 26.12+ too, with its
+     node:vfs (--experimental-vfs).
+   * tests/dryrun.sh: run under qjsm and node, whichever is there.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * tools/dryrun.js: --async writes NDJSON events while the calls run, with
      a change for every file system operation. --sync, the default, reports
      the accumulated changes after each call.

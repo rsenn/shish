@@ -1,5 +1,10 @@
 /* the layers of a dry run: a writable MemoryProvider over one host directory */
-import { ComposableProvider, MemoryProvider, RealFSProvider, VirtualProvider } from 'vfs';
+
+/* qjsm has qjs-modules' vfs, node its own: 26.12+ with --experimental-vfs */
+const { default: vfs } = await import(globalThis.scriptArgs ? 'vfs' : 'node:vfs').catch(e => {
+  throw new Error('dryrun.js needs qjsm, or node 26.12+ run with --experimental-vfs: ' + e.message);
+});
+const { ComposableProvider, MemoryProvider, RealFSProvider, VirtualProvider } = vfs;
 
 const fail = code => Object.assign(new Error(code), { code });
 
@@ -41,16 +46,25 @@ class RootProvider extends VirtualProvider {
   readFileSync(p) {
     return this.#real.readFileSync(this.#check(p));
   }
-  readdirSync(p) {
-    if(!this.#above(p)) return this.#real.readdirSync(this.#check(p));
-    return [this.#root.slice(p == '/' ? 1 : p.length + 1).split('/')[0]];
+  /* node:vfs reads a file through this */
+  openSync(p, flags = 'r', mode) {
+    if(flags != 'r' && flags != 0) throw fail('EROFS');
+    return this.#real.openSync(this.#check(p), flags, mode);
+  }
+  readdirSync(p, options) {
+    if(!this.#above(p)) return this.#real.readdirSync(this.#check(p), options);
+    const next = this.#root.slice(p == '/' ? 1 : p.length + 1).split('/')[0];
+    return this.#real.readdirSync(p, options).filter(e => (e.name ?? e) == next);
   }
 }
+
+/* node:vfs takes only a Buffer */
+export const asBytes = u => (globalThis.scriptArgs ? u : Buffer.from(u.buffer, u.byteOffset, u.byteLength));
 
 export function createOverlay(root) {
   const top = new MemoryProvider();
   top.mkdirSync('/tmp', false);
   top.mkdirSync('/dev', false);
-  top.writeFileSync('/dev/null', new Uint8Array(0));
+  top.writeFileSync('/dev/null', asBytes(new Uint8Array(0)));
   return new ComposableProvider([top, new RootProvider(root)]);
 }

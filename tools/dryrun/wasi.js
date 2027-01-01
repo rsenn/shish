@@ -1,5 +1,7 @@
 /* the wasi_snapshot_preview1 imports of shish.wasm over a vfs.js provider.
  * every mutation is announced first: hooks.touch(path) */
+import { asBytes } from './overlay.js';
+
 const E = { EACCES: 2, EBADF: 8, EEXIST: 20, EINVAL: 28, EIO: 29, EISDIR: 31, ELOOP: 32, ENOENT: 44, ENOSYS: 52, ENOTDIR: 54, ENOTEMPTY: 55, EPERM: 63, ESPIPE: 70, EROFS: 69 };
 const enc = new TextEncoder(),
   dec = new TextDecoder();
@@ -96,7 +98,7 @@ export function createWasi(fs, { args, env, hooks }) {
     const r = new Uint8Array(Math.max(old.length, offset + bytes.length));
     r.set(old);
     r.set(bytes, offset);
-    fs.writeFileSync(f.path, r);
+    fs.writeFileSync(f.path, asBytes(r));
     hooks.did?.('write', { path: f.path, offset, bytes });
   }
 
@@ -204,7 +206,7 @@ export function createWasi(fs, { args, env, hooks }) {
       hooks.touch(f.path);
       const r = new Uint8Array(Number(size));
       r.set(fs.readFileSync(f.path).subarray(0, r.length));
-      fs.writeFileSync(f.path, r);
+      fs.writeFileSync(f.path, asBytes(r));
       hooks.did?.('truncate', { path: f.path, size: r.length });
     },
     fd_prestat_get(fd, out) {
@@ -281,7 +283,7 @@ export function createWasi(fs, { args, env, hooks }) {
       if(!st) {
         if(!(oflags & 1)) throw fail('ENOENT');
         hooks.touch(p);
-        fs.writeFileSync(p, new Uint8Array(0));
+        fs.writeFileSync(p, asBytes(new Uint8Array(0)));
         st = fs.lstatSync(p);
         hooks.did?.('create', { path: p });
       }
@@ -290,7 +292,7 @@ export function createWasi(fs, { args, env, hooks }) {
       if(oflags & 8 && p != '/dev/null') {
         if(st.isDirectory()) throw fail('EISDIR');
         hooks.touch(p);
-        fs.writeFileSync(p, new Uint8Array(0));
+        fs.writeFileSync(p, asBytes(new Uint8Array(0)));
         if(st.size) hooks.did?.('truncate', { path: p, size: 0 });
       }
       let fd = 4;

@@ -4,13 +4,24 @@
 top=$(cd "$(dirname "$0")/.." && pwd)
 wasm=${SHISH_WASM:-$top/build/wasm32-unknown-wasi/shish.wasm}
 
-# needs qjsm (modules vfs, fs) and a WASI build with ENABLE_TRACE and the file builtins
-if ! command -v qjsm >/dev/null 2>&1 || test ! -f "$wasm" ||
+# needs qjsm or node 26.12+ ($NODE), and a WASI build with ENABLE_TRACE and the file builtins
+node="${NODE:-node} --experimental-vfs"
+runtimes=
+command -v qjsm >/dev/null 2>&1 && runtimes=qjsm
+$node -e 'require("node:vfs").ComposableProvider || process.exit(1)' >/dev/null 2>&1 &&
+  runtimes="$runtimes node"
+
+if test -z "$runtimes" || test ! -f "$wasm" ||
    ! grep -q 'ENABLE_TRACE[^=]*=ON' "$(dirname "$wasm")/CMakeCache.txt" 2>/dev/null; then
-  echo "dryrun: skipped, no qjsm or no trace-enabled $wasm"
+  echo "dryrun: skipped, no runtime or no trace-enabled $wasm"
   summary
   exit
 fi
+
+for name in $runtimes; do
+echo "== $name"
+rt=$name
+test "$name" = node && rt=$node
 
 d=${TMPDIR:-/tmp}/dryrun.$$
 mkdir -p "$d/sub"
@@ -20,7 +31,7 @@ echo x >"$d/sub/old"
 echo k >"$d/sub/keep"
 
 dry() {
-  SHISH_WASM=$wasm qjsm "$top/tools/dryrun.js" -C "$d" "$@"
+  SHISH_WASM=$wasm $rt "$top/tools/dryrun.js" -C "$d" "$@"
 }
 
 out=$(dry -c 'echo hello >notes; sed -i s/foo/bar/ main.c; rm -r sub')
@@ -85,5 +96,6 @@ if command -v git >/dev/null 2>&1; then
   assert_equal "$(diff -r "$d.run" "$d.patched" 2>&1)" "" "diff: applies to the same tree"
   rm -rf "$d.run" "$d.patched" "$d.diff"
 fi
+done
 
 summary

@@ -1,9 +1,8 @@
 #!/usr/bin/env qjsm
 /* dryrun.js: what would these shell tool calls change? runs them in shish.wasm over a
  * copy-on-write view of one directory; the directory itself is never written.
- * qjsm only (modules 'vfs', 'fs'), see HELP. */
+ * qjsm, or node 26.12+ with --experimental-vfs; see HELP. */
 import * as fs from 'fs';
-import * as std from 'std';
 import { jsonChanges, merge, stat, toolCalls, unifiedDiff } from './dryrun/formats.js';
 import { createSandbox } from './dryrun/run.js';
 
@@ -40,8 +39,7 @@ function commandOf(line) {
 }
 
 const emit = e => {
-  std.out.puts(JSON.stringify(e) + '\n');
-  std.out.flush();
+  process.stdout.write(JSON.stringify(e) + '\n');
 };
 
 /* the formats with text per call: (result, script, root) -> the text to print */
@@ -58,8 +56,7 @@ const FORMATS = {
 function printDiff(results, root) {
   const { text, missing } = unifiedDiff(merge(results), root);
   const notes = [...results.flatMap(r => r.reasons.map(why => `call ${r.call}: ${why}`)), ...missing];
-  std.out.puts(notes.map(n => `# ${n}\n`).join('') + text);
-  std.out.flush();
+  process.stdout.write(notes.map(n => `# ${n}\n`).join('') + text);
   return !notes.length;
 }
 
@@ -98,14 +95,13 @@ function main(args) {
   const root = fs.realpathSync(dir),
     sandbox = createSandbox(fs.readFileSync(wasm), root, timeout * 1000);
   if(format == 'diff') {
-    if(!printDiff(calls.map(c => sandbox.run(c)), root)) std.exit(1);
+    if(!printDiff(calls.map(c => sandbox.run(c)), root)) process.exit(1);
     return;
   }
   if(async) return calls.forEach(c => sandbox.run(c, emit));
   for(const c of calls) {
-    std.out.puts(FORMATS[format](sandbox.run(c), c, root));
-    std.out.flush();
+    process.stdout.write(FORMATS[format](sandbox.run(c), c, root));
   }
 }
 
-main(scriptArgs.slice(1));
+main(process.argv.slice(2));

@@ -1,7 +1,7 @@
 /* one script in shish.wasm over an overlay that outlives it: what it changed, and whether
  * that is all it would have changed */
 import { payload } from './formats.js';
-import { createOverlay } from './overlay.js';
+import { asBytes, createOverlay } from './overlay.js';
 import { createWasi, Exit } from './wasi.js';
 
 const TRACE = '/.dryrun-trace';
@@ -106,7 +106,7 @@ export function createSandbox(wasmBytes, root, timeout = 10000) {
     };
 
     event('start', { command: script });
-    fs.writeFileSync(TRACE, new Uint8Array(0));
+    fs.writeFileSync(TRACE, asBytes(new Uint8Array(0)));
     const wasi = createWasi(fs, {
       /* the WASI build starts in "/" */
       args: ['shish', '-c', `cd ${quote(root)} || exit; ${script}`],
