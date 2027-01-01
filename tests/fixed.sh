@@ -8003,4 +8003,12 @@ assert_equal '' "$("$_sh" -c 'echo $((08)); echo no' 2>/dev/null)" "fixes/583 P5
 assert_equal '' "$("$_sh" -c 'echo $((018)); echo no' 2>/dev/null)" "fixes/583 P5 inner digit"
 assert_equal '' "$("$_sh" -c 'x=09; echo $((x)); echo no' 2>/dev/null)" "fixes/583 P5 variable"
 
+## fixes/584: comma operator in arithmetic
+assert_equal 3 "$("$_sh" -c 'echo $((a=2, a+1))' 2>/dev/null)" "fixes/584 P6b"
+assert_equal 3 "$("$_sh" -c 'echo $(( (1,2) + 1 ))' 2>/dev/null)" "fixes/584 P6b"
+assert_equal 3 "$("$_sh" -c 'echo $((1,2,3))' 2>/dev/null)" "fixes/584 P6b"
+assert_equal '2 2' "$("$_sh" -c 'i=0; echo $((i+=1, i+=1)) $i' 2>/dev/null)" "fixes/584 P6b"
+assert_equal 6 "$("$_sh" -c 'f() { echo $(( (4,5,6) )); }; f' 2>/dev/null)" "fixes/584 P6b in a function"
+assert_equal '' "$("$_sh" -c 'echo $((1,)); echo no' 2>/dev/null)" "fixes/584 P6b trailing comma"
+
 summary

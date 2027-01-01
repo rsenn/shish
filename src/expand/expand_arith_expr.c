@@ -103,7 +103,19 @@ expand_arith_expr(union node* expr, int64* r) {
       break;
     }
 
-    case A_PAREN: ret = expand_arith_expr(((struct narithunary*)expr)->node, r); break;
+    case A_PAREN: {
+      union node* n = ((struct narithunary*)expr)->node;
+      int64 v = 0;
+
+      while(n) {
+        ret = expand_arith_expr(n, &v);
+        if(ret)
+          break;
+        n = n->next;
+      }
+      *r = v;
+      break;
+    }
 
     case A_TERNARY: ret = expand_arith_ternary(&expr->narithternary, r); break;
 

@@ -12,6 +12,11 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 - reprint-drops-empty-operator: `printf '%s\n' 'echo ${x-} ${x:-}' | shformat` prints `echo $x $x`: tree_cat()
   drops an operator with an empty word, and under `set -u` the printed script then fails.
 
+- arith-list-json-first-only: `echo 'echo $((1,2))' | shparse` shows only the number 1 (also `a, b` in
+  parentheses): ast_node() and tools/ast/binary.js treat a paren_expr's tree as one node, not a list.
+
+- arith-leading-comma-literal: `echo $((,1))` prints ",1" (bash: syntax error).
+
 - star-operator-on-joined-value: `set -- "a a" b; echo "${*// /_}"` prints "a_a_b" (bash: "a_a b"): $* is joined
   first and the ${} operator then sees one string.
 
@@ -36,9 +41,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 
 - arith-or-subshell-no-fallback: `echo $((echo a) | cat)` is a parse error ("expecting ')'"); bash and dash
   take a "$((" that does not end in "))" as "$(" followed by a subshell. `$( (echo a) | cat)` works.
-
-- arith-comma-operator-missing: `echo $((a=2, a+1))` is a syntax error (bash: 3; a C operator that dash
-  rejects too). [T25]
 
 - autotools-parallel-make-race: `./configure && make -j8` fails in about 1 of 3 clean builds on
   src/libshell.a ("ar: bad value", ".libdep Error 1"). Cause unknown: the

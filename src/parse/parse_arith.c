@@ -18,6 +18,33 @@ parse_arith(struct parser* p) {
 
   tree = parse_arith_expr(&subp);
 
+  /* "a, b": the loosest operator, kept as a ->next list in an A_PAREN */
+  if(tree) {
+    union node** nptr = &tree->next;
+    char c;
+
+    if(source_peek(&c) > 0 && c == ',') {
+      union node* list = tree_newnode(A_PAREN);
+      list->nargarith.tree = tree;
+
+      do {
+        parse_skip(&subp);
+
+        if((*nptr = parse_arith_expr(&subp)) == NULL) {
+          subp.tok = T_RP;
+          parse_error(&subp, 0);
+          tree_free(list);
+          stralloc_free(&subp.sa);
+          return -1;
+        }
+
+        nptr = &(*nptr)->next;
+      } while(source_peek(&c) > 0 && c == ',');
+
+      tree = list;
+    }
+  }
+
   if(tree) {
     TRACE(TRACE_PARSE, "arith", trace_kind("kind", tree->id));
 

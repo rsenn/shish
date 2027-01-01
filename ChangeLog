@@ -1,4 +1,10 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * the comma operator works in arithmetic, and a parenthesised list gives
+     its last value (arith-comma-operator).
+   * BUGS: arith-comma-operator-missing removed.
+   * tests: cases for it; fixes/584-arith-comma-operator.patch: source change.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * an arithmetic constant or variable like 08 or 019 is an error
      (arith-octal-bad-digit).
    * BUGS: arith-octal-bad-digit removed.
