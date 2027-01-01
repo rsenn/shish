@@ -118,9 +118,10 @@ Points to settle:
 
 - `PATH=` is not enough: the script can set `PATH` again, and `/bin/rm`, `./x`, `command -p` and `exec` still run
   programs. A "no external programs" switch in command resolution is needed; a refused program means "unknown".
-- Forked children (pipeline stages, `&` jobs) would write into their own copy of memory, lost to the parent:
-  `echo x | tee f`. Run them without fork, send their changes back, or keep the overlay where both see it
-  (a scratch directory or shared memory).
+- Pipelines of filter builtins run without fork, and so does the last stage: `echo x | tee f` writes in the
+  shell. Some stages still fork, and their in-memory changes would be lost: `{ echo x >g; } | cat`,
+  `echo x >g | cat`, the loop in `for i in 1; do echo x >g; done | tee f`, and `&` jobs. Run those without
+  fork too, send their changes back, or keep the overlay where both see it (scratch directory, shared memory).
 - The script must see its own changes (`ls`, `test -e`, globs, `cd`), so `unlink`, `rename`, `mkdir`, `chmod`,
   `stat` and `readdir` need the overlay too. It is a backend of `lib/fs.h` (`doc/fs-layer-plan.md`), not of
   `open_hook`: `trap ... IO` sees only opens.

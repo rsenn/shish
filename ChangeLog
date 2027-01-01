@@ -1,4 +1,7 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * TODO.md: which pipeline stages still fork, for the copy-on-write dry run.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * TODO.md: plan to find what a script changes: static check, and a dry run
      with builtins only and a copy-on-write overlay.
 
