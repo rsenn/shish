@@ -1,5 +1,6 @@
 #include "../byte.h"
 #include "internal.h"
+#include "../utf8.h"
 #include <ctype.h>
 
 /*#include "../buffer.h"*/
@@ -362,10 +363,16 @@ start:
       /* it can't match a / when we're matching a pathname */
       if(*string == '/' && (flags & PATH_FNM_PATHNAME))
         break;
+      if(flags & PATH_FNM_UTF8) {
+        size_t cl = u8charlen(string, slen);
+        string += cl;
+        slen -= cl;
+      } else {
+        string++;
+        slen--;
+      }
       pattern++;
       plen--;
-      string++;
-      slen--;
     }
       goto start;
     default:
@@ -387,8 +394,14 @@ fail:
    * more string left to give it, or the next character is a '/' that
    * PATH_FNM_PATHNAME forbids a '*' from ever crossing. */
   if(have_star && star_slen && !(*star_string == '/' && (flags & PATH_FNM_PATHNAME))) {
-    star_string++;
-    star_slen--;
+    if(flags & PATH_FNM_UTF8) {
+      size_t cl = u8charlen(star_string, star_slen);
+      star_string += cl;
+      star_slen -= cl;
+    } else {
+      star_string++;
+      star_slen--;
+    }
     pattern = star_pattern;
     plen = star_plen;
     string = star_string;

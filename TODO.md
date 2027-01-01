@@ -49,8 +49,8 @@ Each ends with BUGS entry removed, `fixes/NN`, a `tests/fixed.sh` case, ChangeLo
 7. [ ] P7 `BUGS: param-word-escaped-brace`: a backslash before } in a ${} word is removed.
 8. [ ] P8 `BUGS: lt-gt-in-param-word`: < and > at the start of a ${} word are literal.
 9. [ ] P9 `BUGS: arith-or-subshell-no-fallback`: $((cmd) | cmd) is a command substitution.
-10. [ ] P10 `BUGS: multibyte-chars`: ${#x} counts characters in a UTF-8 locale.
-11. [ ] P11 `BUGS: multibyte-chars`: ? and # % trimming work on characters in a UTF-8 locale.
+10. [x] P10 `BUGS: multibyte-chars`: ${#x} counts characters in a UTF-8 locale.
+11. [x] P11 `BUGS: multibyte-chars`: ? and # % trimming work on characters in a UTF-8 locale.
 12. [ ] P12 `BUGS: wait-background-pipeline-trap`: kill $! of a background pipeline reaches its last stage.
 13. [ ] Not in the run, needs a design decision: `$(...)` parsed when expanded (`BUGS:
     alias-substitution-in-command-substitution`, `input-not-read-line-wise`; item 2 of the 2026-12-09 queue).

@@ -26,7 +26,8 @@
 #define PATH_FNM_NOESCAPE \
   (1 << 1)                       /* Backslashes don't quote special chars. \
                                   */
-#define PATH_FNM_PERIOD (1 << 2) /* Leading .' is matched only explicitly.  */
+#define PATH_FNM_PERIOD (1 << 2)  /* Leading .' is matched only explicitly.  */
+#define PATH_FNM_UTF8   (1 << 3)  /* ? and * match whole UTF-8 characters */
 
 const char* path_basename(const char*, size_t, size_t* baselen);
 size_t path_cat(char* out, size_t cap, const char* a, size_t an, const char* b, size_t bn);

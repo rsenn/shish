@@ -27,13 +27,38 @@ struct range {
 
 /* return 1 if the current locale is UTF-8 (LC_ALL, LC_CTYPE, or LANG ends
  * with "UTF-8" or "utf8", case-insensitive), 0 otherwise */
-static int
-locale_is_utf8(void)
-{
+int
+locale_is_utf8(void) {
   const char* lc_all = var_value("LC_ALL", NULL);
   const char* lc_ctype = var_value("LC_CTYPE", NULL);
   const char* lang = var_value("LANG", NULL);
   return u8locale(lc_all, lc_ctype, lang);
+}
+
+/* bytes of the character that ends at v[i] (i > 0): 1 plus its
+ * continuation bytes (0x80-0xBF), at most 4 in total */
+static size_t
+u8charlen_back(const char* v, size_t i) {
+  size_t k = 0;
+
+  while(k < 3 && (unsigned char)v[i - 1 - k] >= 0x80 && (unsigned char)v[i - 1 - k] <= 0xBF)
+    k++;
+
+  return k + 1;
+}
+
+/* one step of the #/% trimming loops: a byte, or in a UTF-8 locale the
+ * next (fwd) / previous (i - L) whole character; a sentinel ends the
+ * loop ((vlen + 1) forward, -1 backward) */
+static int
+trim_step(const char* v, size_t vlen, size_t i, int fwd, int utf8) {
+  if(!utf8)
+    return fwd ? (int)i + 1 : (int)i - 1;
+
+  if(fwd)
+    return i >= vlen ? (int)vlen + 1 : (int)i + u8charlen(v + i, vlen - i);
+
+  return i == 0 ? -1 : (int)i - u8charlen_back(v, i);
 }
 
 /* ${v:offset:length} clipped to [from, to]: a negative offset counts from
@@ -160,7 +185,8 @@ expand_param(struct nargparam* param, wordlist* wl, int flags) {
     }
 
     /* ${@:-w} with no parameters is "unset": the operator applies */
-    if((special == S_ARGVS || special == S_ARGV) && !sh->arg.c && (param->word || (param->flag & S_VAR) != S_DEFAULT)) {
+    if((special == S_ARGVS || special == S_ARGV) && !sh->arg.c &&
+       (param->word || (param->flag & S_VAR) != S_DEFAULT)) {
       special = 0; /* no case below applies: v stays NULL */
       is_set = false;
     }
@@ -229,12 +255,7 @@ expand_param(struct nargparam* param, wordlist* wl, int flags) {
         if(op == S_RANGE)
           op = 0;
 #endif
-        struct nargparam arg = {N_ARGPARAM,
-                                S_ARG | op,
-                                NULL,
-                                NULL,
-                                param->word,
-                                0};
+        struct nargparam arg = {N_ARGPARAM, S_ARG | op, NULL, NULL, param->word, 0};
 
         for(i = r.offset, e = r.offset + r.length; i < e;) {
           arg.numb = 1 + i;
@@ -533,20 +554,22 @@ expand_param(struct nargparam* param, wordlist* wl, int flags) {
     /* remove smallest matching suffix */
     case S_RSSFX: {
       int i;
+      int utf8;
       stralloc sa;
 
       /* ${var#pattern}/${var%pattern} and friends aren't pathname
          expansion (POSIX 2.6.2 has no "leading dot must be matched
          explicitly" rule for this notation), so SH_FNM_PERIOD must
          not be passed here. */
+      utf8 = locale_is_utf8();
       if(v && vlen) {
         union node* word = expand_param_tilde(param->word);
 
         expand_copysa(word, &sa, X_PATTERN);
         expand_param_tilde_free(word, param->word);
 
-        for(i = vlen; i >= 0; i--)
-          if(path_fnmatch(sa.s, sa.len, v + i, vlen - i, 0) == 0)
+        for(i = vlen; i >= 0; i = trim_step(v, vlen, (size_t)i, 0, utf8))
+          if(path_fnmatch(sa.s, sa.len, v + i, vlen - i, utf8 ? PATH_FNM_UTF8 : 0) == 0)
             break;
 
         stralloc_free(&sa);
@@ -560,16 +583,18 @@ expand_param(struct nargparam* param, wordlist* wl, int flags) {
     /* remove largest matching suffix */
     case S_RLSFX: {
       unsigned int i;
+      int utf8;
       stralloc sa;
 
+      utf8 = locale_is_utf8();
       if(v && vlen) {
         union node* word = expand_param_tilde(param->word);
 
         expand_copysa(word, &sa, X_PATTERN);
         expand_param_tilde_free(word, param->word);
 
-        for(i = 0; i <= vlen; i++)
-          if(path_fnmatch(sa.s, sa.len, v + i, vlen - i, 0) == 0)
+        for(i = 0; i <= vlen; i = (unsigned)trim_step(v, vlen, i, 1, utf8))
+          if(path_fnmatch(sa.s, sa.len, v + i, vlen - i, utf8 ? PATH_FNM_UTF8 : 0) == 0)
             break;
 
         stralloc_free(&sa);
@@ -583,16 +608,18 @@ expand_param(struct nargparam* param, wordlist* wl, int flags) {
     /* remove smallest matching prefix */
     case S_RSPFX: {
       unsigned int i;
+      int utf8;
       stralloc sa;
 
+      utf8 = locale_is_utf8();
       if(v && vlen) {
         union node* word = expand_param_tilde(param->word);
 
         expand_copysa(word, &sa, X_PATTERN);
         expand_param_tilde_free(word, param->word);
 
-        for(i = 0; i <= vlen; i++)
-          if(path_fnmatch(sa.s, sa.len, v, i, 0) == 0)
+        for(i = 0; i <= vlen; i = (unsigned)trim_step(v, vlen, i, 1, utf8))
+          if(path_fnmatch(sa.s, sa.len, v, i, utf8 ? PATH_FNM_UTF8 : 0) == 0)
             break;
 
         if(i > vlen)
@@ -608,17 +635,19 @@ expand_param(struct nargparam* param, wordlist* wl, int flags) {
 
     /* remove largest matching prefix */
     case S_RLPFX: {
-      unsigned int i;
+      int i;
+      int utf8;
       stralloc sa;
 
+      utf8 = locale_is_utf8();
       if(v && vlen) {
         union node* word = expand_param_tilde(param->word);
 
         expand_copysa(word, &sa, X_PATTERN);
         expand_param_tilde_free(word, param->word);
 
-        for(i = vlen; i > 0; i--)
-          if(path_fnmatch(sa.s, sa.len, v, i, 0) == 0)
+        for(i = vlen; i > 0; i = trim_step(v, vlen, (size_t)i, 0, utf8))
+          if(path_fnmatch(sa.s, sa.len, v, i, utf8 ? PATH_FNM_UTF8 : 0) == 0)
             break;
 
         stralloc_free(&sa);

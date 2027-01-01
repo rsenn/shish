@@ -98,6 +98,10 @@ void expand_str(union node*, stralloc* sa, int flags);
 void expand_copysa(union node* node, stralloc* sa, int flags);
 void expand_catsa(union node* node, stralloc* sa, int flags);
 
+/* 1 if the current locale (LC_ALL, LC_CTYPE, or LANG) is a UTF-8 codeset,
+ * 0 otherwise (defined in expand_param.c, shared with case/trim matching) */
+int locale_is_utf8(void);
+
 /* extract: turn an expansion into plain C data (stralloc, char*)
  * ----------------------------------------------------------------------- */
 void expand_tosa(union node* node, stralloc* sa);

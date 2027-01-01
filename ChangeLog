@@ -1,4 +1,10 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * ? and * in case and ${x#?}, ${x%?}, ${x/?/y} match whole characters in a
+     UTF-8 locale (multibyte-chars).
+   * BUGS: multibyte-chars removed.
+   * tests: cases for it; fixes/589-multibyte-chars.patch: source change.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * ${#x} counts characters in a UTF-8 locale (string-length-multibyte).
    * tests: cases for it; fixes/588-string-length-multibyte.patch: source change.
 

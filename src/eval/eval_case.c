@@ -89,6 +89,8 @@ eval_case(struct eval* e, struct ncase* ncase) {
 
       stralloc_nul(&pattern);
 
+      int fnm_flags = locale_is_utf8() ? PATH_FNM_UTF8 : 0;
+
       if(EVAL_UNWINDING()) {
         stralloc_free(&pattern);
         stralloc_free(&word);
@@ -110,7 +112,7 @@ eval_case(struct eval* e, struct ncase* ncase) {
          repro looked like a bracket/quoting bug but reduces to this
          same root cause: "*") never matched a leading-dot word
          either). */
-      if(path_fnmatch(pattern.s, pattern.len, word.s, word.len, 0) == 0) {
+      if(path_fnmatch(pattern.s, pattern.len, word.s, word.len, fnm_flags) == 0) {
         TRACE(TRACE_EVAL, "case.match", trace_str("word", word.s), trace_str("pattern", pattern.s));
         stralloc_free(&pattern);
         stralloc_free(&word);

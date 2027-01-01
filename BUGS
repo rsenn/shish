@@ -112,5 +112,3 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 - redirect-opened-late: a background command's shadowed or unused redirection is never checked:
   `shish -c '/bin/true >/no/g >/dev/null & wait $!; echo $?'` and
   `shish -c 'true 3>/no/g & wait $!; echo $?'` print 0 (bash: 1).
-- multibyte-chars: `LC_ALL=C.UTF-8 shish -c 'case é in ?) echo y;; esac'` prints
-  nothing (bash: y): patterns and `#`/`%` work on bytes.

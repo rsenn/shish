@@ -12,7 +12,10 @@
  *             start only) or S_REPLSFX (at the end only)
  * ----------------------------------------------------------------------- */
 void
-expand_param_replace(stralloc* out, const char* v, size_t len, const stralloc* pat, const stralloc* rep, int op) {
+expand_param_replace(
+    stralloc* out, const char* v, size_t len, const stralloc* pat, const stralloc* rep, int op) {
+  int utf8 = locale_is_utf8();
+  int flags = utf8 ? PATH_FNM_UTF8 : 0;
   /* without a "*" a match is no longer than the pattern */
   int bounded = op != S_REPLSFX && byte_chr(pat->s, pat->len, '*') == pat->len;
   size_t i = 0;
@@ -27,12 +30,16 @@ expand_param_replace(stralloc* out, const char* v, size_t len, const stralloc* p
   /* an empty pattern only matches where it is anchored */
   if(pat->len || op >= S_REPLPFX)
     for(;;) {
-      size_t j = bounded && pat->len < len - i ? i + pat->len : len;
-      int found = !any.len || !path_fnmatch(any.s, any.len, v + i, len - i, 0);
+      size_t j = bounded && pat->len * (utf8 ? 4 : 1) < len - i ? i + pat->len * (utf8 ? 4 : 1) : len;
+      while(utf8 && j > i && j < len && (v[j] & 0xc0) == 0x80)
+        j--;
+      int found = !any.len || !path_fnmatch(any.s, any.len, v + i, len - i, flags);
 
       if(found)
-        while(!(found = !path_fnmatch(pat->s, pat->len, v + i, j - i, 0)) && j > i && op != S_REPLSFX)
-          j--;
+        while(!(found = !path_fnmatch(pat->s, pat->len, v + i, j - i, flags)) && j > i && op != S_REPLSFX)
+          do
+            j--;
+          while(utf8 && j > i && (v[j] & 0xc0) == 0x80);
 
       /* "*" matches an empty value */
       if(found && (j > i || op >= S_REPLPFX || !len)) {
@@ -48,7 +55,9 @@ expand_param_replace(stralloc* out, const char* v, size_t len, const stralloc* p
       if(op == S_REPLPFX || i == len)
         break;
 
-      stralloc_catc(out, v[i++]);
+      do
+        stralloc_catc(out, v[i++]);
+      while(utf8 && i < len && (v[i] & 0xc0) == 0x80);
     }
 
   stralloc_catb(out, v + i, len - i);

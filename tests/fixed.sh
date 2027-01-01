@@ -8031,4 +8031,11 @@ assert_equal 2 "$("$_sh" -c 'LC_ALL=C.UTF-8; x=éa; echo ${#x}' 2>/dev/null)" "f
 assert_equal 2 "$("$_sh" -c 'LC_ALL=C; x=é; echo ${#x}' 2>/dev/null)" "fixes/588 P10"
 assert_equal 2 "$("$_sh" -c 'unset LC_ALL LC_CTYPE; LANG=C.UTF-8; x=éa; echo ${#x}' 2>/dev/null)" "fixes/588 P10"
 
+## fixes/589: case and ${x#?} use characters in a UTF-8 locale
+assert_equal y "$("$_sh" -c 'LC_ALL=C.UTF-8; case é in ?) echo y;; *) echo n;; esac' 2>/dev/null)" "fixes/589 P11b"
+assert_equal a "$("$_sh" -c 'LC_ALL=C.UTF-8; x=éa; echo ${x#?}' 2>/dev/null)" "fixes/589 P11b"
+assert_equal a "$("$_sh" -c 'LC_ALL=C.UTF-8; x=aé; echo ${x%?}' 2>/dev/null)" "fixes/589 P11b"
+assert_equal y "$("$_sh" -c 'LC_ALL=C; case é in ??) echo y;; *) echo n;; esac' 2>/dev/null)" "fixes/589 P11b"
+assert_equal 'Xaé XXX' "$("$_sh" -c 'LC_ALL=C.UTF-8; x=éaé; echo ${x/?/X} ${x//?/X}' 2>/dev/null)" "fixes/589 P11b replace"
+
 summary
