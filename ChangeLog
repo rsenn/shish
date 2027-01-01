@@ -1,4 +1,8 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * BUGS: dryrun.js fails mkdir under qjsm, and reports "ok" when a call is
+     not implemented.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * tools/dryrun.js: -C takes a zip, a file or a URL, such as GitHub's source
      zips. Read with ArchiveProvider under qjsm, ZipProvider under node.
    * tests/dryrun.sh: cases for it.
