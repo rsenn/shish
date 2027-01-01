@@ -219,7 +219,7 @@ E'
   if test "$name" = qjsm; then
     same "write through a symlink" 'echo z >>link'
     same "remove a symlink, not its target" 'rm link'
-    known dryrun-resymlink-qjsm "$rt: retarget a symlink" "$(dry -c 'rm link; ln -s nonl link')" '*"op":"symlink"*'
+    assert_match "$(dry -c 'rm link; ln -s nonl link')" '*"op":"symlink"*' "$rt: retarget a symlink"
   else
     # node takes the zip's link for a file: git apply refuses its patch
     known dryrun-zip-symlink-node "$rt: remove a symlink" "$(dry -c 'rm link')" '*"type":"symlink"*'

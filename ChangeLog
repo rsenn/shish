@@ -1,4 +1,8 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * BUGS, tests/dryrun-zip.sh: retargeting a symlink works with the current
+     qjs-modules (e55b59b9), so it is asserted.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * doc/maywrite.md, TODO.md: design and plan of a static check for scripts
      that can write.
 
