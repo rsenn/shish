@@ -340,8 +340,11 @@ export function createWasi(fs, { args, env, hooks }) {
         below(a);
       }
       touchTree(b);
+      /* what the rename replaces: undefined nothing, null not a regular file */
+      const st = lstat(b),
+        old = st && (st.isFile() ? new Uint8Array(fs.readFileSync(b)) : null);
       fs.renameSync(a, b);
-      hooks.did?.('rename', { from: a, to: b });
+      hooks.did?.('rename', { from: a, to: b, old });
     },
     path_readlink(dirfd, ptr, len, buf, size, used) {
       const t = enc.encode(fs.readlinkSync(resolve(dirfd, ptr, len, false))).subarray(0, size);

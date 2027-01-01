@@ -1,6 +1,6 @@
 /* one script in shish.wasm over an overlay that outlives it: what it changed, and whether
  * that is all it would have changed */
-import { payload } from './formats.js';
+import { modified, payload } from './formats.js';
 import { asBytes, createOverlay } from './overlay.js';
 import { createWasi, Exit } from './wasi.js';
 
@@ -66,6 +66,41 @@ export function createSandbox(wasmBytes, root, timeout = 10000) {
       commands = 0;
     const call = ++calls;
     const event = (name, data) => emit?.({ event: name, call, ...data });
+    /* a new file may be a temporary one, renamed over its target later: its events wait
+     * until the next command, and are dropped if the rename or a removal comes first */
+    const made = new Set(),
+      held = new Map();
+    const release = () => {
+      for(const events of held.values()) for(const data of events) event('change', data);
+      held.clear();
+    };
+    /* the rename of a new file over `to`, as a change of `to` */
+    const replaced = (from, to, old) => {
+      const data = new Uint8Array(fs.readFileSync(to)),
+        put = { op: 'write', path: to, offset: 0, ...payload(data) };
+      if(!held.delete(from)) event('change', { op: 'delete', path: from, type: 'file' });
+      made.delete(from);
+      if(!old) {
+        made.add(to);
+        return event('change', { op: 'create', path: to }), event('change', put);
+      }
+      const m = modified(to, { data: old }, { data });
+      if(m.op == 'edit') return m.edits.length && event('change', m);
+      event('change', { op: 'truncate', path: to, size: 0 });
+      event('change', put);
+    };
+    const change = (op, { bytes, old, ...data }) => {
+      const full = { op, ...data, ...(bytes && payload(bytes)) };
+      if(op == 'create') {
+        made.add(data.path);
+        return held.set(data.path, [full]);
+      }
+      if((op == 'write' || op == 'truncate') && held.has(data.path)) return held.get(data.path).push(full);
+      if(op == 'delete' && held.delete(data.path)) return made.delete(data.path);
+      if(op == 'rename' && made.has(data.from) && old !== null) return replaced(data.from, data.to, old);
+      release();
+      event('change', full);
+    };
     const unknown = why => {
       if(!reasons.has(why)) event('unknown', { reason: why });
       reasons.add(why);
@@ -84,8 +119,8 @@ export function createSandbox(wasmBytes, root, timeout = 10000) {
           throw new Exit(-1);
         }
       },
-      did: (op, { bytes, ...data }) => {
-        if(![data.path, data.from].includes(TRACE)) event('change', { op, ...data, ...(bytes && payload(bytes)) });
+      did: (op, data) => {
+        if(emit && ![data.path, data.from].includes(TRACE)) change(op, data);
       },
       sink: (p, bytes) => {
         if(p != TRACE) return false;
@@ -97,7 +132,7 @@ export function createSandbox(wasmBytes, root, timeout = 10000) {
           if(why) unknown(why);
           if(!emit) continue;
           const argv = traceArgv(line);
-          if(argv && commands++) event('command', { argv });
+          if(argv && commands++) release(), event('command', { argv });
         }
         return true;
       },
@@ -119,6 +154,7 @@ export function createSandbox(wasmBytes, root, timeout = 10000) {
     } catch(e) {
       unknown('shell crashed: ' + e.message);
     }
+    release();
     if(expired) unknown('time limit');
     if(!traced) unknown('no trace: shish.wasm needs -DENABLE_TRACE=ON');
 

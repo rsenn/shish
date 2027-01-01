@@ -80,6 +80,14 @@ assert_match "$out" '*"op":"write","path":"*/ev","offset":3,"content":"a b\\n"*'
 assert_match "$out" '*"op":"mkdir","path":"*/md"*"op":"rename","from":"*/ev","to":"*/md/ev"*"op":"delete","path":"*/md/ev","type":"file"*' "async: mkdir, rename, delete"
 assert_match "$out" '*"event":"unknown","call":1,"reason":"command not available: *"event":"end","call":1,"status":"unknown"*' "async: unknown, then end"
 
+out=$(dry --async -c 'sed -i s/foo/bar/ main.c')
+assert_match "$out" '*"op":"edit","path":"*/main.c","edits":\[\{"old_string":*' "async: sed -i is an edit"
+assert_nomatch "$out" '*sedtmp*' "async: its temporary file is not reported"
+
+out=$(dry --async -c 'echo new >tmp; mv tmp main.c')
+assert_match "$out" '*"op":"delete","path":"*/tmp"*"op":"edit","path":"*/main.c"*"new_string":"new\\n"*' "async: > tmp; mv is an edit"
+assert_nomatch "$out" '*"op":"rename"*' "async: and not a rename"
+
 out=$(dry --sync -c 'echo 1 >t; echo 2 >>t; rm t')
 assert_match "$out" '*"changes":\[\]*' "sync: only what is left at the end"
 

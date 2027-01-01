@@ -1,4 +1,9 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/dryrun.js: --async reports a new file renamed over another (sed -i,
+     "> tmp; mv") as an edit of that one.
+   * tests/dryrun.sh: cases for it.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * tools/dryrun.js, dryrun/overlay.js: run under node 26.12+ too, with its
      node:vfs (--experimental-vfs).
    * tests/dryrun.sh: run under qjsm and node, whichever is there.

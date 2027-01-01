@@ -51,7 +51,7 @@ function created(path, e) {
   return text === null ? { op: 'binary', path, base64: base64(e.data) } : { op: 'write', path, content: text };
 }
 
-function modified(path, before, after) {
+export function modified(path, before, after) {
   const a = textOf(before.data),
     b = textOf(after.data);
   const edits = a !== null && b !== null ? editsFor(a, b) : null;

@@ -28,6 +28,7 @@ stat: status and changed paths, to read
   start(command) command(argv) stdout(data) stderr(data) unknown(reason)
   change(op, ...): create(path) write(path, offset, content or base64) truncate(path, size)
     mkdir(path) symlink(path, target) rename(from, to) delete(path, type)
+    edit(path, edits): a file made by the call was renamed over path (sed -i, > tmp; mv)
   end(status, reasons, exit)
 `;
 
