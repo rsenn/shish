@@ -1,4 +1,7 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * TODO.md: the dry run uses the WASI build, with the overlay in the host.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * TODO.md: which pipeline stages still fork, for the copy-on-write dry run,
      a filter before a compound last stage included.
 

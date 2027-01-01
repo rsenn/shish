@@ -111,35 +111,26 @@ Two uses in agentic coding:
 Builtins only does not make a script statically decidable (`for f in $(cat list); do rm "$f"; done`). Running it
 with all writes diverted is deterministic, unless it reads the time, `$RANDOM`, `$$`, the network or racing jobs.
 
-Idea (user): shish runs the script with builtins only (`PATH=`); a builtin that writes does copy-on-write, and the
-shell keeps the modified version in memory. At the end the changes against the real tree are the result.
+Decided (user): run the script in the WASI build under a WebAssembly runtime. Every file access crosses the WASI
+imports, so the host keeps the modified files in memory and the shell needs no change:
 
-Points to settle:
-
-- `PATH=` is not enough: the script can set `PATH` again, and `/bin/rm`, `./x`, `command -p` and `exec` still run
-  programs. A "no external programs" switch in command resolution is needed; a refused program means "unknown".
-- Pipelines of filter builtins run without fork, and so does the last stage: `echo x | tee f` writes in the
-  shell. Some stages still fork, and their in-memory changes would be lost: `{ echo x >g; } | cat`,
-  `echo x >g | cat`, `tee f` in `echo x | tee f | { read v; }`, the loop in `for i in 1; do echo x >g; done | tee f`, and `&` jobs. Run those without
-  fork too, send their changes back, or keep the overlay where both see it (scratch directory, shared memory).
-- The script must see its own changes (`ls`, `test -e`, globs, `cd`), so `unlink`, `rename`, `mkdir`, `chmod`,
-  `stat` and `readdir` need the overlay too. It is a backend of `lib/fs.h` (`doc/fs-layer-plan.md`), not of
-  `open_hook`: `trap ... IO` sees only opens.
-- Output: new file as `write`; changed text as `edit` hunks (context widened until each `old_string` is unique)
-  or one patch; delete, rename, mode, symlink and binary listed separately. Valid only for the tree state seen.
+- No programs can run, so builtins only comes for free. Configure `-DBUILTINS=all`; a missing command fails with
+  "No such file or directory", which means "unknown".
+- No fork: the pipelines that fork natively run and write their files (tried with wasmer, `shish.wasm`). `&` fails
+  with "fork failed", which also means "unknown".
+- `web/wasi-host.js` already has an in-memory VFS (`createVfs`, `snapshot()`).
+- WASI preview 1 has no `chmod` or `chown`, so mode and owner changes cannot be captured.
 
 Order:
 
-1. [ ] Static check in `tools/` on the `shparse` JSON: `read-only` or `unknown`. Allowlist with literal command
-   names and redirect targets, per-builtin rules (`sed w`, `awk >`, `find -delete`, `sort -o`), no `eval` or `.`.
-   Same place: `cat > f <<'EOF'` as `write` without running anything.
-2. [ ] The no-external-programs switch.
-3. [ ] `lib/fs.h` with the native backend (step 1 of `doc/fs-layer-plan.md`).
-4. [ ] The copy-on-write backend and `--dry-run`, printing the changes as JSON.
+1. [ ] Host: fill the VFS from the real tree (a lazy, read-only backing), and list what changed at the end.
+2. [ ] Emit the changes as JSON: new file as `write`; changed text as `edit` hunks (context widened until each
+   `old_string` is unique) or one patch; delete, rename, symlink and binary listed separately. Valid only for the
+   tree state seen.
+3. [ ] Optional static check in `tools/` on the `shparse` JSON (`read-only` or `unknown`), to skip the run.
 
-Test case: `../c-utils/tests/test_binlist.sh` (heredocs, `mktemp`, `trap`, compilers). It needs external programs,
-so shish alone can only answer "unknown" for it. Scripts like that need OS enforcement (`bwrap` or overlayfs,
-whose upper directory is the diff), which works today without C changes.
+Test case: `../c-utils/tests/test_binlist.sh` (heredocs, `mktemp`, `trap`, compilers). It runs external programs,
+so the answer for it is "unknown". Scripts like that need OS enforcement (`bwrap` or overlayfs).
 
 ## In design: file-access interception and virtual fds for the harness prompt (2026-12-23)
 
