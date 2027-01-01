@@ -7,6 +7,14 @@
      that can write.
 
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/maywrite.js: new tool; is a shell script provably read-only?
+   * tools/maywrite/analyze.js: pure tree walk, redirection and substitution checks.
+   * tools/maywrite/commands.js: command classification and by-argument safety checks.
+   * scripts/verify-maywrite-corpus.sh: corpus verification (bash + dryrun.js).
+   * CMakeLists.txt: install maywrite.js, analyze.js, commands.js.
+   * tools/INDEX.md: document the new files.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * BUGS: dryrun.js runs a script with another environment than the real one.
 
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>

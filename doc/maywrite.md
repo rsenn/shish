@@ -111,3 +111,19 @@ script differently, so:
 - `may-write`: show `writes`, and the `dryrun.js` diff for what would change. Only
   "ALWAYS when read OR write (dangerous!)" skips the question. A dry run without changes never
   turns `may-write` into `read-only`.
+
+## Implementation Plan & Design Review
+
+The design is consistent with `src/redir.h` flags and `builtins.map`. Key review points:
+
+- **Guard against false negatives**: Parameter expansions, globs, or by-arg options in command names, redirection targets, or arguments must trigger `may-write`. Only literal strings are safe. The analyzer must recursively walk `N_ARGCMD`, `N_ARGARITH`, and here-doc bodies.
+
+- **Function definitions shadowing builtins**: A function definition whose name is in the builtin table (e.g., `cat() { rm x; }`) is correctly marked `may-write`, though its body is still checked.
+
+- **Two-layer design**: Layer 1 (can it write?) is in `analyze.js` — the tree walk and command classification. Layer 2 (what does it write?) stays in `phalanx` policy — the dry-run and approval prompt. This keeps the static check deterministic and side-effect-free.
+
+- **Coverage requirement**: `verifyAllBuiltinsClassified(mapPath)` reads `src/builtin/builtins.map` and fails if any name is not in a command class. This prevents a new builtin from silently slipping into "never write" or being missed entirely.
+
+- **Corpus verification**: `scripts/verify-maywrite-corpus.sh` runs every repo script judged `read-only` under both bash and `dryrun.js` in a temp directory, asserting no files are created or modified. This catches parser differences and missed write paths.
+
+- **Installation**: Like `dryrun.js`, the tool installs to `share/shish/tools/maywrite.js` via `CMakeLists.txt`, with entries in `tools/INDEX.md` and `ChangeLog`.

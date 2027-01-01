@@ -33,6 +33,9 @@ shparse is the C program ../src/shparse.c (-DBUILD_SHPARSE=ON). shast.js finds i
 | dryrun/overlay.js | | createOverlay | MemoryProvider over one read-only host directory |
 | dryrun/formats.js | | jsonChanges toolCalls merge unifiedDiff stat | output formats (pure, any runtime) |
 | dryrun/edits.js | | editsFor hunks lines | old_string/new_string list (pure, any runtime) |
+| maywrite.js | 172 | (command line) | is a script provably read-only? runs shparse, static AST check; qjsm or node |
+| maywrite/analyze.js | 439 | analyze | pure: JSON AST -> list of writes; walks every child of every node |
+| maywrite/commands.js | 229 | classify, check* | pure: command table and by-argument safety checks |
 | trace2seq | 80 | (command line) | SHISH_TRACE log -> process tree, `-c EVENT` count, `-s` Mermaid |
 
 ## Command line
@@ -57,6 +60,22 @@ Needs qjsm (qjs-modules `vfs`) or node 26.12+ run with `--experimental-vfs`, and
     cmake -S . -B build/wasm32-unknown-wasi -DENABLE_TRACE=ON "-DBUILTINS=coreutils textutils"
     cmake --build build/wasm32-unknown-wasi --target shish
     qjsm tools/dryrun.js -C DIR -c 'sed -i s/a/b/ f'        # --async events, or -f json|calls|diff|stat; -C takes a zip or its URL too; tests: tests/dryrun.sh, tests/dryrun-zip.sh (with dryrun-apply.js)
+
+## maywrite.js
+
+Static analysis: is a script provably read-only? Runs `shparse` (from `$SHPARSE` or `PATH`) with `-r both` to get a JSON AST, then walks it.
+
+    node tools/maywrite.js [-c SCRIPT]... [FILE]...
+    node tools/maywrite.js          # reads {"command":...} JSON lines from stdin
+
+Output: one JSON line per input:
+    {"call":1,"verdict":"read-only"|"may-write","writes":[{"line", "column", "what", "why"}]}
+
+Exit: 0 all read-only, 1 some may-write, 2 error. Parse errors and unknown constructs are `may-write`.
+
+Uses `tools/maywrite/analyze.js` (tree walk) and `tools/maywrite/commands.js` (command classification and by-argument checks). `verifyAllBuiltinsClassified(mapPath)` reads `src/builtin/builtins.map` and fails if any builtin is unclassified.
+
+Corpus verification: `scripts/verify-maywrite-corpus.sh` runs every repo script judged `read-only` under both bash and `dryrun.js` in a temp directory, asserting no files are created/modified.
 
 ## JSON tree
 

@@ -445,6 +445,9 @@ if(INSTALL_TOOLS)
   install(PROGRAMS tools/dryrun.js DESTINATION share/shish/tools)
   install(FILES tools/dryrun/run.js tools/dryrun/wasi.js tools/dryrun/overlay.js tools/dryrun/edits.js tools/dryrun/formats.js
           DESTINATION share/shish/tools/dryrun)
+  install(PROGRAMS tools/maywrite.js DESTINATION share/shish/tools)
+  install(FILES tools/maywrite/analyze.js tools/maywrite/commands.js
+          DESTINATION share/shish/tools/maywrite)
 endif()
 
 target_clang_format(${ALL_SOURCES})
