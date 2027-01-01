@@ -24,7 +24,6 @@ Ordered by how likely a script is to hit them.
 |---|---|---|---|
 | `${#x}`, `?` with a multibyte character in a UTF-8 locale | counts bytes | counts characters | `multibyte-chars` |
 | `$((echo a) \| cat)` | syntax error | `a` | `arith-or-subshell-no-fallback` |
-| `${u:-<}`, `${u:->x}` | read as redirections | literal text | `lt-gt-in-param-word` |
 | aliases and `$(...)` | parsed with the enclosing command | parsed when run | `alias-substitution-in-command-substitution`, `input-not-read-line-wise` |
 | `kill -s USR1 $!` of a background pipeline | misses the last stage | reaches it | `wait-background-pipeline-trap` |
 

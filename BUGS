@@ -3,9 +3,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 - awk-no-systime: `awk 'BEGIN{print systime()}'` fails with "syntax error at source line 1": the gawk time
   functions (systime, strftime, mktime) are not implemented; not in POSIX, but scripts use them.
 
-- lt-gt-in-param-word: `echo "${u:-<}" ${u:->x}` prints an empty line (bash: "< >x"): parse_unquoted() reads
-  a `<` or `>` at the start of a ${} word as a redirection.
-
 - reprint-drops-brace-escape: `printf '%s\n' 'echo ${x:-\}}' | shformat` prints `${x:-}}`, which means something
   else: tree_cat() writes the escaped `}` bare.
 

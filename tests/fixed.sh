@@ -8016,4 +8016,8 @@ assert_equal '} } a}b' "$("$_sh" -c 'echo "${y-\}}" ${y-\}} "${y-a\}b}"' 2>/dev/
 assert_equal 'a\}b' "$("$_sh" -c 'echo "a\}b"' 2>/dev/null)" "fixes/585 P7"
 assert_equal . "$("$_sh" -c 'x=}; echo "${x#\}}."' 2>/dev/null)" "fixes/585 P7"
 
+## fixes/586: < and > are literal inside a ${} word
+assert_equal '< >x' "$("$_sh" -c 'echo "${u:-<}" ${u:->x}' 2>/dev/null)" "fixes/586 P8"
+assert_equal a "$("$_sh" -c 'x=">a"; echo ${x#>}' 2>/dev/null)" "fixes/586 P8"
+
 summary

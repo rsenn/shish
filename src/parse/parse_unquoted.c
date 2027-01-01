@@ -168,7 +168,7 @@ parse_unquoted(struct parser* p) {
     }
 #endif
     /* check for redirections */
-    else if((p->flags & P_NOREDIR) == 0 && (c == '<' || c == '>')) {
+    else if((p->flags & P_NOREDIR) == 0 && (c == '<' || c == '>') && !(p->flags & (P_SUBSTW | P_DQSUBST))) {
       int fd = (c == '<' ? 0 : 1);
 
       /* scan_uint() reads a plain C string and has no idea p->sa is

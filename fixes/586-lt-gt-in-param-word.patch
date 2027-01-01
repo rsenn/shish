@@ -1,0 +1,13 @@
+diff --git a/src/parse/parse_unquoted.c b/src/parse/parse_unquoted.c
+index 4e25fddf..dfae75c1 100644
+--- a/src/parse/parse_unquoted.c
++++ b/src/parse/parse_unquoted.c
+@@ -168,7 +168,7 @@ parse_unquoted(struct parser* p) {
+     }
+ #endif
+     /* check for redirections */
+-    else if((p->flags & P_NOREDIR) == 0 && (c == '<' || c == '>')) {
++    else if((p->flags & P_NOREDIR) == 0 && (c == '<' || c == '>') && !(p->flags & (P_SUBSTW | P_DQSUBST))) {
+       int fd = (c == '<' ? 0 : 1);
+ 
+       /* scan_uint() reads a plain C string and has no idea p->sa is

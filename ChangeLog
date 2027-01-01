@@ -1,4 +1,9 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * "<" and ">" in a ${} word are literal (lt-gt-in-param-word).
+   * BUGS: lt-gt-in-param-word removed.
+   * tests: cases for it; fixes/586-lt-gt-in-param-word.patch: source change.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * "\}" in a ${} word is a literal brace (param-word-escaped-brace).
    * BUGS: param-word-escaped-brace removed.
    * tests: cases for it; fixes/585-param-word-escaped-brace.patch: source change.
