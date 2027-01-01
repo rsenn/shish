@@ -1,4 +1,8 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * BUGS: dryrun-mkdir-fails-qjsm also hits directories under /tmp, until
+     something was written there.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * BUGS: dryrun.js fails mkdir under qjsm, and reports "ok" when a call is
      not implemented.
 

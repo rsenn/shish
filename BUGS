@@ -109,9 +109,10 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
   `shish -c '/bin/true >/no/g >/dev/null & wait $!; echo $?'` and
   `shish -c 'true 3>/no/g & wait $!; echo $?'` print 0 (bash: 1).
 
-- dryrun-mkdir-fails-qjsm: `qjsm tools/dryrun.js -C DIR -c 'mkdir n'` with DIR outside /tmp: "mkdir: n: No
-  such file or directory", status "ok". vfs.js ComposableProvider.mkdirSync() makes the parent in the memory
-  layer only when recursive. node is fine. tests/dryrun.sh works under /tmp and misses it.
+- dryrun-mkdir-fails-qjsm: `qjsm tools/dryrun.js -C DIR -c 'mkdir n'`: "mkdir: n: No such file or
+  directory", status "ok"; after `echo x >f;` it works. vfs.js ComposableProvider.mkdirSync() makes the
+  parent in the memory layer only when recursive, or a write already has. Any DIR but /tmp itself; node is
+  fine. tests/dryrun.sh writes before its mkdir and misses it.
 
 - dryrun-unimplemented-call-ok: `dryrun.js -C DIR -c 'chmod +x a'` (also `ln a b`): "Function not
   implemented", exit 1, but status "ok" and `-f calls` prints nothing. The call should be "unknown".
