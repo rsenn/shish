@@ -540,6 +540,40 @@ read_node(serialization* ser) {
       n->narithternary.onfalse = deserialize(ser, f);
       break;
     }
+    case A_COMMA:
+    case A_OR:
+    case A_AND:
+    case A_BITOR:
+    case A_BITXOR:
+    case A_BITAND:
+    case A_EQ:
+    case A_NE:
+    case A_LT:
+    case A_GT:
+    case A_GE:
+    case A_LE:
+    case A_SHL:
+    case A_SHR:
+    case A_ADD:
+    case A_SUB:
+    case A_MUL:
+    case A_DIV:
+    case A_MOD:
+    case A_EXP:
+    case A_VASSIGN:
+    case A_VADD:
+    case A_VSUB:
+    case A_VMUL:
+    case A_VDIV:
+    case A_VMOD:
+    case A_VSHL:
+    case A_VSHR:
+    case A_VBITAND:
+    case A_VBITXOR:
+    case A_VBITOR:
+      n->narithbinary.left = read_node(ser);
+      n->narithbinary.right = read_node(ser);
+      break;
     default:
       if(kind == A_PAREN || (kind >= A_UNARYMINUS && kind <= A_POSTINCR)) {
         uint64 sub = 0;
@@ -550,9 +584,6 @@ read_node(serialization* ser) {
         }
 
         n->narithunary.node = deserialize(ser, sub);
-      } else if(kind >= A_OR && kind <= A_VBITOR) {
-        n->narithbinary.left = read_node(ser);
-        n->narithbinary.right = read_node(ser);
       } else {
         ser->err = TREE_SER_ERR_KIND;
         return NULL;

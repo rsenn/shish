@@ -46,6 +46,7 @@ enum kind {
   A_NUM,
   A_PAREN,
   A_TERNARY, /* cond ? ontrue : onfalse */
+  A_COMMA,   /* left, right */
   /* binary */
   A_OR,
   A_AND,

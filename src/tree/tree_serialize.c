@@ -317,10 +317,44 @@ record(serialization* ser, const union node* n, int id) {
       CHILD(n->narithternary.ontrue);
       CHILD(n->narithternary.onfalse);
       break;
+    case A_COMMA:
+    case A_OR:
+    case A_AND:
+    case A_BITOR:
+    case A_BITXOR:
+    case A_BITAND:
+    case A_EQ:
+    case A_NE:
+    case A_LT:
+    case A_GT:
+    case A_GE:
+    case A_LE:
+    case A_SHL:
+    case A_SHR:
+    case A_ADD:
+    case A_SUB:
+    case A_MUL:
+    case A_DIV:
+    case A_MOD:
+    case A_EXP:
+    case A_VASSIGN:
+    case A_VADD:
+    case A_VSUB:
+    case A_VMUL:
+    case A_VDIV:
+    case A_VMOD:
+    case A_VSHL:
+    case A_VSHR:
+    case A_VBITAND:
+    case A_VBITXOR:
+    case A_VBITOR:
+      CHILD(n->narithbinary.left);
+      CHILD(n->narithbinary.right);
+      break;
     default:
       if(n->id == A_PAREN || (n->id >= A_UNARYMINUS && n->id <= A_POSTINCR)) {
         CHILD(n->narithunary.node);
-      } else if(!(n->id >= A_OR && n->id <= A_VBITOR)) {
+      } else {
         ser->err = TREE_SER_ERR_KIND;
         return;
       }
@@ -406,7 +440,7 @@ record(serialization* ser, const union node* n, int id) {
       break;
     default:
       /* the unary operators lie between the two binary ranges */
-      if(n->id >= A_OR && n->id <= A_VBITOR && !(n->id >= A_UNARYMINUS && n->id <= A_POSTINCR)) {
+      if(n->id >= A_COMMA && n->id <= A_VBITOR && !(n->id >= A_UNARYMINUS && n->id <= A_POSTINCR)) {
         branch(ser, n->narithbinary.left);
         branch(ser, n->narithbinary.right);
       }

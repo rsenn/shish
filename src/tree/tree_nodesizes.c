@@ -27,6 +27,7 @@ const int tree_nodesizes[] = {
     sizeof(struct narithnum),     /* A_NUM */
     sizeof(struct nargarith),     /* A_PAREN */
     sizeof(struct narithternary), /* A_TERNARY */
+    sizeof(struct narithbinary),  /* A_COMMA */
     sizeof(struct narithbinary),  /* A_OR */
     sizeof(struct narithbinary),  /* A_AND */
     sizeof(struct narithbinary),  /* A_BITOR */

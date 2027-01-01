@@ -156,6 +156,7 @@ ast_node(struct ast* a, union node* n) {
     case A_SUB:
     case A_MUL:
     case A_DIV:
+    case A_COMMA:
     case A_OR:
     case A_AND:
     case A_BITOR:

@@ -605,6 +605,7 @@ again:
     case A_SUB:
     case A_MUL:
     case A_DIV:
+    case A_COMMA:
     case A_OR:
     case A_AND:
     case A_BITOR:
@@ -629,10 +630,11 @@ again:
         case A_SUB: stralloc_catc(sa, '-'); break;
         case A_MUL: stralloc_catc(sa, '*'); break;
         case A_DIV: stralloc_catc(sa, '/'); break;
+        case A_COMMA: stralloc_catc(sa, ','); break;
         case A_OR: stralloc_cats(sa, "||"); break;
         case A_AND: stralloc_cats(sa, "&&"); break;
         case A_BITOR: stralloc_catc(sa, '|'); break;
-        case A_BITXOR: stralloc_catc(sa, '^'); break;
+        case A_BITXOR: stralloc_cats(sa, "^"); break;
         case A_BITAND: stralloc_catc(sa, '&'); break;
         case A_EQ: stralloc_cats(sa, "=="); break;
         case A_NE: stralloc_cats(sa, "!="); break;

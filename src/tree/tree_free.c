@@ -158,6 +158,7 @@ tree_free(union node* node) {
           tree_free(node->narithternary.onfalse);
         break;
 
+      case A_COMMA:
       case A_OR:
       case A_AND:
       case A_BITOR:

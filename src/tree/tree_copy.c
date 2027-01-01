@@ -126,6 +126,7 @@ tree_copy(union node* node) {
         copy->narithternary.onfalse = node->narithternary.onfalse ? tree_copy(node->narithternary.onfalse) : NULL;
         break;
 
+      case A_COMMA:
       case A_OR:
       case A_AND:
       case A_BITOR:

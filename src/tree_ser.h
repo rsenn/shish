@@ -8,7 +8,7 @@
 
 /* a record starts with one ULEB128, kind | flags << TREE_SER_KIND_BITS, so one
  * flag fits in a single byte: the bits are ordered by how often they are set */
-#define TREE_SER_KIND_BITS 6
+#define TREE_SER_KIND_BITS 7
 
 enum {
   FLAG_LOC = 1u << 0,
