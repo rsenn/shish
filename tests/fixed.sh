@@ -8068,4 +8068,7 @@ assert_equal '' "$("$_sh" -c 'set -u; echo $!; echo no' 2>/dev/null)" "fixes/582
 assert_equal x "$("$_sh" -c 'set -u; echo "${!-x}"' 2>/dev/null)" "fixes/582 P4"
 assert_equal y "$("$_sh" -c 'set -u; true & echo ${!:+y}' 2>/dev/null)" "fixes/582 P4"
 
+## fixes/583: 08 is not a valid number
+assert_equal '0 8 31 10' "$("$_sh" -c 'echo $((0)) $((010)) $((0x1f)) $((10))' 2>/dev/null)" "fixes/583 P5"
+
 summary
