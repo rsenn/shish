@@ -3,6 +3,30 @@
 #include "../source.h"
 #include "../tree.h"
 
+/* "((" opens arithmetic only if its inner "(" closes with "))" */
+static int
+parse_subst_arith(void) {
+  unsigned n, depth = 1;
+  char ch, quote = 0;
+
+  /* source_peekn() returns the bytes buffered, also past the end: stop there */
+  for(n = 2; source_peekn(&ch, n) > (int)n; n++) {
+    if(ch == '\\' && quote != '\'')
+      n++;
+    else if(quote) {
+      if(ch == quote)
+        quote = 0;
+    } else if(ch == '\'' || ch == '"')
+      quote = ch;
+    else if(ch == '(')
+      depth++;
+    else if(ch == ')' && --depth == 0)
+      return source_peekn(&ch, n + 1) <= (int)n + 1 || ch == ')';
+  }
+
+  return 1;
+}
+
 int
 parse_subst(struct parser* p) {
   char c[3];
@@ -21,7 +45,7 @@ parse_subst(struct parser* p) {
       return -1;
     }
 
-    if(c[1] == '(') {
+    if(c[1] == '(' && parse_subst_arith()) {
       source_skip();
       return parse_arith(p);
     }

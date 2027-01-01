@@ -36,9 +36,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
   process of `echo foo | { trap ... USR1; cat; cat fifo; }&` ("trapped" is missing). Passes with binaries
   built 2026-12-23/24; `sh tests/run-tst.sh ./shish tests/posix param-p.tst`.
 
-- arith-or-subshell-no-fallback: `echo $((echo a) | cat)` is a parse error ("expecting ')'"); bash and dash
-  take a "$((" that does not end in "))" as "$(" followed by a subshell. `$( (echo a) | cat)` works.
-
 - autotools-parallel-make-race: `./configure && make -j8` fails in about 1 of 3 clean builds on
   src/libshell.a ("ar: bad value", ".libdep Error 1"). Cause unknown: the
   subdirectory recursion is serial, so two directories do not run `ar` at once. [T14, diagnosis]

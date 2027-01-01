@@ -1,4 +1,9 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * $((cmd)|cmd) is a command substitution (arith-or-subshell-no-fallback).
+   * BUGS: arith-or-subshell-no-fallback removed.
+   * tests: cases for it; fixes/587-arith-or-subshell-no-fallback.patch: source change.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * "<" and ">" in a ${} word are literal (lt-gt-in-param-word).
    * BUGS: lt-gt-in-param-word removed.
    * tests: cases for it; fixes/586-lt-gt-in-param-word.patch: source change.

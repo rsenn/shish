@@ -8020,4 +8020,10 @@ assert_equal . "$("$_sh" -c 'x=}; echo "${x#\}}."' 2>/dev/null)" "fixes/585 P7"
 assert_equal '< >x' "$("$_sh" -c 'echo "${u:-<}" ${u:->x}' 2>/dev/null)" "fixes/586 P8"
 assert_equal a "$("$_sh" -c 'x=">a"; echo ${x#>}' 2>/dev/null)" "fixes/586 P8"
 
+## fixes/587: $((cmd)|cmd) is a command substitution
+assert_equal a "$("$_sh" -c 'echo $((echo a) | cat)' 2>/dev/null)" "fixes/587 P9"
+assert_equal 3 "$("$_sh" -c 'echo $((1+2))' 2>/dev/null)" "fixes/587 P9"
+assert_equal '9 3' "$("$_sh" -c 'echo $(( (1+2)*3 )) $(( (1+2) ))' 2>/dev/null)" "fixes/587 P9 parens"
+assert_equal 'a b' "$(printf 'echo $((echo ")") >/dev/null; echo a) $((echo b) )\n' | "$_sh" 2>/dev/null)" "fixes/587 P9 from stdin"
+
 summary
