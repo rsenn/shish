@@ -1,4 +1,9 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * "\}" in a ${} word is a literal brace (param-word-escaped-brace).
+   * BUGS: param-word-escaped-brace removed.
+   * tests: cases for it; fixes/585-param-word-escaped-brace.patch: source change.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * the comma operator works in arithmetic, and a parenthesised list gives
      its last value (arith-comma-operator).
    * BUGS: arith-comma-operator-missing removed.

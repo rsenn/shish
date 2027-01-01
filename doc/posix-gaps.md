@@ -22,7 +22,6 @@ Ordered by how likely a script is to hit them.
 
 | Gap | shish | Expected | `BUGS` |
 |---|---|---|---|
-| `echo "${y-\}}"` | `\}` | `}` | `param-word-escaped-brace` |
 | `${#x}`, `?` with a multibyte character in a UTF-8 locale | counts bytes | counts characters | `multibyte-chars` |
 | `$((echo a) \| cat)` | syntax error | `a` | `arith-or-subshell-no-fallback` |
 | `${u:-<}`, `${u:->x}` | read as redirections | literal text | `lt-gt-in-param-word` |

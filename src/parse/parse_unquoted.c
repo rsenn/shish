@@ -56,8 +56,9 @@ parse_unquoted(struct parser* p) {
       if(source_next(&nextc) <= 0)
         return -1;
 
-      /* inside "${a+word}" the other backslashes stay literal */
-      if((p->flags & P_DQSUBST) && nextc != '$' && nextc != '`' && nextc != '"' && nextc != '\\') {
+      /* inside "${a+word}" the other backslashes stay literal;
+         but "\}" is a literal "}" so don't escape it */
+      if((p->flags & P_DQSUBST) && nextc != '$' && nextc != '`' && nextc != '"' && nextc != '\\' && nextc != '}') {
         stralloc_catc(&p->sa, '\\');
         stralloc_catc(&p->sa, '\\');
       }
@@ -86,6 +87,16 @@ parse_unquoted(struct parser* p) {
         stralloc_catc(&p->sa, c);
         parse_string(p, 0);
         p->quot = Q_UNQUOTED;
+        parse_skip(p);
+        continue;
+      }
+
+      /* inside ${...} (P_SUBSTW) or ${...} in double quotes (P_DQSUBST),
+         "\}" is a literal "}" and the backslash is removed */
+      if((p->flags & (P_SUBSTW | P_DQSUBST)) && c == '}') {
+        if(parse_isesc(c))
+          p->sa.len--; /* the backslash added above */
+        stralloc_catc(&p->sa, c);
         parse_skip(p);
         continue;
       }

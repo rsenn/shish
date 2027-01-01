@@ -118,6 +118,5 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 - redirect-opened-late: a background command's shadowed or unused redirection is never checked:
   `shish -c '/bin/true >/no/g >/dev/null & wait $!; echo $?'` and
   `shish -c 'true 3>/no/g & wait $!; echo $?'` print 0 (bash: 1).
-- param-word-escaped-brace: `shish -c 'echo "${y-\}}" ${y-\}}'` prints "\} \}" (bash, dash: "} }").
 - multibyte-chars: `LC_ALL=C.UTF-8 shish -c 'x=é; echo ${#x}; case é in ?) echo y;; esac'` prints 2
   and nothing (bash: 1, y): lengths, patterns and `#`/`%` work on bytes.

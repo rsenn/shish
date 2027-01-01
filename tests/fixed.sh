@@ -8011,4 +8011,9 @@ assert_equal '2 2' "$("$_sh" -c 'i=0; echo $((i+=1, i+=1)) $i' 2>/dev/null)" "fi
 assert_equal 6 "$("$_sh" -c 'f() { echo $(( (4,5,6) )); }; f' 2>/dev/null)" "fixes/584 P6b in a function"
 assert_equal '' "$("$_sh" -c 'echo $((1,)); echo no' 2>/dev/null)" "fixes/584 P6b trailing comma"
 
+## fixes/585: backslash-brace inside ${}
+assert_equal '} } a}b' "$("$_sh" -c 'echo "${y-\}}" ${y-\}} "${y-a\}b}"' 2>/dev/null)" "fixes/585 P7"
+assert_equal 'a\}b' "$("$_sh" -c 'echo "a\}b"' 2>/dev/null)" "fixes/585 P7"
+assert_equal . "$("$_sh" -c 'x=}; echo "${x#\}}."' 2>/dev/null)" "fixes/585 P7"
+
 summary
