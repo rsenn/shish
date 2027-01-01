@@ -1,4 +1,8 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * TODO.md: plan to find what a script changes: static check, and a dry run
+     with builtins only and a copy-on-write overlay.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * sed takes -u/--unbuffered, and writes a line out before waiting for the
      next one unless the script uses $ (sed-unbuffered).
    * tests: cases for it; fixes/591-sed-unbuffered.patch: source change.

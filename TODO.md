@@ -101,6 +101,45 @@ Done: `parse_more()`/`parse_end()`, `source_file()`, `shutil_parse()` (`fixes/50
 - no separate build switch: both live under `BUILTIN_TRAP` / `BUILTIN_HASH`.
 - [ ] the `EXEC` handler cannot see the command's type; add `$EXEC_TYPE` if the harness needs it.
 
+## Agent tool calls: what does a script change? (idea 2027-01-01, nothing implemented)
+
+Two uses in agentic coding:
+
+- decide whether a shell tool call modifies files;
+- translate it into `write`, `edit` and patch calls.
+
+Builtins only does not make a script statically decidable (`for f in $(cat list); do rm "$f"; done`). Running it
+with all writes diverted is deterministic, unless it reads the time, `$RANDOM`, `$$`, the network or racing jobs.
+
+Idea (user): shish runs the script with builtins only (`PATH=`); a builtin that writes does copy-on-write, and the
+shell keeps the modified version in memory. At the end the changes against the real tree are the result.
+
+Points to settle:
+
+- `PATH=` is not enough: the script can set `PATH` again, and `/bin/rm`, `./x`, `command -p` and `exec` still run
+  programs. A "no external programs" switch in command resolution is needed; a refused program means "unknown".
+- Forked children (pipeline stages, `&` jobs) would write into their own copy of memory, lost to the parent:
+  `echo x | tee f`. Run them without fork, send their changes back, or keep the overlay where both see it
+  (a scratch directory or shared memory).
+- The script must see its own changes (`ls`, `test -e`, globs, `cd`), so `unlink`, `rename`, `mkdir`, `chmod`,
+  `stat` and `readdir` need the overlay too. It is a backend of `lib/fs.h` (`doc/fs-layer-plan.md`), not of
+  `open_hook`: `trap ... IO` sees only opens.
+- Output: new file as `write`; changed text as `edit` hunks (context widened until each `old_string` is unique)
+  or one patch; delete, rename, mode, symlink and binary listed separately. Valid only for the tree state seen.
+
+Order:
+
+1. [ ] Static check in `tools/` on the `shparse` JSON: `read-only` or `unknown`. Allowlist with literal command
+   names and redirect targets, per-builtin rules (`sed w`, `awk >`, `find -delete`, `sort -o`), no `eval` or `.`.
+   Same place: `cat > f <<'EOF'` as `write` without running anything.
+2. [ ] The no-external-programs switch.
+3. [ ] `lib/fs.h` with the native backend (step 1 of `doc/fs-layer-plan.md`).
+4. [ ] The copy-on-write backend and `--dry-run`, printing the changes as JSON.
+
+Test case: `../c-utils/tests/test_binlist.sh` (heredocs, `mktemp`, `trap`, compilers). It needs external programs,
+so shish alone can only answer "unknown" for it. Scripts like that need OS enforcement (`bwrap` or overlayfs,
+whose upper directory is the diff), which works today without C changes.
+
 ## In design: file-access interception and virtual fds for the harness prompt (2026-12-23)
 
 Decided (user): functions defined at the harness prompt go to the harness's own list (the script cannot see
