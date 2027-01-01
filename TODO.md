@@ -128,7 +128,29 @@ Open:
 - [ ] `/tmp` starts empty: a script that reads or tests a file of the host's `/tmp` gets a wrong answer, not
   "unknown".
 - [ ] Each call starts a new shell: `cd` and variables do not carry over.
-- [ ] Optional static check in `tools/` on the `shparse` JSON (`read-only` or `unknown`), to skip the run.
+- [ ] Static check for potential writes, its own script (it needs `shparse`): see below.
+
+### maywrite: is a script provably read-only? (planned 2027-01-01, not started)
+
+Design, tables and rules: `doc/maywrite.md`. `phalanx` asks its approval question already (e22a483)
+with a blocklist of its own; this replaces that as the gate for "ALWAYS when read-only". In order:
+
+1. [ ] `tools/maywrite/analyze.js` + `tools/maywrite.js`: tree walk, redirections, assignments,
+   functions, unknown kind or parse error = `may-write`; only the "never write" commands.
+   Verify: `tests/maywrite.sh`, one case per redirect flag and per node kind that holds a command
+   (`$()`, backquotes, `<()`, here-doc body, `${x:-$()}`, `$(())`, `case` subject and pattern, `trap`).
+2. [ ] `tools/maywrite/commands.js`: the other classes, then the "by argument" rules one command at a
+   time. Verify: for each, a read-only and a writing case, long-option abbreviation, `$x` and `*`.
+3. [ ] Every name in `src/builtin/builtins.map` is in a class. Verify: the test reads the map and fails
+   for a new builtin.
+4. [ ] Check for missed writes: run every corpus script judged `read-only` under a real shell on a copy
+   and under `dryrun.js`; the tree stays as it was. Also under bash, for the parser differences.
+5. [ ] Install like `dryrun.js` (`CMakeLists.txt`, `share/shish/tools`), `tools/INDEX.md`, `ChangeLog`,
+   then tell the `phalanx` session.
+
+Rules agreed: two layers (can it write / what does it write), deterministic, in `tools/` here, policy
+stays in `phalanx`. Use `quickjs-scripting` and `comment-style`. Later: a WASI `shparse`, so no
+installed binary is needed.
 
 ## In design: file-access interception and virtual fds for the harness prompt (2026-12-23)
 

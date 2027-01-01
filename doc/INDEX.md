@@ -27,6 +27,7 @@ Designs of what exists:
 
 Plans and drafts:
 - append-assign.md - name+=word (shelved)
+- maywrite.md - static check: can a script write? (planned)
 - case-fallthrough.md - `;&` in case (planned)
 - case-fallthrough-report.md - status of the ;& task (2026-12-30)
 - builtins-async.md - suspending builtins

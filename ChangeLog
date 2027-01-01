@@ -1,4 +1,8 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * doc/maywrite.md, TODO.md: design and plan of a static check for scripts
+     that can write.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * BUGS: dryrun.js runs a script with another environment than the real one.
 
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
