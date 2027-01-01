@@ -60,19 +60,19 @@ Each ends with BUGS entry removed, `fixes/NN`, a `tests/fixed.sh` case, ChangeLo
 List and repros: `doc/posix-gaps.md`, `BUGS`. Task files for a phalanx run: `handoff/posix-2024/` (untracked).
 Run after or before the 2008/2017 run, never at the same time (one checkout).
 
-1. [ ] E1 `BUGS: declaration-tilde`: tilde expansion in export/readonly assignments.
-2. [ ] E2 `BUGS: command-declaration-splits`: `command export y=$v` does not split (needs E1).
-3. [ ] E3 `BUGS: trap-p-defaults`: trap -p prints conditions with the default action.
-4. [ ] E4 `BUGS: dot-double-dash`: `.` accepts `--`.
-5. [ ] E5 `BUGS: hash-2024`: PATH clears the list; functions are not listed.
-6. [ ] E6 `BUGS: printf-numbered-args`: `%n$` in printf.
+1. [x] E1 `BUGS: declaration-tilde`: tilde expansion in export/readonly assignments.
+2. [x] E2 `BUGS: command-declaration-splits`: `command export y=$v` does not split (needs E1).
+3. [x] E3 `BUGS: trap-p-defaults`: trap -p prints conditions with the default action.
+4. [x] E4 `BUGS: dot-double-dash`: `.` accepts `--`.
+5. [x] E5 `BUGS: hash-2024`: PATH clears the list; functions are not listed.
+6. [x] E6 `BUGS: printf-numbered-args`: `%n$` in printf.
 7. [ ] Not in the run: `{name}>file`, optional in 2024.
 
 ## Work queue (2026-12-31): sed -u
 
 Task file for a phalanx run: `handoff/sed-unbuffered/` (untracked). Sent when the 2024 run ends (approved).
 
-1. [ ] U1 sed builtin: -u/--unbuffered; output is flushed before a read that waits.
+1. [x] U1 sed builtin: -u/--unbuffered; output is flushed before a read that waits.
 2. [ ] Not in the run: less input read-ahead under -u (`sed 1q` consumes line 2).
 
 ## Work queue (session 2026-12-09)

@@ -99,6 +99,7 @@ struct sed_state {
   stralloc hold;
   unsigned long lineno;
   int cur_had_nl;   /* did the line now in the pattern space's source end with '\n'? */
+  unsigned want_last : 1; /* the script has a "$" address: read one line ahead */
   int cur_is_last;  /* is the line now in the pattern space the last line of input? */
   int suppress_print; /* d/D/c/n-without-autoprint: skip the end-of-cycle auto-print */
   int tflag;             /* any successful s/// since the last input line or last t/T */

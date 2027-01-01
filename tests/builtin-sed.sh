@@ -377,4 +377,16 @@ X=$(sed --version; echo "status=$?")
 assert_match "$X" 'sed (shish) *
 status=0' "sed --version prints one line and exits 0"
 
+X=$(printf 'a\n' | sed -u p | tr '\n' ' ')
+assert_equal "a a " "$X" "-u is accepted"
+
+X=$(printf 'a\n' | sed --unbuffered -n p)
+assert_equal "a" "$X" "--unbuffered is accepted"
+
+X=$( { (printf 'a\n'; sleep 1; echo end >&2) | sed -u p | while read l; do echo "got $l" >&2; done; } 2>&1 | tr '\n' ' ')
+assert_equal "got a got a end " "$X" "a line is written before the next one is waited for"
+
+X=$(printf 'a\nb\n' | sed -u -n '$p')
+assert_equal "b" "$X" "the last line is still known to \$ under -u"
+
 summary

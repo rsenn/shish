@@ -28,11 +28,12 @@ const char help_sed[] = "    Stream editor: apply a script of editing commands t
                         "    -s              treat the files as separate: line numbers and '$' restart per file\n"
                         "    --follow-symlinks  with -i, edit the file a symbolic link points to\n"
                         "    -E, -r          use Extended Regular Expressions (ERE)\n"
+                        "    -u              unbuffered: flush output and w-files after each line\n"
                         "    file            file(s) to edit; '-' or omitted means stdin\n"
                         "\n"
                         "    long options: --quiet -n, --silent -n, --expression=ARG -e,\n"
                         "                  --file=ARG -f, --regexp-extended -E, --regexp-extended -r,\n"
-                        "                  --in-place[=suffix] -i, --separate -s\n";
+                        "                  --in-place[=suffix] -i, --separate -s, --unbuffered=u\n";
 
 /* w/s///w files: opened/truncated once up front, closed once at the
  * end (POSIX: "each wfile shall be created before processing
@@ -52,7 +53,7 @@ struct sed_ctx {
   struct filter_in in;
   stralloc script, out; /* out: the result, when there is no sink (a chain) */
   unsigned flags;
-  unsigned have_script : 1, autoprint_off : 1, ran : 1, ended : 1, inplace : 1, separate : 1, follow : 1;
+  unsigned have_script : 1, autoprint_off : 1, ran : 1, ended : 1, inplace : 1, separate : 1, follow : 1, unbuffered : 1;
   const char* suffix; /* -i: backup suffix, NULL: no backup */
   int exit_status, ret;
   struct sed* prog;
@@ -64,6 +65,17 @@ struct sed_ctx {
 static int
 sed_read_line(void* ctx, const char** sp, size_t* np, int* had_nl) {
   struct sed_ctx* c = ctx;
+
+  if(c->in.sink && (!c->in.cur || !buffer_LEN(c->in.cur))) {
+    buffer_flush(c->in.sink);
+    if(c->unbuffered) {
+      size_t i;
+      for(i = 0; i < c->nwfiles; i++)
+        if(c->wfiles[i].alias == 0 && c->wfiles[i].fd != -1)
+          buffer_flush(&c->wfiles[i].b);
+    }
+  }
+
   ssize_t r = filter_in_line(&c->in, sp, had_nl);
 
   if(r < 0)
@@ -78,9 +90,11 @@ static void
 sed_out(void* ctx, const char* s, size_t n) {
   struct sed_ctx* c = ctx;
 
-  if(c->in.sink)
+  if(c->in.sink) {
     buffer_put(c->in.sink, s, n);
-  else
+    if(c->unbuffered)
+      buffer_flush(c->in.sink);
+  } else
     stralloc_catb(&c->out, s, n);
 }
 
@@ -108,8 +122,11 @@ sed_wfile_out(void* ctx, size_t idx, const char* s, size_t n) {
     sed_out(c, s, n);
   else if(w->alias == 2)
     buffer_put(fd_err->w, s, n);
-  else if(w->fd != -1)
+  else if(w->fd != -1) {
     buffer_put(&w->b, s, n);
+    if(c->unbuffered)
+      buffer_flush(&w->b);
+  }
 }
 
 static int
@@ -123,6 +140,7 @@ sed_option(void* ctx, int ch) {
     case 'i': c->inplace = 1; c->suffix = shell_optarg; return 0;
     case 'E':
     case 'r': c->flags |= SED_ERE; return 0;
+    case 'u': c->unbuffered = 1; return 0;
 
     case 'e':
       if((c->have_script && !stralloc_catc(&c->script, '\n')) || !stralloc_cats(&c->script, shell_optarg))
@@ -465,8 +483,8 @@ sed_finish(void* arg) {
 }
 
 const struct filter_ops sed_ops = {
-    .opts = "nEre:f:i::s",
-    .longopts = "quiet=n silent=n expression:=e file:=f regexp-extended=E regexp-extended=r in-place?=i separate=s follow-symlinks=F",
+    .opts = "nEre:f:i::su",
+    .longopts = "quiet=n silent=n expression:=e file:=f regexp-extended=E regexp-extended=r in-place?=i separate=s follow-symlinks=F unbuffered=u",
     .size = sizeof(struct sed_ctx),
     .option = sed_option,
     .setup = sed_setup,

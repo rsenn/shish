@@ -164,7 +164,8 @@ fetch_line(struct sed_state* st, stralloc* dst, int* had_nl, int* is_last) {
   *had_nl = st->next_had_nl;
   st->next_valid = 0;
 
-  {
+  /* without "$" the next line is not waited for */
+  if(st->want_last) {
     const char* s;
     size_t n;
     int hn;
@@ -177,7 +178,7 @@ fetch_line(struct sed_state* st, stralloc* dst, int* had_nl, int* is_last) {
     }
   }
 
-  *is_last = !st->next_valid;
+  *is_last = st->want_last && !st->next_valid;
   return 1;
 }
 
@@ -439,10 +440,28 @@ end_cycle:
   return st->quit;
 }
 
+/* 1 if any command of the script is addressed by "$" */
+static int
+uses_last(const struct sed* prog) {
+  size_t i;
+
+  for(i = 0; i < prog->ncmd; i++) {
+    const struct sed_cmd* c = &prog->cmds[i];
+
+    if((c->naddr > 0 && c->a1.type == SA_LAST) || (c->naddr > 1 && c->a2.type == SA_LAST))
+      return 1;
+  }
+
+  return 0;
+}
+
 /* one cycle: returns 1 to go on, or 0 at the end of input or a quit, with *exit_status set */
 int
 sed_next(struct sed_state* st, int* exit_status) {
   int had_nl, is_last;
+
+  if(!st->lineno)
+    st->want_last = uses_last(st->prog);
 
   if(!st->quit && fetch_line(st, &st->pattern, &had_nl, &is_last)) {
     st->lineno++;
