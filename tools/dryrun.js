@@ -4,10 +4,12 @@
  * qjsm, or node 26.12+ with --experimental-vfs; see HELP. */
 import * as fs from 'fs';
 import { jsonChanges, merge, stat, toolCalls, unifiedDiff } from './dryrun/formats.js';
+import { zipProvider } from './dryrun/overlay.js';
 import { createSandbox } from './dryrun/run.js';
 
 const HELP = `usage: dryrun.js [-C DIR] [--wasm FILE] [--timeout SECONDS] [--async | --sync] [-f FORMAT] [-c SCRIPT]... [FILE]...
-  -C DIR       the directory the calls work in (default: .)
+  -C DIR       the directory the calls work in (default: .), or a zip as a file or http(s) URL;
+               its one top folder is the directory, as in GitHub's source zips
   --wasm FILE  shish.wasm (default: $SHISH_WASM, else build/wasm32-unknown-wasi/shish.wasm)
   --timeout N  seconds a call may run (default: 10)
   --sync       the accumulated changes, after each call (default)
@@ -61,7 +63,24 @@ function printDiff(results, root) {
   return !notes.length;
 }
 
-function main(args) {
+/* the tree of a zip file or URL: its provider and its one top folder */
+async function openZip(from) {
+  let file = from,
+    temp;
+  if(/^https?:/.test(from)) {
+    const r = await fetch(from);
+    if(!r.ok) throw new Error(`${from}: HTTP ${r.status}`);
+    file = temp = `${process.env.TMPDIR || '/tmp'}/dryrun-${Date.now()}-${Math.floor(Math.random() * 1e9)}.zip`;
+    fs.writeFileSync(temp, new Uint8Array(await r.arrayBuffer()));
+  }
+  const lower = await zipProvider(file),
+    top = lower.readdirSync('/');
+  if(top.length != 1 || !lower.statSync('/' + top[0]).isDirectory()) throw new Error(from + ': not a single top folder');
+  /* qjsm reads the file again for every member: the caller removes it at the end */
+  return { root: '/' + top[0], lower, temp };
+}
+
+async function main(args) {
   let dir = '.',
     wasm = process.env.SHISH_WASM,
     timeout = 10,
@@ -93,10 +112,17 @@ function main(args) {
     );
 
   wasm ??= import.meta.url.replace(/^file:\/\//, '').replace(/[^/]*$/, '') + '../build/wasm32-unknown-wasi/shish.wasm';
-  const root = fs.realpathSync(dir),
-    sandbox = createSandbox(fs.readFileSync(wasm), root, timeout * 1000);
+  const { root, lower, temp } = /^https?:|\.zip$/i.test(dir) ? await openZip(dir) : { root: fs.realpathSync(dir) };
+  try {
+    report(createSandbox(fs.readFileSync(wasm), root, timeout * 1000, lower), root, calls, format, async);
+  } finally {
+    if(temp) fs.unlinkSync(temp);
+  }
+}
+
+function report(sandbox, root, calls, format, async) {
   if(format == 'diff') {
-    if(!printDiff(calls.map(c => sandbox.run(c)), root)) process.exit(1);
+    if(!printDiff(calls.map(c => sandbox.run(c)), root)) process.exitCode = 1;
     return;
   }
   if(async) return calls.forEach(c => sandbox.run(c, emit));
@@ -105,4 +131,5 @@ function main(args) {
   }
 }
 
-main(process.argv.slice(2));
+await main(process.argv.slice(2));
+if(process.exitCode) process.exit(process.exitCode);

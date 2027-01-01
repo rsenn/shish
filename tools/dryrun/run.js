@@ -39,14 +39,14 @@ function entry(fs, path) {
   return { type: 'file', data: fs.readFileSync(path) };
 }
 
-/* a sandbox over the host directory `root`: run(script, emit) -> result, changes carry over.
+/* a sandbox over the host directory `root`, or over `root` in the provider `lower`: run(script, emit) -> result, changes carry over.
  * result.changes has the touched paths, for formats.js.
  * emit, if given, gets the events of the call while it runs: start command stdout stderr
  * change (one per file system operation) unknown end
  * a call is stopped at its first system call after `timeout` milliseconds */
-export function createSandbox(wasmBytes, root, timeout = 10000) {
+export function createSandbox(wasmBytes, root, timeout = 10000, lower) {
   const module = new WebAssembly.Module(wasmBytes),
-    fs = createOverlay(root);
+    fs = createOverlay(root, lower);
   const inside = p => [root, '/tmp', '/dev/null', '/.nopath', TRACE].some(d => p == d || p.startsWith(d + '/'));
   /* the parents of root may be looked at, but listing one would miss its other entries */
   const above = p => p == '/' || root.startsWith(p + '/');

@@ -1,4 +1,9 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/dryrun.js: -C takes a zip, a file or a URL, such as GitHub's source
+     zips. Read with ArchiveProvider under qjsm, ZipProvider under node.
+   * tests/dryrun.sh: cases for it.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * tools/dryrun.js: --async reports a new file renamed over another (sed -i,
      "> tmp; mv") as an edit of that one.
    * tests/dryrun.sh: cases for it.

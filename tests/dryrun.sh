@@ -91,6 +91,16 @@ assert_nomatch "$out" '*"op":"rename"*' "async: and not a rename"
 out=$(dry --sync -c 'echo 1 >t; echo 2 >>t; rm t')
 assert_match "$out" '*"changes":\[\]*' "sync: only what is left at the end"
 
+# -C a zip: the tree is in the archive, its top folder is the directory
+if command -v zip >/dev/null 2>&1; then
+  (cd "$d" && mkdir -p ../z.$$/top && cp main.c ../z.$$/top && cd ../z.$$ && zip -qr "$d/t.zip" top)
+  rm -rf "${d%/*}/z.$$"
+  out=$(SHISH_WASM=$wasm $rt "$top/tools/dryrun.js" -C "$d/t.zip" -c 'cat main.c; sed -i s/foo/bar/ main.c')
+  assert_match "$out" '*"status":"ok"*"stdout":"a\\nfoo\\n*"op":"edit","path":"/top/main.c"*' "zip: read and edit"
+  assert_match "$(SHISH_WASM=$wasm $rt "$top/tools/dryrun.js" -C "$d/t.zip" -f diff -c 'rm main.c')" '*a/main.c*' "zip: diff is relative to the top folder"
+  rm -f "$d/t.zip"
+fi
+
 # diff: git apply on a copy gives what running the script gives
 if command -v git >/dev/null 2>&1; then
   script='sed -i s/foo/bar/ main.c; printf "no newline" >"a b"; : >empty; rm sub/old; ln -s main.c link; mkdir n; seq 30 >n/s'

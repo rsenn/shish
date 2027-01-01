@@ -1,4 +1,4 @@
-/* the layers of a dry run: a writable MemoryProvider over one host directory */
+/* the layers of a dry run: a writable MemoryProvider over one host directory or zip */
 
 /* qjsm has qjs-modules' vfs, node its own: 26.12+ with --experimental-vfs */
 const { default: vfs } = await import(globalThis.scriptArgs ? 'vfs' : 'node:vfs').catch(e => {
@@ -61,10 +61,17 @@ class RootProvider extends VirtualProvider {
 /* node:vfs takes only a Buffer */
 export const asBytes = u => (globalThis.scriptArgs ? u : Buffer.from(u.buffer, u.byteOffset, u.byteLength));
 
-export function createOverlay(root) {
+/* a read-only provider over the zip `file`: its tree starts at "/" */
+export async function zipProvider(file) {
+  if(globalThis.scriptArgs) return new vfs.ArchiveProvider(file);
+  const [{ ZipBuffer }, fs] = await Promise.all([import('node:zlib'), import('node:fs')]);
+  return new vfs.ZipProvider(new ZipBuffer(fs.readFileSync(file)));
+}
+
+export function createOverlay(root, lower = new RootProvider(root)) {
   const top = new MemoryProvider();
   top.mkdirSync('/tmp', false);
   top.mkdirSync('/dev', false);
   top.writeFileSync('/dev/null', asBytes(new Uint8Array(0)));
-  return new ComposableProvider([top, new RootProvider(root)]);
+  return new ComposableProvider([top, lower]);
 }
