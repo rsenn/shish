@@ -8038,4 +8038,10 @@ assert_equal a "$("$_sh" -c 'LC_ALL=C.UTF-8; x=aé; echo ${x%?}' 2>/dev/null)" "
 assert_equal y "$("$_sh" -c 'LC_ALL=C; case é in ??) echo y;; *) echo n;; esac' 2>/dev/null)" "fixes/589 P11b"
 assert_equal 'Xaé XXX' "$("$_sh" -c 'LC_ALL=C.UTF-8; x=éaé; echo ${x/?/X} ${x//?/X}' 2>/dev/null)" "fixes/589 P11b replace"
 
+## fixes/590: a trap signal arriving in the last command of a pipeline's last stage runs
+f590=${TMPDIR:-/tmp}/shish590.$$
+mkfifo "$f590"
+assert_equal trapped "$("$_sh" -c 'echo | { trap "echo trapped; exit 0" USR1; cat; cat "$0"; }& exec 3>"$0"; sleep 0.2; kill -s USR1 $!; exec 3>&-; wait $!' "$f590" 2>/dev/null | grep .)" "fixes/590 P12"
+rm -f "$f590"
+
 summary

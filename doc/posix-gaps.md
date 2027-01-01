@@ -23,7 +23,6 @@ Ordered by how likely a script is to hit them.
 | Gap | shish | Expected | `BUGS` |
 |---|---|---|---|
 | aliases and `$(...)` | parsed with the enclosing command | parsed when run | `alias-substitution-in-command-substitution`, `input-not-read-line-wise` |
-| `kill -s USR1 $!` of a background pipeline | misses the last stage | reaches it | `wait-background-pipeline-trap` |
 
 ## Gaps to 2024
 

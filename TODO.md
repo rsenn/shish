@@ -40,18 +40,18 @@ not a target. Do not add `+=`, not even as an opt-in flag, unless that changes.
 List and repros: `doc/posix-gaps.md`, `BUGS`. Task files for a phalanx run: `handoff/posix-2008/` (untracked).
 Each ends with BUGS entry removed, `fixes/NN`, a `tests/fixed.sh` case, ChangeLog.
 
-1. [ ] P1 `BUGS: assignment-prefix-order`: an assignment sees the earlier ones of the same command.
-2. [ ] P2 `BUGS: wait-all-returns-job-status`: wait without operands returns 0.
-3. [ ] P3 `BUGS: readonly-p-format`: readonly -p prints 'readonly NAME="value"'.
-4. [ ] P4 `BUGS: nounset-bang`: $! is an error under set -u when no background job was started.
-5. [ ] P5 `BUGS: arith-octal-bad-digit`: $((08)) is an error.
-6. [ ] P6 `BUGS: arith-comma-operator-missing`: the comma operator in $((...)).
-7. [ ] P7 `BUGS: param-word-escaped-brace`: a backslash before } in a ${} word is removed.
-8. [ ] P8 `BUGS: lt-gt-in-param-word`: < and > at the start of a ${} word are literal.
-9. [ ] P9 `BUGS: arith-or-subshell-no-fallback`: $((cmd) | cmd) is a command substitution.
+1. [x] P1 `BUGS: assignment-prefix-order`: an assignment sees the earlier ones of the same command.
+2. [x] P2 `BUGS: wait-all-returns-job-status`: wait without operands returns 0.
+3. [x] P3 `BUGS: readonly-p-format`: readonly -p prints 'readonly NAME="value"'.
+4. [x] P4 `BUGS: nounset-bang`: $! is an error under set -u when no background job was started.
+5. [x] P5 `BUGS: arith-octal-bad-digit`: $((08)) is an error.
+6. [x] P6 `BUGS: arith-comma-operator-missing`: the comma operator in $((...)).
+7. [x] P7 `BUGS: param-word-escaped-brace`: a backslash before } in a ${} word is removed.
+8. [x] P8 `BUGS: lt-gt-in-param-word`: < and > at the start of a ${} word are literal.
+9. [x] P9 `BUGS: arith-or-subshell-no-fallback`: $((cmd) | cmd) is a command substitution.
 10. [x] P10 `BUGS: multibyte-chars`: ${#x} counts characters in a UTF-8 locale.
 11. [x] P11 `BUGS: multibyte-chars`: ? and # % trimming work on characters in a UTF-8 locale.
-12. [ ] P12 `BUGS: wait-background-pipeline-trap`: kill $! of a background pipeline reaches its last stage.
+12. [x] P12 `BUGS: wait-background-pipeline-trap`: kill $! of a background pipeline reaches its last stage.
 13. [ ] Not in the run, needs a design decision: `$(...)` parsed when expanded (`BUGS:
     alias-substitution-in-command-substitution`, `input-not-read-line-wise`; item 2 of the 2026-12-09 queue).
 

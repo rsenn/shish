@@ -805,6 +805,11 @@ eval_pipeline(struct eval* e, struct npipe* npipe) {
         eval_push(&en, E_ROOT);
         en.jump = 1;
         eval_tree(&en, node, 0);
+#if BUILTIN_TRAP
+        /* a signal that arrived in the last command, before the traps go */
+        if(!EVAL_UNWINDING())
+          trap_run_pending();
+#endif
 
         /* "return"/"exit" end this stage only, the EXIT trap has run then */
         if(EVAL_UNWINDING() && eval_pending.target == &en) {

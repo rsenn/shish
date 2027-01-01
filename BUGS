@@ -32,10 +32,6 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
   redirection, `trap "echo trapped; exit 3" INT; read x <fifo`, it is 11 of 20 (5 of 20 with the T11 change).
   Cause unknown. [T28, diagnosis]
 
-- wait-background-pipeline-trap: tests/posix/param-p.tst:452 fails: `kill -s USR1 $!` no longer reaches the last
-  process of `echo foo | { trap ... USR1; cat; cat fifo; }&` ("trapped" is missing). Passes with binaries
-  built 2026-12-23/24; `sh tests/run-tst.sh ./shish tests/posix param-p.tst`.
-
 - autotools-parallel-make-race: `./configure && make -j8` fails in about 1 of 3 clean builds on
   src/libshell.a ("ar: bad value", ".libdep Error 1"). Cause unknown: the
   subdirectory recursion is serial, so two directories do not run `ar` at once. [T14, diagnosis]

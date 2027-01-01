@@ -1,4 +1,10 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * a trap signal that arrives in the last command of a pipeline last stage
+     runs before the stage ends (wait-background-pipeline-trap).
+   * BUGS: wait-background-pipeline-trap removed.
+   * tests: cases for it; fixes/590-wait-background-pipeline-trap.patch: source change.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * ? and * in case and ${x#?}, ${x%?}, ${x/?/y} match whole characters in a
      UTF-8 locale (multibyte-chars).
    * BUGS: multibyte-chars removed.
