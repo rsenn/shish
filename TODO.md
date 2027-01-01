@@ -120,7 +120,7 @@ Points to settle:
   programs. A "no external programs" switch in command resolution is needed; a refused program means "unknown".
 - Pipelines of filter builtins run without fork, and so does the last stage: `echo x | tee f` writes in the
   shell. Some stages still fork, and their in-memory changes would be lost: `{ echo x >g; } | cat`,
-  `echo x >g | cat`, the loop in `for i in 1; do echo x >g; done | tee f`, and `&` jobs. Run those without
+  `echo x >g | cat`, `tee f` in `echo x | tee f | { read v; }`, the loop in `for i in 1; do echo x >g; done | tee f`, and `&` jobs. Run those without
   fork too, send their changes back, or keep the overlay where both see it (scratch directory, shared memory).
 - The script must see its own changes (`ls`, `test -e`, globs, `cd`), so `unlink`, `rename`, `mkdir`, `chmod`,
   `stat` and `readdir` need the overlay too. It is a backend of `lib/fs.h` (`doc/fs-layer-plan.md`), not of
