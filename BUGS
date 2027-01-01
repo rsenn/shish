@@ -133,5 +133,9 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
 - dryrun-zip-url-tempfile: `-C URL` of a file that is no zip (or has no single top folder)
   leaves $TMPDIR/dryrun-*.zip behind: openZip() throws before main()'s `finally`.
 
+- dryrun-env-differs: `dryrun.js -C DIR -c '[ -n "$USER" ] && echo w >f'` says "ok" with no
+  changes, though the real run writes f. The script gets only HOME (set to DIR) and PATH, so
+  $VARS, "~" and a bare cd act differently too.
+
 - dryrun-unimplemented-call-ok: `dryrun.js -C DIR -c 'chmod +x a'` (also `ln a b`): "Function not
   implemented", exit 1, but status "ok" and `-f calls` prints nothing. The call should be "unknown".

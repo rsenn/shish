@@ -1,4 +1,7 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * BUGS: dryrun.js runs a script with another environment than the real one.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * tests/dryrun-zip.sh, tests/dryrun-apply.js: tools/dryrun.js on a zip built
      by the test; every option and error, and each format replayed and compared
      with a real shell.
