@@ -8047,4 +8047,20 @@ rm -f "$f590"
 ## fixes/592: the WASIX build compiles and links (non-EH sysroot, bundled deps under cmake 4,
 ## two-argument main). Nothing to assert natively: check with cfg-wasix, then a plain make.
 
+## fixes/579: assignments of a command see the earlier ones
+assert_equal "1" "$("$_sh" -c 'a=1 b=$a; echo "$b"')" "fixes/579 1"
+assert_equal "b=1" "$("$_sh" -c 'a=1 b=$a env | grep ^b=')" "fixes/579 2"
+assert_equal "11" "$("$_sh" -c 'f() { echo "$a$b"; }; a=1 b=$a f')" "fixes/579 3"
+assert_equal "x ." "$("$_sh" -c 'a=x; a=1 b=$a true; echo "$a $b."')" "fixes/579 4"
+assert_equal "2" "$("$_sh" -c 'a=1; a=2 b=$a; echo $b')" "fixes/579 5"
+
+## fixes/580: wait without operands returns 0
+assert_equal "0" "$("$_sh" -c '(exit 3) & wait; echo $?' 2>/dev/null)" "fixes/580 P2"
+assert_equal "3" "$("$_sh" -c '(exit 3) & p=$!; wait $p; echo $?' 2>/dev/null)" "fixes/580 P2"
+assert_equal "0" "$("$_sh" -c 'wait; echo $?' 2>/dev/null)" "fixes/580 P2"
+
+## fixes/581: readonly -p prints readonly
+assert_equal 'readonly Q="1"' "$("$_sh" -c 'readonly Q=1; readonly -p' 2>/dev/null)" "fixes/581 P3"
+assert_equal 'export Q="1"' "$("$_sh" -c 'export Q=1; export -p | grep "^export Q="' 2>/dev/null)" "fixes/581 P3"
+
 summary
