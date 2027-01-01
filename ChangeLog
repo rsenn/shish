@@ -1,4 +1,10 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * doc/wasix.md: WASIX build and imports, what WAMR and wasm3 do with
+     shish.wasm, and a plan for fork() there. Takes over the WASIX section of
+     doc/wasm.md.
+   * TODO.md, doc/INDEX.md: point at it.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * cmake/wasixcc-nopic: default WASIXCC_WASM_EXCEPTIONS=no, so a plain make
      uses the sysroot that has fork().
    * cmake/deps/BuildLzo2.cmake, BuildLibArchive.cmake: let cmake 4 configure

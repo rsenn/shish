@@ -1602,7 +1602,7 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
     the build uses `WASIXCC_WASM_EXCEPTIONS=no` (wasm-opt asyncify does fork and `setjmp`), which also
     drops the `exnref` browser requirement; (b) `check_function_exists` probes die in the asyncify step
     (wrong-signature stub), so `cfg-wasix` pre-seeds `HAVE_MMAP_FUNC`/`HAVE_MUNMAP`; (c) CMake system name is
-    `Linux`, so the `src/wasi/` stubs are not used. **Result (2026-12-03, branch `wasm-package`, `doc/wasm.md` "WASIX"):** both `build/wasi` and `build/wasix`
+    `Linux`, so the `src/wasi/` stubs are not used. **Result (2026-12-03, branch `wasm-package`, `doc/wasix.md`):** both `build/wasi` and `build/wasix`
     compile with all builtins (`wasi` needed stubs for `chown`, `lchown`, `setpriority`, `mknod`, `system` and a `utmp.h`;
     `wasix` got `src/wasix/` with `setpriority`, `fchdir`, `mknod`, `utmp.h`, a `WASIX` flag in the toolchain file, a
     static-only zlib, a libarchive branch and a `buffer_putnspace.c` include fix). The WASIX `shish` runs under `wasmer`
@@ -1616,6 +1616,7 @@ Tests: `tests/term-vi.sh`. `vi` is always on: there is no `set -o vi` / `set -o 
       binaries natively and fails): needs a `wasmer run` wrapper in the test registration, plus a skip list;
     - [ ] the fixes of `wasm-package` have no `fixes/NN-*.patch` and no `tests/fixed.sh` case yet (a build-only fix has
       nothing to assert at run time; say so in `tests/fixed.sh`);
+    - [ ] `fork()` in WAMR and wasm3 through an own host, `tools/wasix-host/`: steps in `doc/wasix.md` (not started);
     - [ ] webassembly.sh cannot run the package: it pulls from wapm.io and runs plain WASI with Wasmer-JS 0.x, no
       `fork`; a newer in-browser runtime (wasmer.sh, Wasmer SDK) is untried;
     - [ ] the branch `wasm-package` is pushed (`origin/wasm-package`), not merged into `main`.

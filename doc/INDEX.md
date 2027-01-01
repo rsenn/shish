@@ -8,6 +8,7 @@ User documentation:
 - conformance.md - test suites and scores
 - containers.md, agents.md - shish as a container or AI agent shell
 - wasm.md - emscripten and WASI builds
+- wasix.md - WASIX build, Wasmer package, plan for fork() in wasm3 and WAMR
 - debug-output.md - SHISH_TRACE
 - interrupt.md - Ctrl-C and AbortSignal for running builtins
 - man/shish.pod, man/shast.pod - manual pages
