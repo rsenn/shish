@@ -69,7 +69,7 @@ int sh_interactive = 0;
 /* main routine
  * ----------------------------------------------------------------------- */
 int
-main(int argc, char** argv, char** envp) {
+main(int argc, char** argv) {
   unsigned int i;
   int c, e, v;
   struct fd* fd;

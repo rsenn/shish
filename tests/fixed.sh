@@ -8044,4 +8044,7 @@ mkfifo "$f590"
 assert_equal trapped "$("$_sh" -c 'echo | { trap "echo trapped; exit 0" USR1; cat; cat "$0"; }& exec 3>"$0"; sleep 0.2; kill -s USR1 $!; exec 3>&-; wait $!' "$f590" 2>/dev/null | grep .)" "fixes/590 P12"
 rm -f "$f590"
 
+## fixes/592: the WASIX build compiles and links (non-EH sysroot, bundled deps under cmake 4,
+## two-argument main). Nothing to assert natively: check with cfg-wasix, then a plain make.
+
 summary

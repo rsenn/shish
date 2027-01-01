@@ -1,4 +1,12 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * cmake/wasixcc-nopic: default WASIXCC_WASM_EXCEPTIONS=no, so a plain make
+     uses the sysroot that has fork().
+   * cmake/deps/BuildLzo2.cmake, BuildLibArchive.cmake: let cmake 4 configure
+     them (CMAKE_POLICY_VERSION_MINIMUM=3.5).
+   * src/shparse.c, src/shformat.c: two-argument main, wasm does not link the
+     three-argument one.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * tools/dryrun.js: -f selects the output: json, calls (Write, Edit and
      Bash tool calls), diff (one patch for git apply) or stat.
 

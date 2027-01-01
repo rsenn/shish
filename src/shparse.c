@@ -302,7 +302,7 @@ options_first(int argc, char** argv) {
 /* main routine
  * ----------------------------------------------------------------------- */
 int
-main(int argc, char** argv, char** envp) {
+main(int argc, char** argv) {
   unsigned int i;
   int c, e, v, indent = 2;
   int loc_mode = 1; /* position fields per node: 0 none, 1 loc, 2 range, 3 both */

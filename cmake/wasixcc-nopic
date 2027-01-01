@@ -1,6 +1,8 @@
 #!/bin/sh
 # wasixcc without -fPIC/-fpic: wasixcc rejects them unless wasm EH is on, and
 # bundled dependencies (zlib, lz4, zstd) force them in their own CMakeLists.
+# fork() is only in the non-EH sysroot, and a plain make has no cfg-wasix environment
+export WASIXCC_WASM_EXCEPTIONS="${WASIXCC_WASM_EXCEPTIONS:-no}"
 for a; do
   shift
   case $a in -fPIC|-fpic) ;; *) set -- "$@" "$a" ;; esac

@@ -1,0 +1,77 @@
+diff --git a/cmake/deps/BuildLibArchive.cmake b/cmake/deps/BuildLibArchive.cmake
+index ca03aec3..2d46b86f 100644
+--- a/cmake/deps/BuildLibArchive.cmake
++++ b/cmake/deps/BuildLibArchive.cmake
+@@ -258,6 +258,8 @@ macro(build_libarchive SOURCE BINARY SUFFIX PIC)
+       "-DCMAKE_C_COMPILER:FILEPATH=${CMAKE_C_COMPILER}"
+       "-DCMAKE_SYSROOT:PATH=${CMAKE_SYSROOT}"
+       "-DCMAKE_TOOLCHAIN_FILE:FILEPATH=${CMAKE_TOOLCHAIN_FILE}"
++      # libarchive asks for a cmake older than cmake 4 accepts
++      "-DCMAKE_POLICY_VERSION_MINIMUM:STRING=3.5"
+       "-DCMAKE_C_FLAGS:STRING=${LIBARCHIVE_C_FLAGS}"
+       "-DCMAKE_VERBOSE_MAKEFILE:BOOL=${CMAKE_VERBOSE_MAKEFILE}"
+       "-DCMAKE_BUILD_TYPE:STRING=${CMAKE_BUILD_TYPE}"
+diff --git a/cmake/deps/BuildLzo2.cmake b/cmake/deps/BuildLzo2.cmake
+index 60686262..6ed6e171 100644
+--- a/cmake/deps/BuildLzo2.cmake
++++ b/cmake/deps/BuildLzo2.cmake
+@@ -46,6 +46,8 @@ macro(build_lzo2 BINARY SUFFIX PIC)
+       "-DCMAKE_POSITION_INDEPENDENT_CODE:BOOL=${PIC}"
+       "-DENABLE_STATIC:BOOL=ON"
+       "-DENABLE_SHARED:BOOL=OFF"
++      # lzo 2.10 asks for cmake 3.0, which cmake 4 rejects
++      "-DCMAKE_POLICY_VERSION_MINIMUM:STRING=3.5"
+       ${EMSCRIPTEN_MODULE_PATH_ARGS}
+     BUILD_BYPRODUCTS "${LZO2_LIBRARY_FILE_${SUFFIX}}")
+ endmacro()
+diff --git a/cmake/wasixcc-nopic b/cmake/wasixcc-nopic
+index 161a74d0..735fa6c4 100755
+--- a/cmake/wasixcc-nopic
++++ b/cmake/wasixcc-nopic
+@@ -1,6 +1,8 @@
+ #!/bin/sh
+ # wasixcc without -fPIC/-fpic: wasixcc rejects them unless wasm EH is on, and
+ # bundled dependencies (zlib, lz4, zstd) force them in their own CMakeLists.
++# fork() is only in the non-EH sysroot, and a plain make has no cfg-wasix environment
++export WASIXCC_WASM_EXCEPTIONS="${WASIXCC_WASM_EXCEPTIONS:-no}"
+ for a; do
+   shift
+   case $a in -fPIC|-fpic) ;; *) set -- "$@" "$a" ;; esac
+diff --git a/src/shformat.c b/src/shformat.c
+index d9d8613d..432c10f5 100644
+--- a/src/shformat.c
++++ b/src/shformat.c
+@@ -69,7 +69,7 @@ int sh_interactive = 0;
+ /* main routine
+  * ----------------------------------------------------------------------- */
+ int
+-main(int argc, char** argv, char** envp) {
++main(int argc, char** argv) {
+   unsigned int i;
+   int c, e, v;
+   struct fd* fd;
+diff --git a/src/shparse.c b/src/shparse.c
+index 96a64a5a..0d2716c8 100644
+--- a/src/shparse.c
++++ b/src/shparse.c
+@@ -302,7 +302,7 @@ options_first(int argc, char** argv) {
+ /* main routine
+  * ----------------------------------------------------------------------- */
+ int
+-main(int argc, char** argv, char** envp) {
++main(int argc, char** argv) {
+   unsigned int i;
+   int c, e, v, indent = 2;
+   int loc_mode = 1; /* position fields per node: 0 none, 1 loc, 2 range, 3 both */
+diff --git a/tests/fixed.sh b/tests/fixed.sh
+index 014f77ef..327717a9 100755
+--- a/tests/fixed.sh
++++ b/tests/fixed.sh
+@@ -8044,4 +8044,7 @@ mkfifo "$f590"
+ assert_equal trapped "$("$_sh" -c 'echo | { trap "echo trapped; exit 0" USR1; cat; cat "$0"; }& exec 3>"$0"; sleep 0.2; kill -s USR1 $!; exec 3>&-; wait $!' "$f590" 2>/dev/null | grep .)" "fixes/590 P12"
+ rm -f "$f590"
+ 
++## fixes/592: the WASIX build compiles and links (non-EH sysroot, bundled deps under cmake 4,
++## two-argument main). Nothing to assert natively: check with cfg-wasix, then a plain make.
++
+ summary
