@@ -8071,4 +8071,9 @@ assert_equal y "$("$_sh" -c 'set -u; true & echo ${!:+y}' 2>/dev/null)" "fixes/5
 ## fixes/583: 08 is not a valid number
 assert_equal '0 8 31 10' "$("$_sh" -c 'echo $((0)) $((010)) $((0x1f)) $((10))' 2>/dev/null)" "fixes/583 P5"
 
+## fixes/585: backslash-brace inside ${}
+assert_equal '} } a}b' "$("$_sh" -c 'echo "${y-\}}" ${y-\}} "${y-a\}b}"' 2>/dev/null)" "fixes/585 P7"
+assert_equal 'a\}b' "$("$_sh" -c 'echo "a\}b"' 2>/dev/null)" "fixes/585 P7"
+assert_equal . "$("$_sh" -c 'x=}; echo "${x#\}}."' 2>/dev/null)" "fixes/585 P7"
+
 summary
