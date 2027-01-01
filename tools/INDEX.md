@@ -56,7 +56,7 @@ Needs qjsm (qjs-modules `vfs`) or node 26.12+ run with `--experimental-vfs`, and
 
     cmake -S . -B build/wasm32-unknown-wasi -DENABLE_TRACE=ON "-DBUILTINS=coreutils textutils"
     cmake --build build/wasm32-unknown-wasi --target shish
-    qjsm tools/dryrun.js -C DIR -c 'sed -i s/a/b/ f'        # --async events, or -f json|calls|diff|stat; -C takes a zip or its URL too; test: tests/dryrun.sh
+    qjsm tools/dryrun.js -C DIR -c 'sed -i s/a/b/ f'        # --async events, or -f json|calls|diff|stat; -C takes a zip or its URL too; tests: tests/dryrun.sh, tests/dryrun-zip.sh (with dryrun-apply.js)
 
 ## JSON tree
 

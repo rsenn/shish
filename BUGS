@@ -114,5 +114,24 @@ T1..T28 are the tasks in ../SHISH-FIXES.md (cause, exact change, verify commands
   parent in the memory layer only when recursive, or a write already has. Any DIR but /tmp itself; node is
   fine. tests/dryrun.sh writes before its mkdir and misses it.
 
+- dryrun-zip-utf8-qjsm: one non-ASCII name in the zip and `qjsm tools/dryrun.js -C z.zip -c ls`
+  rejects it all: "Pathname cannot be converted", "not a single top folder" (also with
+  LC_ALL=C.UTF-8). vfs.ArchiveProvider of qjs-modules; node is fine.
+
+- dryrun-zip-symlink-node: under node 26.15 a symlink in the zip reads as a file: `-C z.zip -c
+  'readlink link'` is an I/O error, `echo z >>link` changes the link text, not the target, and
+  `-f diff -c 'rm link'` makes a patch git apply refuses ("wrong type"). node's ZipProvider.
+
+- dryrun-resymlink-qjsm: `qjsm tools/dryrun.js -C DIR -c 'rm f; ln -s g f; readlink f'` (DIR or
+  zip, f in it) says "No such file or directory" and reports only the delete. A symlink over a
+  deleted name stays hidden in qjs-modules' ComposableProvider; node is fine.
+
+- dryrun-errors-silent-qjsm: `qjsm tools/dryrun.js -f xml -c :` prints nothing and exits 0, as
+  do `--async -f diff` and a stdin line without a command (node: message, 1). qjsm loses an
+  error thrown before main()'s first await.
+
+- dryrun-zip-url-tempfile: `-C URL` of a file that is no zip (or has no single top folder)
+  leaves $TMPDIR/dryrun-*.zip behind: openZip() throws before main()'s `finally`.
+
 - dryrun-unimplemented-call-ok: `dryrun.js -C DIR -c 'chmod +x a'` (also `ln a b`): "Function not
   implemented", exit 1, but status "ok" and `-f calls` prints nothing. The call should be "unknown".
