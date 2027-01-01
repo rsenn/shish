@@ -121,16 +121,14 @@ imports, so the host keeps the modified files in memory and the shell needs no c
 - `web/wasi-host.js` already has an in-memory VFS (`createVfs`, `snapshot()`).
 - WASI preview 1 has no `chmod` or `chown`, so mode and owner changes cannot be captured.
 
-Order:
+Done: `tools/dryrun.js` (WASI build over a `vfs.js` overlay; changes as write/edit/delete; `tests/dryrun.sh`).
+Open:
 
-1. [ ] Host: fill the VFS from the real tree (a lazy, read-only backing), and list what changed at the end.
-2. [ ] Emit the changes as JSON: new file as `write`; changed text as `edit` hunks (context widened until each
-   `old_string` is unique) or one patch; delete, rename, symlink and binary listed separately. Valid only for the
-   tree state seen.
-3. [ ] Optional static check in `tools/` on the `shparse` JSON (`read-only` or `unknown`), to skip the run.
-
-Test case: `../c-utils/tests/test_binlist.sh` (heredocs, `mktemp`, `trap`, compilers). It runs external programs,
-so the answer for it is "unknown". Scripts like that need OS enforcement (`bwrap` or overlayfs).
+- [ ] `-DBUILTINS=all` does not configure for WASI (the lzo2 dependency fails), so no `tar` or `compress`.
+- [ ] `/tmp` starts empty: a script that reads or tests a file of the host's `/tmp` gets a wrong answer, not
+  "unknown".
+- [ ] Each call starts a new shell: `cd` and variables do not carry over.
+- [ ] Optional static check in `tools/` on the `shparse` JSON (`read-only` or `unknown`), to skip the run.
 
 ## In design: file-access interception and virtual fds for the harness prompt (2026-12-23)
 

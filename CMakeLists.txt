@@ -441,6 +441,10 @@ if(INSTALL_TOOLS)
           DESTINATION share/shish/tools/ast)
   install(FILES tools/transform/herestring.js tools/transform/procsubst.js
                 tools/transform/append.js tools/transform/dollarquote.js DESTINATION share/shish/tools/transform)
+  # qjsm only
+  install(PROGRAMS tools/dryrun.js DESTINATION share/shish/tools)
+  install(FILES tools/dryrun/run.js tools/dryrun/wasi.js tools/dryrun/overlay.js tools/dryrun/edits.js
+          DESTINATION share/shish/tools/dryrun)
 endif()
 
 target_clang_format(${ALL_SOURCES})

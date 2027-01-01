@@ -1,7 +1,7 @@
 # tools/ index (paths relative to tools/)
 Everything about the files here; read this before opening any of them.
 
-The *.js files are ES modules for qjsm, node, bun and deno. Only shast.js does file and process I/O,
+The *.js files are ES modules for qjsm, node, bun and deno. Only shast.js and dryrun.js do file and process I/O,
 the rest are pure functions on JSON values and Uint8Array (usable in a browser). trace2seq is POSIX sh.
 
 ## Data flow
@@ -27,6 +27,11 @@ shparse is the C program ../src/shparse.c (-DBUILD_SHPARSE=ON). shast.js finds i
 | transform/procsubst.js | 127 | procsubstToFifo | `<(l)` `>(l)` -> named pipes |
 | transform/append.js | 45 | appendToAssign | `x+=w` -> `x=${x}w` |
 | transform/dollarquote.js | 53 | dollarQuoteToPrintf | control characters -> `"$(printf ...)"` |
+| dryrun.js | 60 | (command line) | what shell tool calls would change: shish.wasm over a copy-on-write directory; qjsm only |
+| dryrun/run.js | | createSandbox | one call: trace -> ok/unknown, changes since the pre-images |
+| dryrun/wasi.js | | createWasi normalize Exit | WASI preview1 imports over a vfs.js provider |
+| dryrun/overlay.js | | createOverlay | MemoryProvider over one read-only host directory |
+| dryrun/edits.js | | editsFor | old_string/new_string list (pure, any runtime) |
 | trace2seq | 80 | (command line) | SHISH_TRACE log -> process tree, `-c EVENT` count, `-s` Mermaid |
 
 ## Command line
@@ -43,6 +48,14 @@ shparse is the C program ../src/shparse.c (-DBUILD_SHPARSE=ON). shast.js finds i
 | --stats, --stats=json | statistics, --top N |
 
 Output options: -P no positions, -I inline strings, -m minified, -w N indent, -o FILE.
+
+## dryrun.js
+
+Needs qjsm (qjs-modules `vfs`) and a WASI build with the trace and the file builtins:
+
+    cmake -S . -B build/wasm32-unknown-wasi -DENABLE_TRACE=ON "-DBUILTINS=coreutils textutils"
+    cmake --build build/wasm32-unknown-wasi --target shish
+    qjsm tools/dryrun.js -C DIR -c 'sed -i s/a/b/ f'        # one JSON line per call; test: tests/dryrun.sh
 
 ## JSON tree
 
