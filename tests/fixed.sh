@@ -8026,4 +8026,9 @@ assert_equal 3 "$("$_sh" -c 'echo $((1+2))' 2>/dev/null)" "fixes/587 P9"
 assert_equal '9 3' "$("$_sh" -c 'echo $(( (1+2)*3 )) $(( (1+2) ))' 2>/dev/null)" "fixes/587 P9 parens"
 assert_equal 'a b' "$(printf 'echo $((echo ")") >/dev/null; echo a) $((echo b) )\n' | "$_sh" 2>/dev/null)" "fixes/587 P9 from stdin"
 
+## fixes/588: ${#x} counts characters in a UTF-8 locale
+assert_equal 2 "$("$_sh" -c 'LC_ALL=C.UTF-8; x=éa; echo ${#x}' 2>/dev/null)" "fixes/588 P10"
+assert_equal 2 "$("$_sh" -c 'LC_ALL=C; x=é; echo ${#x}' 2>/dev/null)" "fixes/588 P10"
+assert_equal 2 "$("$_sh" -c 'unset LC_ALL LC_CTYPE; LANG=C.UTF-8; x=éa; echo ${#x}' 2>/dev/null)" "fixes/588 P10"
+
 summary

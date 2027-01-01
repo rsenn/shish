@@ -15,6 +15,7 @@
 #include "../../lib/path.h"
 #include "../../lib/str.h"
 #include "../../lib/scan.h"
+#include "../../lib/utf8.h"
 
 #include <stdlib.h>
 #include <stdint.h>
@@ -23,6 +24,17 @@ struct range {
   int32_t offset;
   int32_t length;
 };
+
+/* return 1 if the current locale is UTF-8 (LC_ALL, LC_CTYPE, or LANG ends
+ * with "UTF-8" or "utf8", case-insensitive), 0 otherwise */
+static int
+locale_is_utf8(void)
+{
+  const char* lc_all = var_value("LC_ALL", NULL);
+  const char* lc_ctype = var_value("LC_CTYPE", NULL);
+  const char* lang = var_value("LANG", NULL);
+  return u8locale(lc_all, lc_ctype, lang);
+}
 
 /* ${v:offset:length} clipped to [from, to]: a negative offset counts from
  * the end, a negative length stops that far before the end, INT32_MAX
@@ -381,8 +393,9 @@ expand_param(struct nargparam* param, wordlist* wl, int flags) {
   /* check for S_STRLEN substitution */
   if(param->flag & S_STRLEN) {
     char lstr[FMT_ULONG];
+    size_t count = locale_is_utf8() ? u8count(v, vlen) : vlen;
 
-    wordlist_cat(wl, lstr, fmt_ulong(lstr, vlen), flags);
+    wordlist_cat(wl, lstr, fmt_ulong(lstr, count), flags);
     stralloc_free(&value);
     return;
   }
