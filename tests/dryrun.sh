@@ -17,6 +17,7 @@ mkdir -p "$d/sub"
 trap 'rm -rf "$d"' EXIT
 printf 'a\nfoo\nb\nfoo\n' >"$d/main.c"
 echo x >"$d/sub/old"
+echo k >"$d/sub/keep"
 
 dry() {
   SHISH_WASM=$wasm qjsm "$top/tools/dryrun.js" -C "$d" "$@"
@@ -48,5 +49,29 @@ done
 assert_match "$(dry --timeout 2 -c 'while :; do :; done')" '*"status":"unknown","reasons":\["time limit"\]*' "an endless loop is stopped"
 
 assert_match "$(printf '%s\n' '{"input":{"command":"echo z >z"}}' | dry)" '*"content":"z\\n"*' "tool calls on stdin"
+
+# calls: file tools where they exist, the script itself when unknown
+out=$(dry -f calls -c 'sed -i s/foo/bar/ main.c; echo hi >sub/new; rm sub/old' -c 'gcc -c main.c' -c 'echo 1 >f')
+assert_match "$out" '*\{"name":"Edit","input":\{"file_path":"*/main.c","old_string":*' "calls: a change is an Edit"
+assert_match "$out" '*\{"name":"Write","input":\{"file_path":"*/sub/new","content":"hi\\n"\}\}*' "calls: a new file is a Write"
+assert_match "$out" '*\{"name":"Bash","input":\{"command":"rm -- *sub/old*' "calls: a removal is a Bash rm"
+assert_match "$out" '*"command":"gcc -c main.c"\}\}*"command":"echo 1 >f"\}\}' "calls: unknown and later calls stay as they are"
+
+out=$(dry -f stat -c 'echo more >>main.c')
+assert_match "$out" '*call 1: ok*M main.c +1' "stat"
+
+# diff: git apply on a copy gives what running the script gives
+if command -v git >/dev/null 2>&1; then
+  script='sed -i s/foo/bar/ main.c; printf "no newline" >"a b"; : >empty; rm sub/old; ln -s main.c link; mkdir n; seq 30 >n/s'
+  second='sed -i -e 2d -e s/^29$/x/ n/s; mv "a b" c'
+  cp -R "$d" "$d.run"
+  cp -R "$d" "$d.patched"
+  (cd "$d.run" && eval "$script" && eval "$second")
+  dry -f diff -c "$script" -c "$second" >"$d.diff"
+  assert_equal "$?" 0 "diff: nothing left out"
+  (cd "$d.patched" && GIT_CEILING_DIRECTORIES=${d%/*} git apply "$d.diff")
+  assert_equal "$(diff -r "$d.run" "$d.patched" 2>&1)" "" "diff: applies to the same tree"
+  rm -rf "$d.run" "$d.patched" "$d.diff"
+fi
 
 summary

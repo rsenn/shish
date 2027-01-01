@@ -1,9 +1,9 @@
 /* text changes as old_string/new_string replacements: pure functions, any runtime */
 
-const lines = s => s.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+export const lines = s => s.match(/[^\n]*\n|[^\n]+$/g) ?? [];
 
 /* the differing line ranges [{ a0, a1, b0, b1 }] of a and b */
-function hunks(a, b) {
+export function hunks(a, b) {
   let head = 0,
     tail = 0;
   while(head < a.length && head < b.length && a[head] === b[head]) head++;

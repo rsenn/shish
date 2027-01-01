@@ -3,18 +3,26 @@
  * copy-on-write view of one directory; the directory itself is never written.
  * qjsm only (modules 'vfs', 'fs'), see HELP. */
 import * as fs from 'fs';
+import * as std from 'std';
+import { jsonChanges, merge, stat, toolCalls, unifiedDiff } from './dryrun/formats.js';
 import { createSandbox } from './dryrun/run.js';
 
-const HELP = `usage: dryrun.js [-C DIR] [--wasm FILE] [--timeout SECONDS] [-c SCRIPT]... [FILE]...
+const HELP = `usage: dryrun.js [-C DIR] [--wasm FILE] [--timeout SECONDS] [-f FORMAT] [-c SCRIPT]... [FILE]...
   -C DIR       the directory the calls work in (default: .)
   --wasm FILE  shish.wasm (default: $SHISH_WASM, else build/wasm32-unknown-wasi/shish.wasm)
   --timeout N  seconds a call may run (default: 10)
+  -f, --format json (default), calls, diff or stat
   -c SCRIPT    one call; FILE is one call too, in the order given
   without -c and FILE, stdin has one call per line: {"command":...} or {"input":{"command":...}}
 
-one JSON line per call: {call, status, reasons, exit, stdout, stderr, changes}
-status "unknown": something did not run, the changes may be incomplete
-changes: write(content) edit(edits) binary(base64) mkdir symlink(target) delete(type)
+json: one line per call {call, status, reasons, exit, stdout, stderr, changes}
+  status "unknown": something did not run, the changes may be incomplete
+  changes: write(content) edit(edits) binary(base64) mkdir symlink(target) delete(type)
+calls: one line per tool call {name, input} (Write, Edit, Bash) with the same effect on the
+  files; an unknown call, and each one after it, stays a Bash call with its script
+diff: one patch for all calls, relative to DIR, for git apply; what it cannot say is a "#"
+  line, exit status 1
+stat: status and changed paths, to read
 `;
 
 function commandOf(line) {
@@ -24,10 +32,30 @@ function commandOf(line) {
   return c;
 }
 
+/* the formats with text per call: (result, script, root) -> the text to print */
+const FORMATS = {
+  json: r => JSON.stringify({ ...r, changes: jsonChanges(r.changes) }) + '\n',
+  calls: (r, script) =>
+    toolCalls(r, script)
+      .map(t => JSON.stringify(t) + '\n')
+      .join(''),
+  stat: (r, script, root) => stat(r, root),
+};
+
+/* one patch for the run, since git apply cannot take a file twice; false if incomplete */
+function printDiff(results, root) {
+  const { text, missing } = unifiedDiff(merge(results), root);
+  const notes = [...results.flatMap(r => r.reasons.map(why => `call ${r.call}: ${why}`)), ...missing];
+  std.out.puts(notes.map(n => `# ${n}\n`).join('') + text);
+  std.out.flush();
+  return !notes.length;
+}
+
 function main(args) {
   let dir = '.',
     wasm = process.env.SHISH_WASM,
-    timeout = 10;
+    timeout = 10,
+    format = 'json';
   const calls = [];
   while(args.length) {
     const a = args.shift();
@@ -35,9 +63,11 @@ function main(args) {
     if(a == '-C') dir = args.shift();
     else if(a == '--wasm') wasm = args.shift();
     else if(a == '--timeout') timeout = Number(args.shift());
+    else if(a == '-f' || a == '--format') format = args.shift();
     else if(a == '-c') calls.push(args.shift());
     else calls.push(fs.readFileSync(a, 'utf-8'));
   }
+  if(format != 'diff' && !FORMATS[format]) throw new Error('unknown format: ' + format);
   if(!calls.length)
     calls.push(
       ...fs
@@ -48,8 +78,16 @@ function main(args) {
     );
 
   wasm ??= import.meta.url.replace(/^file:\/\//, '').replace(/[^/]*$/, '') + '../build/wasm32-unknown-wasi/shish.wasm';
-  const sandbox = createSandbox(fs.readFileSync(wasm), fs.realpathSync(dir), timeout * 1000);
-  for(const c of calls) console.log(JSON.stringify(sandbox.run(c)));
+  const root = fs.realpathSync(dir),
+    sandbox = createSandbox(fs.readFileSync(wasm), root, timeout * 1000);
+  if(format == 'diff') {
+    if(!printDiff(calls.map(c => sandbox.run(c)), root)) std.exit(1);
+    return;
+  }
+  for(const c of calls) {
+    std.out.puts(FORMATS[format](sandbox.run(c), c, root));
+    std.out.flush();
+  }
 }
 
 main(scriptArgs.slice(1));

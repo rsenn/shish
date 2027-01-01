@@ -443,7 +443,7 @@ if(INSTALL_TOOLS)
                 tools/transform/append.js tools/transform/dollarquote.js DESTINATION share/shish/tools/transform)
   # qjsm only
   install(PROGRAMS tools/dryrun.js DESTINATION share/shish/tools)
-  install(FILES tools/dryrun/run.js tools/dryrun/wasi.js tools/dryrun/overlay.js tools/dryrun/edits.js
+  install(FILES tools/dryrun/run.js tools/dryrun/wasi.js tools/dryrun/overlay.js tools/dryrun/edits.js tools/dryrun/formats.js
           DESTINATION share/shish/tools/dryrun)
 endif()
 

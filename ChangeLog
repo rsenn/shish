@@ -1,4 +1,8 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/dryrun.js: -f selects the output: json, calls (Write, Edit and
+     Bash tool calls), diff (one patch for git apply) or stat.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * tools/dryrun.js: runs shell tool calls in the WASI build over a
      copy-on-write view of a directory, and reports the changes as write, edit
      and delete, or "unknown" when something did not run.

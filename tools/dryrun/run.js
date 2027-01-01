@@ -1,12 +1,10 @@
 /* one script in shish.wasm over an overlay that outlives it: what it changed, and whether
  * that is all it would have changed */
-import { editsFor } from './edits.js';
 import { createOverlay } from './overlay.js';
 import { createWasi, Exit } from './wasi.js';
 
 const TRACE = '/.dryrun-trace';
-const enc = new TextEncoder(),
-  dec = new TextDecoder();
+const dec = new TextDecoder();
 
 const quote = s => `'${s.replace(/'/g, `'\\''`)}'`;
 
@@ -18,23 +16,6 @@ function traceReason(line) {
   if(event == 'job.new') return 'background job';
   if(event == 'exec.program.fork_failed' || event == 'exec.program.execve_failed') return 'external program: ' + /path=("(?:[^"\\]|\\.)*")/.exec(args)?.[1];
   if(event == 'exec.lookup' && args.includes('kind=H_PROGRAM, path=NULL')) return 'command not available: ' + /name=("(?:[^"\\]|\\.)*")/.exec(args)?.[1];
-}
-
-const equal = (a, b) => a.length == b.length && a.every((x, i) => x === b[i]);
-
-function textOf(bytes) {
-  const s = dec.decode(bytes);
-  return !s.includes('\0') && equal(enc.encode(s), bytes) ? s : null;
-}
-
-function base64(bytes) {
-  const t = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-  let r = '';
-  for(let i = 0; i < bytes.length; i += 3) {
-    const v = (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2];
-    r += t[v >> 18] + t[(v >> 12) & 63] + (i + 1 < bytes.length ? t[(v >> 6) & 63] : '=') + (i + 2 < bytes.length ? t[v & 63] : '=');
-  }
-  return r;
 }
 
 function entry(fs, path) {
@@ -49,36 +30,8 @@ function entry(fs, path) {
   return { type: 'file', data: fs.readFileSync(path) };
 }
 
-function created(path, e) {
-  if(e.type == 'dir') return { op: 'mkdir', path };
-  if(e.type == 'symlink') return { op: 'symlink', path, target: e.target };
-  const text = textOf(e.data);
-  return text === null ? { op: 'binary', path, base64: base64(e.data) } : { op: 'write', path, content: text };
-}
-
-function modified(path, before, after) {
-  const a = textOf(before.data),
-    b = textOf(after.data);
-  const edits = a !== null && b !== null ? editsFor(a, b) : null;
-  return edits ? { op: 'edit', path, edits } : created(path, after);
-}
-
-/* the changes since the pre-images, removals (deepest first) before creations */
-function changes(fs, before) {
-  const removed = [],
-    added = [];
-  for(const path of [...before.keys()].sort()) {
-    const a = before.get(path),
-      b = entry(fs, path);
-    if(a && (!b || a.type != b.type || a.target !== b.target)) removed.unshift({ op: 'delete', path, type: a.type });
-    if(!b) continue;
-    if(!a || a.type != b.type || a.target !== b.target) added.push(created(path, b));
-    else if(b.type == 'file' && !equal(a.data, b.data)) added.push(modified(path, a, b));
-  }
-  return [...removed, ...added];
-}
-
 /* a sandbox over the host directory `root`: run(script) -> result, changes carry over.
+ * result.changes has the touched paths, for formats.js.
  * a call is stopped at its first system call after `timeout` milliseconds */
 export function createSandbox(wasmBytes, root, timeout = 10000) {
   const module = new WebAssembly.Module(wasmBytes),
@@ -143,7 +96,7 @@ export function createSandbox(wasmBytes, root, timeout = 10000) {
     if(expired) reasons.add('time limit');
     if(!traced) reasons.add('no trace: shish.wasm needs -DENABLE_TRACE=ON');
 
-    const result = { call: ++calls, status: reasons.size ? 'unknown' : 'ok', reasons: [...reasons], exit, stdout: out.join(''), stderr: err.join(''), changes: changes(fs, before) };
+    const result = { call: ++calls, status: reasons.size ? 'unknown' : 'ok', reasons: [...reasons], exit, stdout: out.join(''), stderr: err.join(''), changes: [...before.keys()].sort().map(path => ({ path, before: before.get(path), after: entry(fs, path) })) };
     /* an earlier unknown call may have left the tree different from a real run */
     if(tainted) result.after_unknown = true;
     tainted ||= reasons.size > 0;

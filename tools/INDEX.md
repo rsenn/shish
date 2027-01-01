@@ -31,7 +31,8 @@ shparse is the C program ../src/shparse.c (-DBUILD_SHPARSE=ON). shast.js finds i
 | dryrun/run.js | | createSandbox | one call: trace -> ok/unknown, changes since the pre-images |
 | dryrun/wasi.js | | createWasi normalize Exit | WASI preview1 imports over a vfs.js provider |
 | dryrun/overlay.js | | createOverlay | MemoryProvider over one read-only host directory |
-| dryrun/edits.js | | editsFor | old_string/new_string list (pure, any runtime) |
+| dryrun/formats.js | | jsonChanges toolCalls merge unifiedDiff stat | output formats (pure, any runtime) |
+| dryrun/edits.js | | editsFor hunks lines | old_string/new_string list (pure, any runtime) |
 | trace2seq | 80 | (command line) | SHISH_TRACE log -> process tree, `-c EVENT` count, `-s` Mermaid |
 
 ## Command line
@@ -55,7 +56,7 @@ Needs qjsm (qjs-modules `vfs`) and a WASI build with the trace and the file buil
 
     cmake -S . -B build/wasm32-unknown-wasi -DENABLE_TRACE=ON "-DBUILTINS=coreutils textutils"
     cmake --build build/wasm32-unknown-wasi --target shish
-    qjsm tools/dryrun.js -C DIR -c 'sed -i s/a/b/ f'        # one JSON line per call; test: tests/dryrun.sh
+    qjsm tools/dryrun.js -C DIR -c 'sed -i s/a/b/ f'        # -f json|calls|diff|stat; test: tests/dryrun.sh
 
 ## JSON tree
 
