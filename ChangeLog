@@ -1,4 +1,10 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+   * tools/dryrun.js: --async writes NDJSON events while the calls run, with
+     a change for every file system operation. --sync, the default, reports
+     the accumulated changes after each call.
+   * tests/dryrun.sh: cases for it.
+
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
    * doc/wasix.md: WASIX build and imports, what WAMR and wasm3 do with
      shish.wasm, and a plan for fork() there. Takes over the WASIX section of
      doc/wasm.md.

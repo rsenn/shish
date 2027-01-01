@@ -31,8 +31,9 @@ function inode(p) {
 
 const typeOf = st => (st.isDirectory() ? 3 : st.isSymbolicLink() ? 7 : 4);
 
-/* hooks: touch(path) probe(path, open) stdout(bytes) stderr(bytes), optional syscall()
- * and sink(path, bytes), which takes a file write over when it returns true */
+/* hooks: touch(path) before a change, probe(path, open) stdout(bytes) stderr(bytes), optional
+ * syscall(), did(op, data) after a change, and sink(path, bytes), which takes a file write
+ * over when it returns true */
 export function createWasi(fs, { args, env, hooks }) {
   let memory;
   const u8 = () => new Uint8Array(memory.buffer),
@@ -96,6 +97,7 @@ export function createWasi(fs, { args, env, hooks }) {
     r.set(old);
     r.set(bytes, offset);
     fs.writeFileSync(f.path, r);
+    hooks.did?.('write', { path: f.path, offset, bytes });
   }
 
   const iovs = (ptr, n) => {
@@ -203,6 +205,7 @@ export function createWasi(fs, { args, env, hooks }) {
       const r = new Uint8Array(Number(size));
       r.set(fs.readFileSync(f.path).subarray(0, r.length));
       fs.writeFileSync(f.path, r);
+      hooks.did?.('truncate', { path: f.path, size: r.length });
     },
     fd_prestat_get(fd, out) {
       if(fd != 3) throw fail('EBADF');
@@ -280,6 +283,7 @@ export function createWasi(fs, { args, env, hooks }) {
         hooks.touch(p);
         fs.writeFileSync(p, new Uint8Array(0));
         st = fs.lstatSync(p);
+        hooks.did?.('create', { path: p });
       }
       if(st.isSymbolicLink()) throw fail('ELOOP');
       if(oflags & 2 && !st.isDirectory()) throw fail('ENOTDIR');
@@ -287,6 +291,7 @@ export function createWasi(fs, { args, env, hooks }) {
         if(st.isDirectory()) throw fail('EISDIR');
         hooks.touch(p);
         fs.writeFileSync(p, new Uint8Array(0));
+        if(st.size) hooks.did?.('truncate', { path: p, size: 0 });
       }
       let fd = 4;
       while(fds.has(fd)) fd++;
@@ -307,16 +312,20 @@ export function createWasi(fs, { args, env, hooks }) {
       if(lstat(p)) throw fail('EEXIST');
       hooks.touch(p);
       fs.mkdirSync(p, false);
+      hooks.did?.('mkdir', { path: p });
     },
     path_remove_directory(dirfd, ptr, len) {
       const p = resolve(dirfd, ptr, len, false);
       hooks.touch(p);
       fs.rmdirSync(p);
+      hooks.did?.('delete', { path: p, type: 'dir' });
     },
     path_unlink_file(dirfd, ptr, len) {
       const p = resolve(dirfd, ptr, len, false);
       hooks.touch(p);
+      const type = lstat(p)?.isSymbolicLink() ? 'symlink' : 'file';
       fs.unlinkSync(p);
+      hooks.did?.('delete', { path: p, type });
     },
     path_rename(ofd, optr, olen, nfd, nptr, nlen) {
       const a = resolve(ofd, optr, olen, false),
@@ -330,6 +339,7 @@ export function createWasi(fs, { args, env, hooks }) {
       }
       touchTree(b);
       fs.renameSync(a, b);
+      hooks.did?.('rename', { from: a, to: b });
     },
     path_readlink(dirfd, ptr, len, buf, size, used) {
       const t = enc.encode(fs.readlinkSync(resolve(dirfd, ptr, len, false))).subarray(0, size);
@@ -341,6 +351,7 @@ export function createWasi(fs, { args, env, hooks }) {
       if(lstat(p)) throw fail('EEXIST');
       hooks.touch(p);
       fs.symlinkSync(str(tptr, tlen), p);
+      hooks.did?.('symlink', { path: p, target: str(tptr, tlen) });
     },
     path_link() {
       throw fail('ENOSYS');

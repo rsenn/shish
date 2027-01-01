@@ -56,7 +56,7 @@ Needs qjsm (qjs-modules `vfs`) and a WASI build with the trace and the file buil
 
     cmake -S . -B build/wasm32-unknown-wasi -DENABLE_TRACE=ON "-DBUILTINS=coreutils textutils"
     cmake --build build/wasm32-unknown-wasi --target shish
-    qjsm tools/dryrun.js -C DIR -c 'sed -i s/a/b/ f'        # -f json|calls|diff|stat; test: tests/dryrun.sh
+    qjsm tools/dryrun.js -C DIR -c 'sed -i s/a/b/ f'        # --async events, or -f json|calls|diff|stat; test: tests/dryrun.sh
 
 ## JSON tree
 

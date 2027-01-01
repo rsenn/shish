@@ -60,6 +60,18 @@ assert_match "$out" '*"command":"gcc -c main.c"\}\}*"command":"echo 1 >f"\}\}' "
 out=$(dry -f stat -c 'echo more >>main.c')
 assert_match "$out" '*call 1: ok*M main.c +1' "stat"
 
+# --async: one line per event, a change for every file system operation
+out=$(dry --async -c 'echo hi >ev; echo out; echo "a b" >>ev; mkdir md; mv ev md/ev; rm md/ev; gcc -c main.c')
+assert_match "$out" '\{"event":"start","call":1,"command":*' "async: start is first"
+assert_nomatch "$out" '*"argv":\["cd",*' "async: the injected cd is not reported"
+assert_match "$out" '*"op":"create","path":"*/ev"*"argv":\["echo","hi"\]*"op":"write","path":"*/ev","offset":0,"content":"hi\\n"*"data":"out\\n"*' "async: create, then write, then later output"
+assert_match "$out" '*"op":"write","path":"*/ev","offset":3,"content":"a b\\n"*' "async: an append is only the new bytes"
+assert_match "$out" '*"op":"mkdir","path":"*/md"*"op":"rename","from":"*/ev","to":"*/md/ev"*"op":"delete","path":"*/md/ev","type":"file"*' "async: mkdir, rename, delete"
+assert_match "$out" '*"event":"unknown","call":1,"reason":"command not available: *"event":"end","call":1,"status":"unknown"*' "async: unknown, then end"
+
+out=$(dry --sync -c 'echo 1 >t; echo 2 >>t; rm t')
+assert_match "$out" '*"changes":\[\]*' "sync: only what is left at the end"
+
 # diff: git apply on a copy gives what running the script gives
 if command -v git >/dev/null 2>&1; then
   script='sed -i s/foo/bar/ main.c; printf "no newline" >"a b"; : >empty; rm sub/old; ln -s main.c link; mkdir n; seq 30 >n/s'

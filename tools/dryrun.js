@@ -7,11 +7,13 @@ import * as std from 'std';
 import { jsonChanges, merge, stat, toolCalls, unifiedDiff } from './dryrun/formats.js';
 import { createSandbox } from './dryrun/run.js';
 
-const HELP = `usage: dryrun.js [-C DIR] [--wasm FILE] [--timeout SECONDS] [-f FORMAT] [-c SCRIPT]... [FILE]...
+const HELP = `usage: dryrun.js [-C DIR] [--wasm FILE] [--timeout SECONDS] [--async | --sync] [-f FORMAT] [-c SCRIPT]... [FILE]...
   -C DIR       the directory the calls work in (default: .)
   --wasm FILE  shish.wasm (default: $SHISH_WASM, else build/wasm32-unknown-wasi/shish.wasm)
   --timeout N  seconds a call may run (default: 10)
-  -f, --format json (default), calls, diff or stat
+  --sync       the accumulated changes, after each call (default)
+  --async      every change as it is made, as events
+  -f, --format with --sync: json (default), calls, diff or stat
   -c SCRIPT    one call; FILE is one call too, in the order given
   without -c and FILE, stdin has one call per line: {"command":...} or {"input":{"command":...}}
 
@@ -23,6 +25,11 @@ calls: one line per tool call {name, input} (Write, Edit, Bash) with the same ef
 diff: one patch for all calls, relative to DIR, for git apply; what it cannot say is a "#"
   line, exit status 1
 stat: status and changed paths, to read
+--async: one line per event {event, call, ...}
+  start(command) command(argv) stdout(data) stderr(data) unknown(reason)
+  change(op, ...): create(path) write(path, offset, content or base64) truncate(path, size)
+    mkdir(path) symlink(path, target) rename(from, to) delete(path, type)
+  end(status, reasons, exit)
 `;
 
 function commandOf(line) {
@@ -31,6 +38,11 @@ function commandOf(line) {
   if(typeof c != 'string') throw new Error('no command in: ' + line);
   return c;
 }
+
+const emit = e => {
+  std.out.puts(JSON.stringify(e) + '\n');
+  std.out.flush();
+};
 
 /* the formats with text per call: (result, script, root) -> the text to print */
 const FORMATS = {
@@ -55,7 +67,8 @@ function main(args) {
   let dir = '.',
     wasm = process.env.SHISH_WASM,
     timeout = 10,
-    format = 'json';
+    format,
+    async = false;
   const calls = [];
   while(args.length) {
     const a = args.shift();
@@ -63,10 +76,14 @@ function main(args) {
     if(a == '-C') dir = args.shift();
     else if(a == '--wasm') wasm = args.shift();
     else if(a == '--timeout') timeout = Number(args.shift());
+    else if(a == '--async') async = true;
+    else if(a == '--sync') async = false;
     else if(a == '-f' || a == '--format') format = args.shift();
     else if(a == '-c') calls.push(args.shift());
     else calls.push(fs.readFileSync(a, 'utf-8'));
   }
+  if(async && format) throw new Error('-f goes with --sync');
+  format ??= 'json';
   if(format != 'diff' && !FORMATS[format]) throw new Error('unknown format: ' + format);
   if(!calls.length)
     calls.push(
@@ -84,6 +101,7 @@ function main(args) {
     if(!printDiff(calls.map(c => sandbox.run(c)), root)) std.exit(1);
     return;
   }
+  if(async) return calls.forEach(c => sandbox.run(c, emit));
   for(const c of calls) {
     std.out.puts(FORMATS[format](sandbox.run(c), c, root));
     std.out.flush();

@@ -24,6 +24,12 @@ function base64(bytes) {
   return r;
 }
 
+/* bytes as the "content" or, when they are not text, the "base64" member */
+export function payload(bytes) {
+  const text = textOf(bytes);
+  return text === null ? { base64: base64(bytes) } : { content: text };
+}
+
 /* the changes as removals (deepest first) followed by creations and modifications */
 function split(changes) {
   const removed = [],
